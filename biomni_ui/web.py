@@ -1,19 +1,16 @@
-"""Web search and page reading for the agent, without an API key.
-
-The stock `search_google` scrapes Google (slow, often blocked here) and `advanced_web_search_claude` needs a Claude
-model. These two use Bing's public result page, which is reachable from this network, and plain page fetching.
+"""Web search and page reading for the agent. The search is Exa's hosted search (anonymous: no API key, no account). When Exa cannot answer,
+the search says so; no other engine stands in. Pages are read with plain fetching (read_webpage, read_pdf).
 Results are printed in a fixed layout (number, title, site, link, snippet) so the answer can cite them.
 """
 
 from __future__ import annotations
 
-import base64
 import re
 import time
 from typing import Any
-from urllib.parse import parse_qs, quote_plus, urlparse
 
 import requests
+
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
       "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.8"}
@@ -39,93 +36,14 @@ def _fetch(url: str) -> requests.Response:
     return r
 
 
-def real_url(href: str) -> str:
-    """Bing wraps results in /ck/a?...&u=a1<base64 of the real address>; unwrap it."""
-    p = urlparse(href)
-    if p.netloc.endswith("bing.com") and p.path.startswith("/ck/"):
-        u = (parse_qs(p.query).get("u") or [""])[0]
-        if u.startswith("a1"):
-            try:
-                raw = u[2:] + "=" * (-len(u[2:]) % 4)
-                return base64.urlsafe_b64decode(raw).decode("utf-8", "replace")
-            except Exception:
-                return href
-    return href
 
-
-def parse_results(html: str, limit: int) -> list[dict[str, str]]:
-    from bs4 import BeautifulSoup
-
-    out = []
-    for li in BeautifulSoup(html, "html.parser").select("li.b_algo"):
-        a = li.select_one("h2 a")
-        if not a or not a.get("href"):
-            continue
-        url = real_url(a["href"])
-        if not url.startswith("http"):
-            continue
-        snippet = li.select_one(".b_caption p, .b_lineclamp2, .b_lineclamp3, .b_lineclamp4, p")
-        out.append({"title": " ".join(a.get_text(" ").split()), "url": url,
-                    "site": urlparse(url).netloc.removeprefix("www."),
-                    "snippet": " ".join(snippet.get_text(" ").split()) if snippet else ""})
-        if len(out) >= limit:
-            break
-    return out
-
-
-def parse_so360(html: str, limit: int) -> list[dict[str, str]]:
-    """360 search (so.com): handles rare Chinese company and person names that Bing's anonymous page mangles."""
-    from bs4 import BeautifulSoup
-
-    out = []
-    for li in BeautifulSoup(html, "html.parser").select("li.res-list"):
-        a = li.select_one("h3 a")
-        if not a:
-            continue
-        url = a.get("data-mdurl") or a.get("href") or ""
-        if not url.startswith("http"):
-            continue
-        desc = li.select_one(".res-desc, .res-rich, p")
-        out.append({"title": " ".join(a.get_text(" ").split()), "url": url, "site": urlparse(url).netloc.removeprefix("www."),
-                    "snippet": " ".join(desc.get_text(" ").split()) if desc else ""})
-        if len(out) >= limit:
-            break
-    return out
-
-
-def _bing(query: str, limit: int, language: str) -> list[dict[str, str]]:
-    base = "https://cn.bing.com/search?q=" if language == "zh" else "https://www.bing.com/search?setlang=en&q="
-    return parse_results(_fetch(base + quote_plus(query)).text, limit)
-
-
-def _so360(query: str, limit: int, language: str) -> list[dict[str, str]]:
-    return parse_so360(_fetch("https://www.so.com/s?q=" + quote_plus(query)).text, limit)
-
-
-ENGINES = {"360": _so360, "bing": _bing}
-
-
-def search_rows(query: str, max_results: int = 8, language: str = "zh", engine: str = "auto") -> tuple[list[dict[str, str]], list[str], list[str]]:
-    """(results as {title, site, url, snippet}, engines that answered, errors). 360 first (good with Chinese names), Bing added when 360 gives fewer than 3."""
-    order = ["360", "bing"] if engine == "auto" else [engine]
-    rows: list[dict[str, str]] = []
-    errors: list[str] = []
-    used: list[str] = []
-    for name in order:
-        fn = ENGINES.get(name)
-        if not fn:
-            raise ValueError(f"Unknown search engine {engine}; choose auto / 360 / bing.")
-        try:
-            found = fn(query, max_results, language)
-        except requests.RequestException as e:
-            errors.append(f"{name}: {type(e).__name__}")
-            continue
-        used.append(name)
-        seen = {r["url"] for r in rows}
-        rows += [r for r in found if r["url"] not in seen]
-        if len(rows) >= 3:
-            break
-    return rows[:max_results], used, errors
+def search_rows(query: str, max_results: int = 8) -> tuple[list[dict[str, str]], list[str], list[str]]:
+    """The results of one search through Exa: (rows, the engines used, errors). Exa searches every language. When Exa is unreachable or
+    refuses, there are no rows and the error says why."""
+    try:
+        return exa_search(query, max_results), ["exa"], []
+    except Exception as e:  # unreachable, refused or rate-limited: reported, never replaced by another engine
+        return [], [], [f"exa: {type(e).__name__}"]
 
 
 def format_results(query: str, rows: list[dict[str, str]], used: list[str], errors: list[str], number=None) -> str:
@@ -138,21 +56,75 @@ def format_results(query: str, rows: list[dict[str, str]], used: list[str], erro
         lines.append(f"{tag} {r['title']} | {r['site']}\n    {r['url']}\n    {r['snippet'][:240]}")
     return "\n".join(lines)
 
-
-def web_search(query: str, max_results: int = 8, language: str = "zh", engine: str = "auto") -> str:
-    """Search the web. Returns numbered results: title, site, link and snippet. Follow up with read_webpage.
-
-    engine "auto" asks 360 first (good with Chinese company/person names) and adds Bing when 360 gives fewer than 3 hits;
-    "360" or "bing" forces one of them.
-    """
-    try:
-        rows, used, errors = search_rows(query, max_results, language, engine)
-    except ValueError as e:
-        return str(e)
+def web_search(query: str, max_results: int = 8) -> str:
+    """Search the web through Exa. Returns numbered results: title, site, link and snippet. Follow up with read_webpage on a link."""
+    rows, used, errors = search_rows(query, max_results)
+    if errors and not rows:
+        return f"Web search is unavailable right now ({'; '.join(errors)}). Say so to the researcher; do not answer the search from memory."
     return format_results(query, rows, used, errors)
 
 
-def read_webpage(url: str, max_chars: int = 6000) -> str:
+
+EXA_MCP_URL = "https://mcp.exa.ai/mcp"
+_MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
+
+
+def _mcp_result(response: requests.Response) -> dict[str, Any]:
+    """The JSON-RPC result of a Streamable HTTP reply (plain JSON or one server-sent event)."""
+    import json
+
+    if "text/event-stream" in response.headers.get("content-type", ""):
+        # The body is UTF-8 whatever the headers say (requests would read it as Latin-1 without a charset). Split on \n only:
+        # str.splitlines would also cut a JSON string at a raw U+2028 character.
+        body = response.content.decode("utf-8")
+        found = [json.loads(line[5:]) for line in body.split("\n") if line.startswith("data:") and line[5:].strip()]
+    else:
+        found = [json.loads(response.content.decode("utf-8"))]
+    for msg in found:
+        if "error" in msg:
+            raise RuntimeError(f"search service error: {str(msg['error'])[:200]}")
+        if "result" in msg:
+            return msg["result"]
+    raise RuntimeError("search service sent no result")
+
+
+def exa_search(query: str, max_results: int = 8) -> list[dict[str, str]]:
+    """Web search through Exa's hosted MCP endpoint, anonymous (no key, no account). Returns rows {title, site, url, snippet}."""
+    from urllib.parse import urlparse
+
+    init = {"jsonrpc": "2.0", "id": 1, "method": "initialize",
+            "params": {"protocolVersion": "2025-03-26", "capabilities": {}, "clientInfo": {"name": "biomni-lite", "version": "0.1"}}}
+    r = requests.post(EXA_MCP_URL, headers=_MCP_HEADERS, json=init, timeout=TIMEOUT)
+    r.raise_for_status()
+    headers = dict(_MCP_HEADERS)
+    if r.headers.get("mcp-session-id"):
+        headers["Mcp-Session-Id"] = r.headers["mcp-session-id"]
+    requests.post(EXA_MCP_URL, headers=headers, json={"jsonrpc": "2.0", "method": "notifications/initialized"}, timeout=TIMEOUT)
+    call = {"jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {"name": "web_search_exa", "arguments": {"query": query, "numResults": max(1, min(max_results, 10))}}}
+    result = _mcp_result(requests.post(EXA_MCP_URL, headers=headers, json=call, timeout=TIMEOUT))
+    if result.get("isError"):
+        raise RuntimeError("search service reported an error")
+    text = "\n".join(part.get("text", "") for part in result.get("content", []) if part.get("type") == "text")
+    rows: list[dict[str, str]] = []
+    seen: set[str] = set()
+    # Each result starts with "Title:", "URL:", "Published:", "Author:" lines; its text follows "Highlights:" or "Text:".
+    heads = list(re.finditer(r"(?:^|\n\n---\n\n)Title: ([^\n]*)\nURL: ([^\n]+)\nPublished: [^\n]*\nAuthor: [^\n]*", text))
+    for i, h in enumerate(heads):
+        url = h.group(2).strip()
+        if not url.startswith("http") or url in seen:
+            continue
+        seen.add(url)
+        body = text[h.end(): heads[i + 1].start() if i + 1 < len(heads) else len(text)]
+        body = re.sub(r"^\s*(Highlights|Text):\s*", "", body.strip())
+        rows.append({"title": h.group(1).strip() or url, "site": urlparse(url).netloc, "url": url,
+                     "snippet": " ".join(body.split())[:240]})
+        if len(rows) >= max_results:
+            break
+    return rows
+
+
+def read_webpage(url: str, max_chars: int = 30000) -> str:
     """Download a web page and return its title and main text (scripts/menus removed), truncated to max_chars."""
     from bs4 import BeautifulSoup
 
@@ -167,7 +139,7 @@ def read_webpage(url: str, max_chars: int = 6000) -> str:
         return read_pdf(url, "", max_chars)
     if "html" not in ctype and "text" not in ctype:
         return f"This link is not a web page ({ctype}); use read_pdf or download the file instead."
-    from .refs import decode_page
+    from biomni_ui.agent.refs import decode_page
 
     soup = BeautifulSoup(decode_page(r.content, ctype), "html.parser")
     from urllib.parse import urljoin
@@ -265,7 +237,7 @@ def select_pages(pages: list[str], query: str, max_chars: int) -> list[int]:
     return sorted(picked)
 
 
-def read_pdf(url: str, query: str = "", max_chars: int = 8000) -> str:
+def read_pdf(url: str, query: str = "", max_chars: int = 30000) -> str:
     """Download a PDF (prospectus, annual report, paper) and return the pages that best match `query`, with page numbers.
 
     Long filings are searched page by page for the query words (company names, 'net loss', 现金, redemption liabilities ...), so the

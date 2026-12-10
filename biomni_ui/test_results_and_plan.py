@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from biomni_ui import native_agent as na
+from biomni_ui.agent import native_agent as na
 
 
 def msg(text):
@@ -37,7 +37,7 @@ class ResultFiles(unittest.TestCase):
             (d / "new.pptx").write_bytes(b"2")
             time.sleep(0.02)
             (d / "old.png").write_bytes(b"33")
-            (d / "notes.xyz").write_bytes(b"x")  # not a result type
+            (d / "notes.bin").write_bytes(b"x")  # not a result type
             changed = na.changed_files(before, na.snapshot(d))
         self.assertEqual({Path(p).name for p in changed}, {"new.pptx", "old.png"})
 
@@ -58,7 +58,8 @@ class Todo(unittest.TestCase):
         self.assertEqual(na.todo_steps("nope"), [])
         events = []
         call = scripted([fcall("todo", "1", items=[{"content": "a", "status": "pending"}])], msg("直接回答。"))
-        answer, _, steps = na.run(model="m", effort="low", question="q", history=[], instructions="i", emit=events.append, cancel=lambda: False, cwd=Path.cwd(), call=call)
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d:  # a plan is written to a file: never into the repository folder
+            answer, _, steps = na.run(model="m", effort="low", question="q", history=[], instructions="i", emit=events.append, cancel=lambda: False, cwd=Path(d), call=call)
         self.assertEqual(steps, 0)
         self.assertEqual([e for e in events if e["type"] == "plan"][0]["steps"], [{"text": "a", "status": "todo"}])
         self.assertFalse(any(e["type"] in ("code", "observation") for e in events))
@@ -105,7 +106,7 @@ if __name__ == "__main__":
 
 class HistoryAfterRestart(unittest.TestCase):
     def test_a_conversation_keeps_its_context_when_the_process_has_forgotten_it(self):
-        from biomni_ui.runner import Manager
+        from biomni_ui.agent.runner import Manager
 
         class FakeStore:
             def get_conversation(self, cid):

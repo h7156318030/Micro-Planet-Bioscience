@@ -1,0 +1,745 @@
+{
+  "checked_on": "2026-11-16",
+  "note": "厂商自己公布的远程 MCP 服务。逐个核实：地址可访问，并说明了登录方式（2026-11-15 的 14 条与 2026-11-16 新增的条目）。「一键」表示服务允许应用自行注册，连接只需点一下，之后在网页中登录；「需要客户端」表示需要先在厂商后台创建应用，并把客户端 ID 与密钥填入；「无需登录」表示直接可用。能力说明依据厂商公开介绍，连接后以实际工具列表为准。",
+  "categories": [
+    {
+      "id": "efficiency",
+      "title": "效率",
+      "kind": "app"
+    },
+    {
+      "id": "dev",
+      "title": "开发者工具",
+      "kind": "app"
+    },
+    {
+      "id": "comm",
+      "title": "通讯",
+      "kind": "app"
+    },
+    {
+      "id": "files",
+      "title": "文件",
+      "kind": "app"
+    },
+    {
+      "id": "research",
+      "title": "研究",
+      "kind": "database"
+    },
+    {
+      "id": "bio",
+      "title": "生物医学与数据库",
+      "kind": "database"
+    },
+    {
+      "id": "china",
+      "title": "中国应用",
+      "kind": "app"
+    },
+    {
+      "id": "data",
+      "title": "数据平台",
+      "kind": "database"
+    }
+  ],
+  "packs": [
+    {
+      "id": "notes",
+      "title": "笔记与文档",
+      "what": "读取与编辑页面和数据库",
+      "members": [
+        "notion"
+      ],
+      "skill": "需要找笔记或文档时用 Notion 工具。编辑前先说明改动，等你同意。"
+    },
+    {
+      "id": "files",
+      "title": "云端文件",
+      "what": "读取云端文件（Dropbox）",
+      "members": [
+        "dropbox"
+      ],
+      "skill": "需要找云端文件时用云端硬盘工具。只读取，不移动或删除文件。"
+    }
+  ],
+  "entries": [
+    {
+      "id": "notion",
+      "name": "Notion",
+      "vendor": "Notion",
+      "category": "efficiency",
+      "auth": "dcr",
+      "url": "https://mcp.notion.com/mcp",
+      "description": "页面和数据库",
+      "checked": "probe: 401 with resource metadata; registration endpoint present",
+      "source": "https://developers.notion.com/guides/mcp/build-mcp-client",
+      "capabilities": "读取与编辑页面和数据库",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "linear",
+      "name": "Linear",
+      "vendor": "Linear",
+      "category": "dev",
+      "auth": "dcr",
+      "url": "https://mcp.linear.app/mcp",
+      "description": "议题和项目跟踪",
+      "checked": "probe: 401 with resource metadata; registration endpoint present",
+      "source": "https://linear.app/docs/mcp",
+      "capabilities": "读取与创建议题",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "sentry",
+      "name": "Sentry",
+      "vendor": "Sentry",
+      "category": "dev",
+      "auth": "dcr",
+      "url": "https://mcp.sentry.dev/mcp",
+      "description": "错误和提醒",
+      "checked": "probe: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.sentry.dev/mcp",
+      "capabilities": "查看错误，设置提醒",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "open-targets",
+      "name": "Open Targets",
+      "vendor": "Open Targets",
+      "category": "bio",
+      "auth": "none",
+      "url": "https://mcp.platform.opentargets.org/mcp",
+      "description": "靶点、疾病与关联数据",
+      "checked": "probe: 200 without a key; its five tools are marked read-only",
+      "source": "https://platform-docs.opentargets.org/data-access/model-context-protocol",
+      "capabilities": "查询靶点与疾病数据",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "dropbox",
+      "name": "Dropbox",
+      "vendor": "Dropbox",
+      "category": "files",
+      "auth": "dcr",
+      "url": "https://mcp.dropbox.com/mcp",
+      "description": "云端文件与文件夹",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.dropbox.com/mcp",
+      "capabilities": "读取与管理云端文件",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "figma",
+      "name": "Figma",
+      "vendor": "Figma",
+      "category": "efficiency",
+      "auth": "dcr",
+      "url": "https://mcp.figma.com/mcp",
+      "description": "设计文件与画板",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.figma.com/mcp",
+      "capabilities": "读取设计文件",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "synapse",
+      "name": "Synapse",
+      "vendor": "Sage Bionetworks",
+      "category": "bio",
+      "auth": "dcr",
+      "url": "https://mcp.synapse.org/mcp",
+      "description": "生物医学数据集、项目与文件",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://python-docs.synapse.org/guides/synapse_mcp/",
+      "capabilities": "读取与上传 Synapse 数据和文件（受 Synapse 权限限制）",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "consensus",
+      "name": "Consensus",
+      "vendor": "Consensus",
+      "category": "research",
+      "auth": "dcr",
+      "url": "https://mcp.consensus.app/mcp",
+      "description": "同行评议论文检索",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.consensus.app/mcp",
+      "capabilities": "检索同行评议论文，给出引文",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "miro",
+      "name": "Miro",
+      "vendor": "Miro",
+      "category": "efficiency",
+      "auth": "dcr",
+      "url": "https://mcp.miro.com",
+      "description": "白板与图表",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://developers.miro.com/docs/miro-mcp-server-frequently-asked-questions",
+      "capabilities": "读取与编辑白板和图表",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "canva",
+      "name": "Canva",
+      "vendor": "Canva",
+      "category": "efficiency",
+      "auth": "dcr",
+      "url": "https://mcp.canva.com/mcp",
+      "description": "设计与演示稿",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.canva.com/mcp",
+      "capabilities": "读取与创建设计",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "clickup",
+      "name": "ClickUp",
+      "vendor": "ClickUp",
+      "category": "efficiency",
+      "auth": "dcr",
+      "url": "https://mcp.clickup.com/mcp",
+      "description": "任务、文档与看板",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.clickup.com/mcp",
+      "capabilities": "读取与编辑任务和文档",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "webflow",
+      "name": "Webflow",
+      "vendor": "Webflow",
+      "category": "dev",
+      "auth": "dcr",
+      "url": "https://mcp.webflow.com/mcp",
+      "description": "网站与内容",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.webflow.com/mcp",
+      "capabilities": "读取与编辑网站内容",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "vercel",
+      "name": "Vercel",
+      "vendor": "Vercel",
+      "category": "dev",
+      "auth": "dcr",
+      "url": "https://mcp.vercel.com",
+      "description": "项目与部署",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.vercel.com",
+      "capabilities": "查看项目与部署，可触发部署",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "supabase",
+      "name": "Supabase",
+      "vendor": "Supabase",
+      "category": "data",
+      "auth": "dcr",
+      "url": "https://mcp.supabase.com/mcp",
+      "description": "数据库与后端项目",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.supabase.com/mcp",
+      "capabilities": "查看与管理 Supabase 项目和数据库",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "cloudflare",
+      "name": "Cloudflare",
+      "vendor": "Cloudflare",
+      "category": "dev",
+      "auth": "dcr",
+      "url": "https://mcp.cloudflare.com/mcp",
+      "description": "账户与网站资源",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.cloudflare.com/mcp",
+      "capabilities": "查看与管理 Cloudflare 账户资源",
+      "sends_outside": false,
+      "changes_data": true
+    },
+    {
+      "id": "intercom",
+      "name": "Intercom",
+      "vendor": "Intercom",
+      "category": "comm",
+      "auth": "dcr",
+      "url": "https://mcp.intercom.com/mcp",
+      "description": "客户会话与回复",
+      "note": "可以回复客户，回复会发送给客户：发送前会出确认卡片。",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://mcp.intercom.com/mcp",
+      "capabilities": "读取客户会话，并回复客户",
+      "sends_outside": true,
+      "changes_data": true
+    },
+    {
+      "id": "pubmed",
+      "name": "PubMed",
+      "vendor": "Anthropic（生命科学插件）",
+      "category": "bio",
+      "auth": "none",
+      "url": "https://pubmed.mcp.claude.com/mcp",
+      "description": "PubMed 文献检索",
+      "checked": "probe 2026-11-16: 200 without a key; initialize answered (server pubmed-mcp-server)",
+      "source": "https://pubmed.mcp.claude.com/mcp",
+      "capabilities": "检索 PubMed 文献、摘要与引文",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "biorxiv",
+      "name": "bioRxiv 与 medRxiv",
+      "vendor": "Anthropic（生命科学插件）",
+      "category": "bio",
+      "auth": "none",
+      "url": "https://hcls.mcp.claude.com/biorxiv/mcp",
+      "description": "生物与医学预印本",
+      "checked": "probe 2026-11-16: 200 without a key; initialize answered",
+      "source": "https://hcls.mcp.claude.com/biorxiv/mcp",
+      "capabilities": "按日期与学科检索预印本，查看摘要",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "clinical-trials",
+      "name": "ClinicalTrials.gov",
+      "vendor": "Anthropic（生命科学插件）",
+      "category": "bio",
+      "auth": "none",
+      "url": "https://hcls.mcp.claude.com/clinical_trials/mcp",
+      "description": "临床试验登记库",
+      "checked": "probe 2026-11-16: 200 without a key; initialize answered",
+      "source": "https://hcls.mcp.claude.com/clinical_trials/mcp",
+      "capabilities": "检索临床试验、入排标准与研究终点",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "chembl",
+      "name": "ChEMBL",
+      "vendor": "Anthropic（生命科学插件）",
+      "category": "bio",
+      "auth": "none",
+      "url": "https://hcls.mcp.claude.com/chembl/mcp",
+      "description": "化合物、靶点与活性数据",
+      "checked": "probe 2026-11-16: 200 without a key; initialize answered",
+      "source": "https://hcls.mcp.claude.com/chembl/mcp",
+      "capabilities": "查询化合物、靶点、活性数据与作用机制",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "wiley",
+      "name": "Wiley ScholarGateway",
+      "vendor": "Wiley",
+      "category": "bio",
+      "auth": "dcr",
+      "url": "https://connector.scholargateway.ai/mcp",
+      "description": "Wiley 期刊文献检索",
+      "note": "需要有权限的 Wiley 账号，登录后使用（能看到的文献以账号权限为准）。",
+      "checked": "probe 2026-11-16: 401 with resource metadata; registration endpoint present",
+      "source": "https://connector.scholargateway.ai/mcp",
+      "capabilities": "检索 Wiley 期刊文献，给出引文",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "amap",
+      "name": "高德地图",
+      "vendor": "高德（阿里巴巴）",
+      "category": "china",
+      "auth": "key",
+      "url": "https://mcp.amap.com/mcp",
+      "key_param": "key",
+      "description": "地图、路线、天气与地点搜索",
+      "note": "在高德开放平台创建 Web 服务 Key，填入下方输入框。",
+      "checked": "probe 2026-11-16: 200; answers INVALID_USER_KEY without a valid key",
+      "source": "https://lbs.amap.com/api/mcp-server/summary",
+      "capabilities": "地理编码、路线规划（步行、驾车、公交、骑行）、天气、地点搜索",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "zhipu-search",
+      "name": "智谱联网搜索",
+      "vendor": "智谱 AI",
+      "category": "china",
+      "auth": "key",
+      "url": "https://open.bigmodel.cn/api/mcp/web_search_prime/mcp",
+      "header": "Authorization",
+      "description": "中文网页搜索",
+      "note": "填入智谱开放平台的 API 令牌。文档说明该服务面向 GLM Coding Plan PRO 及以上套餐。",
+      "checked": "probe 2026-11-16: 200; answers code 1001 (no Authorization header) without a token; the docs page has moved, re-check on docs.bigmodel.cn",
+      "source": "https://docs.bigmodel.cn",
+      "capabilities": "联网搜索网页内容",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "dashscope-search",
+      "name": "阿里云百炼联网搜索",
+      "vendor": "阿里云",
+      "category": "china",
+      "auth": "key",
+      "url": "https://dashscope.aliyuncs.com/api/v1/mcps/WebSearch/mcp",
+      "header": "Authorization",
+      "description": "联网搜索",
+      "note": "先在百炼 MCP 广场开通联网搜索，再填入百炼 API Key（前 2000 次调用免费，以官方说明为准）。",
+      "checked": "probe 2026-11-16: 401; answers InvalidApiKey without a key",
+      "source": "https://help.aliyun.com/zh/model-studio/mcp-external-calls",
+      "capabilities": "联网搜索网页内容",
+      "sends_outside": false,
+      "changes_data": false
+    },
+    {
+      "id": "patsnap",
+      "name": "智慧芽 PatSnap",
+      "vendor": "智慧芽",
+      "category": "china",
+      "auth": "key",
+      "url": "https://connect.patsnap.com/1458a4/mcp",
+      "key_param": "apikey",
+      "description": "全球专利与文献检索",
+      "note": "在智慧芽开放平台的 MCP 市场页面，从 Connect 面板复制连接地址中的 apikey，填入下方输入框。",
+      "checked": "probe 2026-11-16: 200; with a placeholder apikey it answers 'access token expired or authentication error', so the key parameter is read",
+      "source": "https://open.patsnap.com/devportal/guides/mcp-overview",
+      "capabilities": "检索全球专利库（以订阅的服务为准）",
+      "sends_outside": false,
+      "changes_data": false
+    }
+  ],
+  "sources": [
+    {
+      "id": "mcp-official-servers",
+      "name": "MCP 官方服务器目录",
+      "url": "https://github.com/modelcontextprotocol/servers",
+      "kind": "official",
+      "status": "verified",
+      "what": "官方参考服务器与社区列表（多数在本机运行，远程的需逐个核实）",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "claude-remote-docs",
+      "name": "Claude 远程 MCP 服务器文档",
+      "url": "https://platform.claude.com/docs/zh-CN/agents-and-tools/remote-mcp-servers",
+      "kind": "official",
+      "status": "verified",
+      "what": "远程 MCP 服务器的接入方式与要求",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "amap-docs",
+      "name": "高德开放平台 MCP",
+      "url": "https://lbs.amap.com/api/mcp-server/summary",
+      "kind": "official",
+      "status": "verified",
+      "what": "高德地图的远程地址（带 Key 参数）与 Key 申请步骤",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "zhipu-docs",
+      "name": "智谱开放平台文档",
+      "url": "https://docs.bigmodel.cn",
+      "kind": "official",
+      "status": "pending",
+      "what": "智谱联网搜索的远程地址。地址已探测，文档页已改版，请在首页的 MCP 页核对",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "aliyun-mcp-docs",
+      "name": "阿里云百炼 MCP 外部调用",
+      "url": "https://help.aliyun.com/zh/model-studio/mcp-external-calls",
+      "kind": "official",
+      "status": "verified",
+      "what": "百炼 MCP 广场的服务与 API Key 用法",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "tencent-location",
+      "name": "腾讯位置服务",
+      "url": "https://lbs.qq.com",
+      "kind": "official",
+      "status": "pending",
+      "what": "地图 MCP 地址 mcp.map.qq.com 已探测并应答（需要 key），但官网文档未核对，暂未加入应用列表",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "dingtalk-docs",
+      "name": "钉钉 MCP 功能清单",
+      "url": "https://open.dingtalk.com/document/ai-dev/dingtalk-server-api-mcp-overview",
+      "kind": "official",
+      "status": "pending",
+      "what": "页面需在浏览器中打开，远程地址未能核实；现有资料多为本机运行方式",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "baidu-map",
+      "name": "百度地图开放平台",
+      "url": "https://lbsyun.baidu.com",
+      "kind": "official",
+      "status": "none",
+      "what": "未找到官方远程 MCP 地址（需要服务端 AK），暂未加入",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "feishu-open",
+      "name": "飞书开放平台",
+      "url": "https://open.feishu.cn",
+      "kind": "official",
+      "status": "none",
+      "what": "未找到官方远程 MCP 地址；飞书目前按应用方式接入（见 QUESTIONS.md）",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "tencent-docs",
+      "name": "腾讯文档",
+      "url": "https://docs.qq.com",
+      "kind": "official",
+      "status": "none",
+      "what": "未找到官方远程 MCP 地址；第三方项目需要自己部署",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "uniprot",
+      "name": "UniProt",
+      "url": "https://www.uniprot.org",
+      "kind": "official",
+      "status": "none",
+      "what": "蛋白质序列与功能。未找到官方远程 MCP；社区项目需本机运行",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "ncbi-dev",
+      "name": "NCBI 开发者文档",
+      "url": "https://www.ncbi.nlm.nih.gov/home/develop/api/",
+      "kind": "official",
+      "status": "none",
+      "what": "E-utilities 等接口。PubMed 已由上面的生命科学插件提供，其余未找到官方远程 MCP",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "rcsb-pdb",
+      "name": "RCSB PDB",
+      "url": "https://www.rcsb.org",
+      "kind": "official",
+      "status": "none",
+      "what": "蛋白质三维结构。未找到官方远程 MCP",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "ensembl",
+      "name": "Ensembl",
+      "url": "https://www.ensembl.org",
+      "kind": "official",
+      "status": "none",
+      "what": "基因组注释。未找到官方远程 MCP",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "reactome",
+      "name": "Reactome",
+      "url": "https://reactome.org",
+      "kind": "official",
+      "status": "none",
+      "what": "通路数据库（数据为 CC0）。未找到官方远程 MCP",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "kegg",
+      "name": "KEGG",
+      "url": "https://www.kegg.jp",
+      "kind": "official",
+      "status": "none",
+      "what": "通路数据库。授权限制，远程托管需另行许可，未加入",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "string-db",
+      "name": "STRING",
+      "url": "https://string-db.org",
+      "kind": "official",
+      "status": "none",
+      "what": "蛋白质互作网络（CC BY 4.0）。未找到官方远程 MCP",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "glama",
+      "name": "Glama MCP 目录",
+      "url": "https://glama.ai/mcp/servers",
+      "kind": "community",
+      "status": "",
+      "what": "社区目录，可搜索远程与本机服务器。添加前核对厂商与地址",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "mcp-so",
+      "name": "mcp.so",
+      "url": "https://mcp.so",
+      "kind": "community",
+      "status": "",
+      "what": "社区目录，按类别浏览。添加前核对厂商与地址",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "smithery",
+      "name": "Smithery",
+      "url": "https://smithery.ai",
+      "kind": "community",
+      "status": "",
+      "what": "社区注册表。添加前核对厂商与地址",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "modelscope-mcp",
+      "name": "魔搭 MCP 广场",
+      "url": "https://modelscope.cn/mcp",
+      "kind": "community",
+      "status": "",
+      "what": "中文社区目录，含国内服务。添加前核对厂商与地址",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "biocontext",
+      "name": "BioContext AI",
+      "url": "https://biocontext.ai",
+      "kind": "community",
+      "status": "",
+      "what": "生物信息 MCP 集合。公开的远程实例仅供测试，建议本机运行",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "patsnap-docs",
+      "name": "智慧芽开放平台 MCP 指南",
+      "url": "https://open.patsnap.com/devportal/guides/mcp-overview",
+      "kind": "official",
+      "status": "verified",
+      "what": "智慧芽 MCP 的远程地址（Streamable HTTP）与 apikey 用法",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "tencent-meeting",
+      "name": "腾讯会议开放平台",
+      "url": "https://meeting.tencent.com",
+      "kind": "official",
+      "status": "none",
+      "what": "未找到官方远程 MCP 地址（企业 API 需要审批）。第三方项目是本机运行的，未加入",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "netease-mail",
+      "name": "网易邮箱",
+      "url": "https://mail.163.com",
+      "kind": "official",
+      "status": "none",
+      "what": "未找到官方远程 MCP 地址。第三方连接器需要授权码并在本机运行，未加入",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "biorender",
+      "name": "BioRender",
+      "url": "https://mcp.services.biorender.com/mcp",
+      "kind": "official",
+      "status": "none",
+      "what": "科研示意图。服务器没有公布登录服务器地址，无法一键连接；未加入应用列表",
+      "checked": "2026-11-16"
+    },
+    {
+      "id": "slack",
+      "name": "Slack",
+      "url": "https://mcp.slack.com/mcp",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。Slack 不自动注册应用：需要先在 Slack 中创建应用，再把客户端 ID 与密钥填入。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "atlassian",
+      "name": "Jira 与 Confluence",
+      "url": "https://mcp.atlassian.com/v2/mcp",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。注册能力待核实：如果不能自动注册，需要先在 Atlassian 开发者后台创建应用。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "github",
+      "name": "GitHub",
+      "url": "https://api.githubcopilot.com/mcp/",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。注册能力待核实：可能需要先创建 GitHub 应用。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "gmail",
+      "name": "Gmail",
+      "url": "https://gmailmcp.googleapis.com/mcp/v1",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。需要 Google Workspace 开发者预览资格，并需要自己创建 OAuth 客户端。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "google-calendar",
+      "name": "Google 日历",
+      "url": "https://calendarmcp.googleapis.com/mcp/v1",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。需要 Google Workspace 开发者预览资格，并需要自己创建 OAuth 客户端。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "google-drive",
+      "name": "Google 云端硬盘",
+      "url": "https://drivemcp.googleapis.com/mcp/v1",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。需要 Google Workspace 开发者预览资格，并需要自己创建 OAuth 客户端。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "box",
+      "name": "Box",
+      "url": "https://mcp.box.com",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。Box 不自动注册应用：需要先在 Box 开发者后台创建应用，再把客户端 ID 与密钥填入。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "asana",
+      "name": "Asana",
+      "url": "https://mcp.asana.com/v2/mcp",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。Asana 不自动注册应用：需要先在 Asana 开发者后台创建应用，再把客户端 ID 与密钥填入。",
+      "checked": "2026-11-17"
+    },
+    {
+      "id": "hubspot",
+      "name": "HubSpot",
+      "url": "https://mcp.hubspot.com/",
+      "kind": "official",
+      "status": "none",
+      "what": "不能在这里一键连接。HubSpot 不自动注册应用：需要先在 HubSpot 开发者后台创建应用，再把客户端 ID 与密钥填入。",
+      "checked": "2026-11-17"
+    }
+  ]
+}

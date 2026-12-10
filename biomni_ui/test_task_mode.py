@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from biomni_ui import native_agent as na
-from biomni_ui.runner import Task
+from biomni_ui.agent import native_agent as na
+from biomni_ui.agent.runner import Task
 
 
 def fc(name, **args):
@@ -57,16 +57,18 @@ class QuestionsInTheLoop(unittest.TestCase):
 
 
 class TaskModes(unittest.TestCase):
-    def test_the_default_mode_is_ask_and_only_ask_allows_questions(self):
-        self.assertEqual(Task("p", "c").mode, "ask")
-        self.assertTrue(Task("p", "c").allow_ask)
+    def test_the_default_mode_is_plan_and_no_mode_asks_mid_run(self):
+        self.assertEqual(Task("p", "c").mode, "plan")
+        self.assertFalse(Task("p", "c").allow_ask)
 
     def test_plan_and_auto_do_not_allow_questions(self):
         self.assertFalse(Task("p", "c", mode="plan").allow_ask)
         self.assertFalse(Task("p", "c", mode="auto").allow_ask)
 
-    def test_an_unknown_mode_falls_back_to_ask(self):
-        self.assertEqual(Task("p", "c", mode="bogus").mode, "ask")
+    def test_the_old_ask_mode_is_read_as_plan_and_an_unknown_mode_as_plan(self):
+        self.assertEqual(Task("p", "c", mode="ask").mode, "plan")
+        self.assertEqual(Task("p", "c", mode="bogus").mode, "plan")
+        self.assertEqual(Task("p", "c", mode="auto").mode, "auto")
 
 
 class RequestMode(unittest.TestCase):
@@ -75,9 +77,9 @@ class RequestMode(unittest.TestCase):
 
         from biomni_ui.server import NewTask
 
-        for m in ("plan", "ask", "auto"):
+        for m in ("plan", "ask", "auto"):  # ask is still accepted from older clients
             self.assertEqual(NewTask(prompt="x", mode=m).mode, m)
-        self.assertEqual(NewTask(prompt="x").mode, "ask")
+        self.assertEqual(NewTask(prompt="x").mode, "plan")
         with self.assertRaises(ValidationError):
             NewTask(prompt="x", mode="bogus")
 
@@ -103,7 +105,7 @@ class DirectDatabaseTools(unittest.TestCase):
             return "PMID: 123 | 示例论文"
 
         call = Recorder([fc("pubmed_search", title="查文献", query="TP53 gastric")], [msg("完成。")])
-        with mock.patch("biomni_ui.biomni_tools.run_tool", side_effect=fake_run):
+        with mock.patch("biomni_ui.tools.biomni_tools.run_tool", side_effect=fake_run):
             (answer, items, _), events = run(call)
         self.assertEqual(seen, {"name": "pubmed_search", "arguments": {"query": "TP53 gastric"}})  # the title is not passed on
         outputs = [i["output"] for i in items if i.get("type") == "function_call_output"]

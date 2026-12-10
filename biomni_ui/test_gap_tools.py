@@ -1,6 +1,7 @@
 import unittest
 
-from biomni_ui import cache, tooluniverse_gateway as tug
+from biomni_ui.core import cache
+from biomni_ui.tools import tooluniverse_gateway as tug
 
 
 class TtlCache(unittest.TestCase):
@@ -39,7 +40,7 @@ class ToolUniverseGateway(unittest.TestCase):
 
 class Registration(unittest.TestCase):
     def test_the_new_tools_are_in_the_catalog_and_the_registration_visualization_has_a_function(self):
-        from biomni_ui import biomni_tools as bt
+        from biomni_ui.tools import biomni_tools as bt
 
         names = {t["name"]: t["status"] for t in bt.catalog()}
         for n in ("civic_gene_variants", "ena_run_table", "tooluniverse_search", "tooluniverse_run"):

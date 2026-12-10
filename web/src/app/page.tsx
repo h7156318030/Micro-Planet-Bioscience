@@ -1,45 +1,78 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { CopyButton, EventView, PlanView, ProcessGroup } from "@/components/events";
-import { LiveDraft, StepCards } from "@/components/steps";
-import { ResultsPanel } from "@/components/results-panel";
-import { Drive } from "@/components/drive";
-import { FilePreview, PreviewContext } from "@/components/file-preview";
-import { Gallery } from "@/components/gallery";
-import { SavedPrompts, useSavedPrompts } from "@/components/saved-prompts";
-import { ShortcutHelp, isTyping } from "@/components/shortcuts";
-import { SHORTCUTS_EVENT } from "@/components/rail";
-import { HistoryList } from "@/components/history";
-import { takePrefill } from "@/lib/prefill";
-import { tr, useI18n } from "@/lib/i18n";
-import { AttachMenu } from "@/components/attach-menu";
-import { Tips } from "@/components/tips";
-import { LayoutMenu, PANELS, readPanels, type PanelId } from "@/components/layout-menu";
-import { ALL, ProjectSwitcher, TransferMenu } from "@/components/project-switcher";
-import { ShareDialog } from "@/components/share-dialog";
-import { NotesPanel } from "@/components/notes-panel";
-import { ComputePanel, callSummary } from "@/components/compute-panel";
-import { ProgressBar, SideSection, SourceList } from "@/components/side-panel";
-import { relativeTime } from "@/lib/time";
-import { SlashMenu, filterCommands, promptHistory, slashQuery, type SlashCommand } from "@/components/slash";
-import { buildLedger } from "@/lib/citations";
-import { PlanDraft, type Approval, type Draft } from "@/components/plan-draft";
-import { MentionMenu, activeMention } from "@/components/mention-box";
-import { FollowUps } from "@/components/followups";
-import { AskChoices } from "@/components/askchoices";
-import { ModelPicker } from "@/components/model-picker";
+import { ConversationTools } from "@/components/conversation/conversation-tools";
+import { useCallback, useEffect, useMemo, useRef, useState, type ComponentProps, type PointerEvent as ReactPointerEvent } from "react";
+import { ActionIcon, CopyButton, EventView, ProcessGroup } from "@/components/conversation/events";
+import { ReplayBar, replayKind } from "@/components/conversation/replay-bar";
+import { MessageRail } from "@/components/conversation/message-rail";
+import { nextDelay, visibleTurns } from "@/lib/replay";
+import { LiveDraft, StepCards } from "@/components/conversation/steps";
+import { SkillDraftDialog } from "@/components/conversation/skill-draft";
+import { RightColumn } from "@/components/shell/right-column";
+import { TaskNotifier } from "@/components/shell/task-notifier";
+import { Composer } from "@/components/conversation/composer";
 import { KiloConsent } from "@/components/kilo-consent";
+import { RunStyleBanner } from "@/components/conversation/run-style-banner";
+import { ActivityBar } from "@/components/conversation/activity-bar";
+import { runningAgents } from "@/lib/activity";
+import { ONCE, styleRequest, type RunStyle } from "@/lib/run-style";
+import { PreviewContext } from "@/components/results/file-preview";
+import { Gallery } from "@/components/results/gallery";
+import { SavedPrompts, useSavedPrompts } from "@/components/history/saved-prompts";
+import { ShortcutHelp, isTyping } from "@/components/shell/shortcuts";
+import { CommandPalette } from "@/components/shell/command-palette";
+import { useRouter } from "next/navigation";
+import { SHORTCUTS_EVENT } from "@/lib/shortcuts";
+import { type BulkAction } from "@/components/history/history";
+import { takePrefill } from "@/lib/prefill";
+import { ProjectsHome } from "@/components/home/projects-home";
+import { ProjectPage } from "@/components/home/project-page";
+import { HomeHeader } from "@/components/home/home-header";
+import type { UploadingFile } from "@/components/conversation/attachment-cards";
+import { SessionSidebar } from "@/components/session/session-sidebar";
+import { tr, useI18n } from "@/lib/i18n";
+import { DEFAULT_PANELS, readPanels, type PanelId } from "@/components/shell/layout-menu";
+import { artifactGroups } from "@/lib/artifact-groups";
+import { isWorkingPicture } from "@/lib/workspace";
+import { MenuBar } from "@/components/shell/menu-bar";
+import { LanguageSwitch } from "@/components/shell/language-switch";
+import { StatusChip } from "@/components/shell/status-chip";
+import { GithubChip } from "@/components/shell/github-chip";
+import { SettingsShell } from "@/components/settings/settings-shell";
+import { MessagesButton } from "@/components/shell/messages-button";
+import { buildMenus } from "@/lib/workspace-menus";
+import { Icon } from "@/components/ui/icon";
+import { ALL } from "@/components/history/project-switcher";
+import { ShareDialog } from "@/components/results/share-dialog";
+import { ResearchVideoDialog } from "@/components/conversation/research-video-dialog";
+import { useFilms } from "@/components/conversation/use-films";
+import { activeFilm } from "@/lib/research-video";
+import { SessionMoreMenu } from "@/components/conversation/session-more-menu";
+import { callDetail, callSummary } from "@/components/library/compute-panel";
+import { relativeTime } from "@/lib/time";
+import { buildLedger } from "@/lib/citations";
+import { promptHistory, type SlashCommand } from "@/components/conversation/slash";
+import { promptStore } from "@/lib/prompt-store";
+import { buildPaletteItems } from "@/lib/palette";
+import { deriveTurnView, ratingOf, secondsOf, voteOf } from "@/lib/turn-view";
+import { observationTexts } from "@/lib/trace";
+import { useReview } from "@/lib/use-review";
+import { PlanDraft, type Approval, type Draft } from "@/components/conversation/plan-draft";
+import { FollowUps } from "@/components/conversation/followups";
+import { AskChoices } from "@/components/conversation/askchoices";
+import { PermissionCard } from "@/components/conversation/permission-card";
 import {
   cancelTask,
+  truncateTask,
+  steerTask,
   createTask,
+  setRunStyle as saveRunStyle,
+  searchSessions,
+  type SearchHit,
   createProject,
   deleteConversation,
-  getPrefs,
-  deleteProject,
   listProjects,
   moveConversation,
-  renameProject,
   type Project,
   uploadFile,
   draftPlan,
@@ -47,116 +80,137 @@ import {
   getHealth,
   listConversations,
   renameConversation,
-  reviewTask,
+  setArchived,
+  setPinned,
+  setUnread,
   subscribe,
+  taskStillKnown,
   sendFeedback,
+  rateTask,
+  getProjectSettings,
+  type AgentEvent,
   suggestTask,
   type Artifact,
   type ConversationSummary,
   type Health,
   type Mention,
   type TaskRecord,
+  auditExportUrl,
+  replayFileUrl,
 } from "@/lib/api";
 
-// Status and label texts are English source strings; the UI translates them at render time.
-const STATE_LABEL: Record<string, string> = {
-  starting: "Starting the agent…",
-  queued: "Queued, waiting for a free agent…",
-  retrieving: "Choosing relevant tools…",
-  running: "The agent is thinking…",
-};
-/** Pictures and videos the task's steps produced, each once, in the order they appeared. */
-function mediaOf(events: TaskRecord["events"]): Artifact[] {
-  const seen = new Set<string>();
-  const out: Artifact[] = [];
-  for (const e of events) {
-    if (e.type !== "observation") continue;
-    for (const a of ((e as { artifacts?: Artifact[] }).artifacts ?? [])) {
-      if ((a.kind === "image" || a.kind === "video") && !seen.has(a.path)) {
-        seen.add(a.path);
-        out.push(a);
-      }
-    }
-  }
-  return out;
-}
-const PROCESS = new Set(["reasoning", "code", "observation", "notice", "tool"]);
-
-/** Consecutive working steps are drawn together on a left rule; answers and reviews stand alone. */
-function groupEvents(events: TaskRecord["events"]) {
-  const groups: { process: boolean; items: TaskRecord["events"] }[] = [];
-  for (const ev of events) {
-    const process = PROCESS.has(ev.type);
-    const last = groups[groups.length - 1];
-    if (process && last?.process) last.items.push(ev);
-    else groups.push({ process, items: [ev] });
-  }
-  return groups;
-}
-
-const REVISE_PROMPT = "Work through the independent review above point by point: for each point, check the evidence again; where it holds, correct the answer, and where it does not, say why. Then give the full revised answer and list what changed.";
-const HIDDEN = new Set(["status", "tools", "plan", "done", "suggestions", "feedback", "llm", "ask"]);
-
-/** How a task runs: plan = the plan is approved first, then it runs without questions; ask = it plans and runs, asking when unsure; auto = no plan approval, no questions. */
-type TaskMode = "plan" | "ask" | "auto";
-const TASK_MODES: { id: TaskMode; label: string; hint: string }[] = [
-  { id: "plan", label: "Manual plan, auto run", hint: "Draft a plan first; it runs automatically once you approve. No questions during the run" },
-  { id: "ask", label: "Auto plan, approve complex tasks", hint: "The model plans; a complex task waits for your approval of the plan, and it asks when unsure" },
-  { id: "auto", label: "Fully automatic", hint: "The model plans, judges and runs by itself, with no questions" },
-];
-const isTaskMode = (v: string | null): v is TaskMode => v === "plan" || v === "ask" || v === "auto";
-
-function runsOfCount(events: TaskRecord["events"]): number {
-  return events.filter((e) => e.type === "code").length;
-}
-
-/** A greeting key for the time of day; translate it when shown. */
-function greeting(): string {
-  const h = new Date().getHours();
-  return h < 6 ? "Working late" : h < 12 ? "Good morning" : h < 18 ? "Good afternoon" : "Good evening";
-}
-
-function clock(sec: number): string {
-  const h = Math.floor(sec / 3600);
-  const m = Math.floor((sec % 3600) / 60);
-  const s = sec % 60;
-  return h ? `${h}h ${m}m ${s}s` : m ? `${m}m ${s}s` : `${s}s`;
-}
+import {
+  STATE_LABEL,
+  mediaOf,
+  groupEvents,
+  REVISE_PROMPT,
+  HIDDEN,
+  isReminder,
+  isTaskMode,
+  isDelegation,
+  greeting,
+  clock,
+  type TaskMode,
+  type Delegation,
+} from "@/lib/workspace";
 
 export default function Home() {
   const { t } = useI18n();
+  const router = useRouter();
   const [health, setHealth] = useState<Health | null>(null);
   const [offline, setOffline] = useState(false);
   const [convs, setConvs] = useState<ConversationSummary[]>([]);
   const [search, setSearch] = useState("");
+  const [sidebarView, setSidebarView] = useState<"project" | "time">("project");  // sessions grouped under their projects (as Claude Science), or by day
+  const [hits, setHits] = useState<SearchHit[] | null>(null);  // sessions matching the search text, across every project
+  useEffect(() => {
+    try {
+      const v = localStorage.getItem("sidebarView");
+      if (v === "time" || v === "project") setSidebarView(v);
+    } catch {}
+  }, []);
   const [activeId, setActiveId] = useState<string | null>(null);
+  const activeIdRef = useRef<string | null>(null); // the open session as a stream that ends later sees it
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+  // The home views when no session is open: the list of projects, one project's sessions, or a new task (the greeting).
+  const [homeMode, setHomeMode] = useState<"projects" | "project" | "chat">("projects");
+  // Uploads belong to the conversation they were made in. A chat not started yet keeps its files under a draft id, which moves to the
+  // conversation when the first task is sent; the next new chat gets a fresh draft id.
+  const newDraftScope = () => `draft-${Math.random().toString(36).slice(2, 10)}${Date.now().toString(36)}`;  // called in the browser only
+  const [draftScope, setDraftScope] = useState<string>("");
+  useEffect(() => setDraftScope((d) => d || newDraftScope()), []);  // the id is made on the page, never during the server's pre-render
+  const uploadScope = activeId ?? (draftScope || "draft-starting");
   const [turns, setTurns] = useState<TaskRecord[]>([]);
-  const [prompt, setPrompt] = useState("");
+  const setPrompt = promptStore.set;  // the question box keeps its text in its own store, so typing does not re-render the page (lib/prompt-store.ts)
   const [liveDraft, setLiveDraft] = useState("");
   const [checking, setChecking] = useState(false); // the source check sent the answer back to the model: the old draft stays up until the revision streams in
-  const [reviewing, setReviewing] = useState<string | null>(null);
+  const [skillFor, setSkillFor] = useState<string | null>(null);  // the finished task whose method is being saved as a skill
+  const [skillNote, setSkillNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Mention[]>([]);
-  const [menu, setMenu] = useState<{ start: number; query: string } | null>(null);
+  const [menu, setMenu] = useState<{ start: number; query: string; trigger: "@" | "#" | "/" } | null>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const [drawer, setDrawer] = useState<"left" | "right" | null>(null);
-  const [mode, setMode] = useState<TaskMode>("ask");
+  const [mode, setMode] = useState<TaskMode>("plan");
+  const [delegation, setDelegation] = useState<Delegation>("auto");
+  const [delegateCount, setDelegateCount] = useState<number | null>(null);  // null: the count set in Settings
+  const [runStyle, setRunStyle] = useState<RunStyle>(ONCE);  // goal or loop for the next message only (lib/run-style.ts)
+  const [styleTick, setStyleTick] = useState(0);  // read the banner again when a goal or a loop has just been set
   const planMode = mode === "plan";
   const [draft, setDraft] = useState<Draft | null>(null);
   const [drafting, setDrafting] = useState(false);
-  const [showRight, setShowRight] = useState(true);
+  const [sending, setSending] = useState<string | null>(null); // the message just sent, on screen before the server has taken it
+  const [showRight, setShowRight] = useState(false); // the right panel is closed until asked for (the header button, or a file that is opened); the choice is remembered
+  const [toolsOpen, setToolsOpen] = useState(false);
+  // Earlier turns of a conversation fold into one row at the top; the latest turn is always shown. `earlier` is how many of the folded ones were opened: the
+  // button opens the one message before the first shown (and goes to it); "show all" opens the rest and stays where the reader was.
+  const [earlier, setEarlier] = useState(0);
+  const revealTo = useRef<string | null>(null); // the turn to bring into view once the opened ones are drawn
+  useEffect(() => {
+    setEarlier(0);
+  }, [activeId]);
+  useEffect(() => {
+    const id = revealTo.current;
+    if (!id) return;
+    revealTo.current = null;
+    document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start" });
+  }, [earlier]); // notes, jobs and compute of this conversation (moved out of the right column)
   const [showLeft, setShowLeft] = useState(true);
   const [help, setHelp] = useState(false);
-  const autoReview = useRef(false);
-  const reviewRef = useRef<(id: string) => void>(() => {});
+  // The settings sheet laid over the workspace (null: closed; `section` and `tab` say where it opens).
+  const [settingsOpen, setSettingsOpen] = useState<{ section?: string; tab?: string } | null>(null);
+  const [paletteOpen, setPaletteOpen] = useState(false);  // U7: Ctrl+K
+  const searchBox = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const [panels, setPanels] = useState<Record<PanelId, boolean>>(() => Object.fromEntries(PANELS.map((p) => [p.id, true])) as Record<PanelId, boolean>);
+  const [videoOpen, setVideoOpen] = useState(false); // the research short film dialog
+  const films = useFilms(activeId); // the films of this session: made in the background, so they go on while the dialog is closed
+  const [panels, setPanels] = useState<Record<PanelId, boolean>>(() => ({ ...DEFAULT_PANELS }));
   useEffect(() => {
     const t = setTimeout(() => setPanels(readPanels()), 0);
     return () => clearTimeout(t);
   }, []);
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("quick");
+  useEffect(() => {
+    const q = search.trim();
+    if (q.length < 2) {
+      setHits(null);
+      return;
+    }
+    let current = true;  // a slow answer to an older question must not replace the newer one
+    const timer = setTimeout(() => {
+      // Project view searches every project; the day view searches the current one.
+      searchSessions(q, sidebarView === "project" ? undefined : projectId === ALL ? undefined : projectId)
+        .then((r) => current && setHits(r.results))
+        .catch(() => current && setHits([]));
+    }, 250);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [search, sidebarView, projectId]);
   const [pubVersion, setPubVersion] = useState(0);
   const saved = useSavedPrompts();
   const [hello, setHello] = useState("Hello");
@@ -164,7 +218,68 @@ export default function Home() {
     const t = setTimeout(() => setHello(greeting()), 0);
     return () => clearTimeout(t);
   }, []);
-  const [previewPath, setPreviewPath] = useState<string | null>(null);
+  // The result files opened in the side panel (each its own closable tab, several at once), and which tab of the panel is in front. They belong to the open conversation.
+  const [openFiles, setOpenFiles] = useState<Artifact[]>([]);
+  const [panelTab, setPanelTab] = useState<string>("files");
+  const openInPanel = (a: Artifact) => {
+    setOpenFiles((prev) => (prev.some((f) => f.path === a.path) ? prev : [...prev, a]));
+    setPanelTab("file:" + a.path);
+    setShowRight(true);
+    if (typeof window !== "undefined" && window.matchMedia("(max-width: 1023px)").matches) setDrawer("right");
+  };
+  const closePanelFile = (path: string) => {
+    setOpenFiles((prev) => prev.filter((f) => f.path !== path));
+    setPanelTab((cur) => (cur === "file:" + path ? "files" : cur));
+  };
+  useEffect(() => {
+    setOpenFiles([]);
+    setPanelTab("files");
+  }, [activeId]);
+  const rightVisible = Boolean(activeId) && (showRight || openFiles.length > 0); // a file opened from the list shows the panel even when it was hidden
+  // The home (the project list) has no side columns, as in AIPOCH; the left column returns once a project or session is open.
+  const onHome = homeMode === "projects" && !activeId && turns.length === 0;
+  const leftShown = showLeft && !onHome;
+
+  // The three columns: the sidebar and the side panel can be resized by dragging their edges, and swapped with each other.
+  const [leftW, setLeftW] = useState(264);
+  const [rightW, setRightW] = useState(440);
+  const [swapped, setSwapped] = useState(false);
+  const gridRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    try {
+      const l = Number(localStorage.getItem("layout.leftW"));
+      const r = Number(localStorage.getItem("layout.rightW"));
+      if (l) setLeftW(Math.min(640, Math.max(180, l)));
+      if (r) setRightW(Math.min(1000, Math.max(240, r)));
+      setSwapped(localStorage.getItem("layout.swapped") === "1");
+    } catch {}
+  }, []);
+  useEffect(() => {
+    try {
+      localStorage.setItem("layout.leftW", String(leftW));
+      localStorage.setItem("layout.rightW", String(rightW));
+      localStorage.setItem("layout.swapped", swapped ? "1" : "0");
+    } catch {}
+  }, [leftW, rightW, swapped]);
+  const startColumnDrag = (which: "left" | "right") => (event: ReactPointerEvent) => {
+    event.preventDefault();
+    const box = gridRef.current?.getBoundingClientRect();
+    if (!box) return;
+    const onMove = (e: PointerEvent) => {
+      if (which === "left") setLeftW(Math.min(640, Math.max(180, swapped ? box.right - e.clientX : e.clientX - box.left)));
+      else setRightW(Math.min(1000, Math.max(240, swapped ? e.clientX - box.left : box.right - e.clientX)));
+    };
+    const onUp = () => {
+      window.removeEventListener("pointermove", onMove);
+      window.removeEventListener("pointerup", onUp);
+    };
+    window.addEventListener("pointermove", onMove);
+    window.addEventListener("pointerup", onUp);
+  };
+  const toggleSwap = () => setSwapped((s) => !s);
+  const leftTrack = leftShown ? `${leftW}px` : "";
+  const rightTrack = rightVisible ? `${rightW}px` : "";
+  const gridCols = (swapped ? [rightTrack, "minmax(0,1fr)", leftTrack] : [leftTrack, "minmax(0,1fr)", rightTrack]).filter(Boolean).join(" ");
   const [slashIndex, setSlashIndex] = useState(0);
   const [recall, setRecall] = useState<number | null>(null);
   const [driveVersion, setDriveVersion] = useState(0);
@@ -175,6 +290,11 @@ export default function Home() {
   // the task running in the conversation on screen; other conversations may be running in the background
   const liveId = useMemo(() => turns.find((t) => t.status === "running")?.id ?? null, [turns]);
   const running = liveId !== null;
+  // the conversation's last task that finished (the one the ＋ menu saves as a skill)
+  const lastFinished = useMemo(() => [...turns].reverse().find((t) => t.status === "done" && t.events.some((e) => e.type === "answer")) ?? null, [turns]);
+  // the same value for code that runs after an await (a closure keeps the value it was made with)
+  const liveRef = useRef<string | null>(null);
+  liveRef.current = liveId;
 
   useEffect(() => {
     if (!running) return;
@@ -190,7 +310,7 @@ export default function Home() {
   useEffect(() => {
     const t = setTimeout(() => {
       try {
-        setShowRight(localStorage.getItem("showRight") !== "0");
+        setShowRight(localStorage.getItem("showRight") === "1");
         setShowLeft(localStorage.getItem("showLeft") !== "0");
       } catch {}
     }, 0);
@@ -258,6 +378,93 @@ export default function Home() {
     return () => clearTimeout(t);
   }, [projects, projectId]);
 
+  /** Remembers the open view (a conversation or a project page) so a reload comes back to it. */
+  const rememberView = (kind: "conv" | "project" | "chat" | null, id: string | null) => {
+    try {
+      // Only one view is remembered at a time: the home (kind null) clears all of them, so a reload there stays on the home.
+      localStorage.removeItem("view.conv");
+      localStorage.removeItem("view.project");
+      localStorage.removeItem("view.chat");
+      if (kind && id) localStorage.setItem(`view.${kind}`, id);
+    } catch {}
+  };
+
+  // Once, on load: reopen the conversation or project page that was open before the reload. Until then the page is hidden,
+  // so the home does not flash first.
+  const restoredView = useRef(false);
+  const [viewReady, setViewReady] = useState(false);
+  useEffect(() => {
+    if (restoredView.current) return;
+    restoredView.current = true;
+    const safety = setTimeout(() => setViewReady(true), 3000);
+    let conv: string | null = null;
+    let proj: string | null = null;
+    let chat: string | null = null;
+    // The app opens on its home (the page that chooses a project). The last view is brought back only on a reload of a window that was already open on this backend:
+    // a new window or tab, and the first page after the backend was started again, begin at the home.
+    const wantTask = new URLSearchParams(window.location.search).get("task") === "1"; // read before the address is tidied
+    const wantOpen = new URLSearchParams(window.location.search).has("open"); // a link to one session: the last view must not replace it
+    let reload = false;
+    try {
+      reload = sessionStorage.getItem("workspace.tab") === "1";
+      sessionStorage.setItem("workspace.tab", "1");
+      conv = localStorage.getItem("view.conv");
+      proj = localStorage.getItem("view.project");
+      chat = localStorage.getItem("view.chat");
+    } catch {}
+    const restore = () => {
+      if (conv) {
+        const id = conv;
+        void getConversation(id)
+          .then(() => openConversation(id))
+          .catch(() => rememberView(null, null))
+          .finally(() => {
+            clearTimeout(safety);
+            setViewReady(true);
+          });
+      } else if (proj) {
+        const id = proj;
+        setTimeout(() => {
+          goToProject(id);
+          clearTimeout(safety);
+          setViewReady(true);
+        }, 0);
+      } else if (chat) {
+        clearTimeout(safety);
+        setTimeout(() => {
+          newChat();
+          setViewReady(true);
+        }, 0);
+      } else {
+        clearTimeout(safety);
+        setViewReady(true);
+      }
+    };
+    const home = () => {
+      clearTimeout(safety);
+      rememberView(null, null);
+      // Back and Tasks on the module pages come here with ?task=1: they lead to the task page, never to the project list.
+      if (wantTask) setTimeout(() => newChat(), 0);
+      setViewReady(true);
+    };
+    // The backend says which start it is (boot): the view is restored only when this window was already open and the backend has not been started again since.
+    void getHealth()
+      .then((h) => {
+        let sameStart = false;
+        try {
+          sameStart = localStorage.getItem("view.boot") === (h.boot ?? "");
+          localStorage.setItem("view.boot", h.boot ?? "");
+        } catch {}
+        if (wantOpen) {
+          clearTimeout(safety);
+          setViewReady(true);
+        } else if (reload && sameStart && (conv || proj || chat)) restore();
+        else home();
+      })
+      .catch(() => (wantOpen ? setViewReady(true) : reload && (conv || proj || chat) ? restore() : home())); // the backend does not answer: a reload still comes back to where it was
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const selectProject = (id: string) => {
     setProjectId(id);
     try {
@@ -265,11 +472,26 @@ export default function Home() {
     } catch {}
   };
 
+  // The list is read every few seconds. It is replaced only when it changed: a new array with the same content would redraw the whole
+  // page, the composer included, and that made the page flicker and typing and sending slow.
   const refreshList = useCallback(async () => {
     try {
-      setConvs(await listConversations());
+      const next = await listConversations();
+      setConvs((prev) => (JSON.stringify(prev) === JSON.stringify(next) ? prev : next));
     } catch {}
   }, []);
+
+  // G7: opening a conversation reads it. The list shows it bold until then; the flag is cleared on the server too.
+  const markRead = useCallback((id: string) => {
+    setUnread(id, false)
+      .then(() => setConvs((prev) => prev.map((c) => (c.id === id ? { ...c, unread: 0 } : c))))
+      .catch(() => {});
+  }, []);
+
+  // A finished task in the open conversation is read the moment the list shows it: the user is looking at it.
+  useEffect(() => {
+    if (activeId && convs.some((c) => c.id === activeId && c.unread)) markRead(activeId);
+  }, [convs, activeId, markRead]);
 
   useEffect(() => {
     let alive = true;
@@ -277,7 +499,7 @@ export default function Home() {
       try {
         const h = await getHealth();
         if (alive) {
-          setHealth(h);
+          setHealth((prev) => (JSON.stringify(prev) === JSON.stringify(h) ? prev : h));  // unchanged health does not redraw the page
           setOffline(false);
         }
       } catch {
@@ -290,7 +512,9 @@ export default function Home() {
     };
     init();
     const t = setInterval(poll, 5000);
-    const t2 = setInterval(() => refreshList(), 4000);
+    const t2 = setInterval(() => {
+      if (document.visibilityState !== "hidden") void refreshList(); // every 3 s (it was 1.5 s); not while the page is hidden
+    }, 3000);
     return () => {
       alive = false;
       clearInterval(t);
@@ -303,7 +527,12 @@ export default function Home() {
     const t = setTimeout(() => {
       try {
         const saved = localStorage.getItem("taskMode");
-        setMode(isTaskMode(saved) ? saved : localStorage.getItem("planMode") === "1" ? "plan" : "ask");  // the old plan switch carries over
+        setMode(isTaskMode(saved) ? saved : "plan");  // a saved "ask" (the removed middle mode) becomes plan
+        const d = localStorage.getItem("delegation");
+        if (d === "full") setDelegation("auto");  // the removed full mode: an old saved choice becomes automatic
+        else if (isDelegation(d)) setDelegation(d);
+        const c = Number(localStorage.getItem("delegateCount"));
+        if (c >= 1 && c <= 6) setDelegateCount(c);
       } catch {}
     }, 0);
     return () => clearTimeout(t);
@@ -325,6 +554,8 @@ export default function Home() {
   const patchTurn = useCallback((taskId: string, fn: (t: TaskRecord) => TaskRecord) => {
     setTurns((prev) => prev.map((t) => (t.id === taskId ? fn(t) : t)));
   }, []);
+
+  const { reviewing, review, autoReview, reviewRef } = useReview(patchTurn, setFormError);
 
   const addSuggestions = useCallback(
     async (taskId: string) => {
@@ -368,8 +599,29 @@ export default function Home() {
           }
         },
         () => {
-          patchTurn(id, (t) => ({ ...t, status: "interrupted" }));
-          setFormError(tr("Connection to the backend was lost. Check that the service is still running."));
+          const conversationId = activeIdRef.current;
+          void (async () => {
+            // The stream ended. What is stored is read before anything is said: a task that finished (or that a restart closed) shows as the
+            // store has it, and no connection problem is reported for a task that is not running any more.
+            if (conversationId) {
+              try {
+                const c = await getConversation(conversationId);
+                if (activeIdRef.current === conversationId) setTurns(c.tasks);
+                const stored = c.tasks.find((x) => x.id === id);
+                if (stored && stored.status !== "running") return;
+              } catch {
+                // the store could not be read: the message below says what is known
+              }
+            }
+            patchTurn(id, (t) => ({ ...t, status: "interrupted" }));
+            // a 404 means the backend no longer has this task (finished, evicted or lost in a restart), not a dead connection
+            const known = await taskStillKnown(id);
+            setFormError(
+              known
+                ? tr("Connection to the backend was lost. Check that the service is still running.")
+                : tr("This task is no longer running on the backend, so its progress cannot be followed. It may have been stopped by a restart."),
+            );
+          })();
         },
         from,
       );
@@ -383,11 +635,14 @@ export default function Home() {
       if (!text || running) return;
       setFormError(null);
       setDraft(null);
+      setSending(text);
       try {
         // Only mentions whose "@label" is still in the text count; deleting the text drops the pick.
         const used = picked.filter((m) => text.includes(`@${m.label}`)).map((m) => ({ kind: m.kind, id: m.id }));
-        const { id, conversation_id } = await createTask(text, activeId, approval, used, activeId || projectId === ALL ? undefined : projectId, taskMode);
+        const { id, conversation_id } = await createTask(text, activeId, approval, used, activeId || projectId === ALL ? undefined : projectId, taskMode, null,
+          delegation, delegateCount ?? undefined, activeId ? undefined : draftScope);
         setPicked([]);
+        if (!activeId) setDraftScope(newDraftScope());  // the draft's files are now the new conversation's
         setActiveId(conversation_id);
         setPrompt("");
         setLiveDraft("");
@@ -395,28 +650,45 @@ export default function Home() {
         setTurns((prev) => [...prev, { id, prompt: text, created: Date.now() / 1000, status: "running", events: [] }]);
         attach(id, 0, false);
         refreshList();
+        // Goal or loop: the message just started is its first run; the server keeps it going from here (and the style is for this message only).
+        const style = styleRequest(runStyle, conversation_id, text);
+        if (style) {
+          setRunStyle(ONCE);
+          saveRunStyle(style)
+            .then(() => setStyleTick((n) => n + 1))
+            .catch((e) => setFormError(e instanceof Error ? e.message : String(e)));
+        }
       } catch (e) {
         setFormError(e instanceof Error ? e.message : String(e));
+        setPrompt((typed) => typed || text); // the message goes back into the box: nothing typed is lost
+      } finally {
+        setSending(null);
       }
     },
-    [running, activeId, picked, attach, refreshList, projectId, mode],
+    [running, activeId, picked, attach, refreshList, projectId, mode, delegation, delegateCount, draftScope, runStyle],
   );
 
-  /** Typed questions go through plan drafting when it is on; simple questions skip it automatically. */
+  /**
+   * Typed questions are planned first in every mode; simple questions skip planning. What differs is who approves the plan: manual plan
+   * waits for the user, auto plan waits only for complex tasks, and fully automatic never waits (the plan runs at once, with no questions).
+   */
   const submit = useCallback(
     async (raw: string) => {
       const text = raw.trim();
-      if (!text || running || drafting) return;
-      if (mode === "auto") return startTask(text);  // only the fully automatic mode skips the plan for human approval
+      if (!text || liveRef.current !== null || drafting) return;
       setFormError(null);
+      // fully automatic: nobody reads a plan before the work starts and the agent writes its own as it begins, so there is no planner call to wait for
+      if (mode === "auto") return startTask(text, undefined, mode);
+      setSending(text); // the message is on screen at once, however long the planning takes
+      setPrompt("");
       setDrafting(true);
       try {
-        const d = await draftPlan(text, activeId);
+        const d = await draftPlan(text, activeId, mode);
         if (d.simple && d.questions.length === 0) {
           setDrafting(false);
-          return startTask(text);
+          return startTask(text, undefined, mode);
         }
-        setPrompt("");
+        setSending(null);
         setDraft({ prompt: text, questions: d.questions, plan: d.plan });
       } catch (e) {
         setFormError(tr("Plan drafting failed, so it ran directly: {error}", { error: e instanceof Error ? e.message : String(e) }));
@@ -428,14 +700,59 @@ export default function Home() {
     [running, drafting, mode, activeId, startTask],
   );
 
+  /** A message typed while a task runs: the agent takes it in at its next step. The box is cleared only once the message is accepted. */
+  const steerNow = useCallback(
+    async (raw: string) => {
+      const text = raw.trim();
+      if (!text || !liveId) return;
+      setFormError(null);
+      try {
+        await steerTask(liveId, text);
+        setPrompt("");
+        setRecall(null);
+      } catch (e) {
+        setFormError(e instanceof Error ? e.message : String(e));  // the text stays in the box
+      }
+    },
+    [liveId],
+  );
+
   const setTaskMode = (m: TaskMode) => {
     setMode(m);
     try {
       localStorage.setItem("taskMode", m);
     } catch {}
   };
-  /** The slash command /plan: switch between the plan mode and the ask mode. */
-  const togglePlanMode = () => setTaskMode(mode === "plan" ? "ask" : "plan");
+  /** The slash command /plan: switch between plan first and fully automatic. */
+  const togglePlanMode = () => setTaskMode(mode === "plan" ? "auto" : "plan");
+
+  // A project may set the mode its new tasks start in (Settings → Projects → Defaults for new tasks). Choosing the project applies it.
+  useEffect(() => {
+    let alive = true;
+    if (!projectId || projectId === "quick" || projectId === ALL) return;
+    getProjectSettings(projectId)
+      .then((s) => {
+        if (alive && (s.task_mode === "plan" || s.task_mode === "auto")) setTaskMode(s.task_mode);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [projectId]);
+  const pickDelegation = (d: Delegation) => {
+    setDelegation(d);
+    try {
+      localStorage.setItem("delegation", d);
+    } catch {}
+  };
+  const pickDelegateCount = (n: number | null) => {
+    setDelegateCount(n);
+    try {
+      if (n) localStorage.setItem("delegateCount", String(n));
+      else localStorage.removeItem("delegateCount");
+    } catch {}
+  };
 
   const openConversation = async (id: string) => {
     if (id === activeId) return;
@@ -444,7 +761,12 @@ export default function Home() {
       const c = await getConversation(id);
       unsub.current?.();
       setLiveDraft("");
+      // the session belongs to one project: the workspace shows that project, not the one that was open before
+      selectProject(c.project_id || "quick");
       setActiveId(id);
+      setHomeMode("chat");
+      rememberView("conv", id);
+      markRead(id);
       setTurns(c.tasks);
       setDrawer(null);
       stick.current = true;
@@ -456,6 +778,19 @@ export default function Home() {
     }
   };
 
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("task") === "1") window.history.replaceState(null, "", "/");
+  }, []);
+
+  // A link from a project page ("/?open=<session id>") opens that session, then the address is tidied.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("open");
+    if (!id) return;
+    openConversation(id);
+    window.history.replaceState(null, "", "/");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   const newChat = () => {
     unsub.current?.();
     setLiveDraft("");
@@ -463,6 +798,33 @@ export default function Home() {
     setTurns([]);
     setFormError(null);
     setDrawer(null);
+    setHomeMode("chat");
+    rememberView("chat", "1");
+  };
+
+  /** Opens a project: the normal new-session screen, with that project's sidebar and its sessions in the list. */
+  const goToProject = (id: string) => {
+    unsub.current?.();
+    setLiveDraft("");
+    setActiveId(null);
+    setTurns([]);
+    setFormError(null);
+    setDrawer(null);
+    selectProject(id);
+    setHomeMode("chat");
+    rememberView("chat", "1");
+  };
+
+  /** The home: the list of projects. */
+  const goHome = () => {
+    unsub.current?.();
+    setLiveDraft("");
+    setActiveId(null);
+    setTurns([]);
+    setFormError(null);
+    setDrawer(null);
+    setHomeMode("projects");
+    rememberView(null, null);
   };
 
   useEffect(() => {
@@ -470,8 +832,7 @@ export default function Home() {
       const mod = e.ctrlKey || e.metaKey;
       if (mod && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        newChat();
-        input.current?.focus();
+        setPaletteOpen((v) => !v);
       } else if (mod && e.key.toLowerCase() === "b") {
         e.preventDefault();
         toggleLeft();
@@ -491,6 +852,18 @@ export default function Home() {
     return () => window.removeEventListener("keydown", onKey);
   });
 
+  // Renames a session from the sidebar row.
+  const renameFromSidebar = async (c: ConversationSummary) => {
+    const title = window.prompt(tr("Rename this task"), c.title);
+    if (!title || !title.trim() || title.trim() === c.title) return;
+    try {
+      await renameConversation(c.id, title.trim());
+      refreshList();
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : String(e));
+    }
+  };
+
   const removeConversation = async (c: ConversationSummary) => {
     if (!window.confirm(tr("Delete “{title}” and all its records?", { title: c.title }))) return;
     try {
@@ -502,6 +875,25 @@ export default function Home() {
     }
   };
 
+  /** U6: archive, restore or delete several sessions from the list. A bulk delete asks once for the whole selection. */
+  const bulkConversations = async (action: BulkAction, items: ConversationSummary[]) => {
+    if (action === "delete") {
+      const ok = items.length === 1 ? tr("Delete “{title}” and all its records?", { title: items[0].title }) : tr("Delete {n} tasks and all their records? This cannot be undone.", { n: items.length });
+      if (!window.confirm(ok)) return;
+    }
+    try {
+      for (const c of items) {
+        if (action === "delete") await deleteConversation(c.id);
+        else await setArchived(c.id, action === "archive");
+      }
+      if (action === "delete" && items.some((c) => c.id === activeId)) newChat();
+      refreshList();
+    } catch (e) {
+      setFormError(e instanceof Error ? e.message : String(e));
+      refreshList();
+    }
+  };
+
   const forkFrom = (text: string) => {
     if (running) return;
     newChat();
@@ -510,79 +902,54 @@ export default function Home() {
     setTimeout(() => input.current?.focus(), 0);
   };
 
-  const review = async (taskId: string) => {
-    setReviewing(taskId);
-    try {
-      const ev = await reviewTask(taskId);
-      patchTurn(taskId, (t) => ({ ...t, events: [...t.events, ev] }));
-    } catch (e) {
-      setFormError(e instanceof Error ? e.message : String(e));
-    } finally {
-      setReviewing(null);
-    }
-  };
-
-  useEffect(() => {
-    reviewRef.current = review;
-  });
-  useEffect(() => {
-    let alive = true;
-    getPrefs()
-      .then((v) => {
-        if (alive) autoReview.current = v.prefs.auto_review;
-      })
-      .catch(() => {});
-    return () => {
-      alive = false;
-    };
-  }, []);
-
-  const voteOf = (t: TaskRecord) => {
-    for (let i = t.events.length - 1; i >= 0; i--) {
-      const e = t.events[i];
-      if (e.type === "feedback") return e.vote;
-    }
-    return null;
-  };
   const vote = async (taskId: string, v: "up" | "down" | null) => {
     try {
       const ev = await sendFeedback(taskId, v);
       patchTurn(taskId, (t) => ({ ...t, events: [...t.events, ev] }));
     } catch {}
   };
+  const rate = async (taskId: string, score: number | null, comment: string) => {
+    try {
+      const r = await rateTask(taskId, score, comment);
+      patchTurn(taskId, (t) => ({ ...t, events: [...t.events, { type: "rating", score: r.rating.score, comment: r.rating.comment }] as AgentEvent[] }));
+    } catch {}
+  };
 
-  const allEvents = useMemo(() => turns.flatMap((t) => t.events), [turns]);
-  const lastTurnEvents = useMemo(() => (turns.length ? turns[turns.length - 1].events : []), [turns]);
-  const plan = useMemo(() => {
-    for (let i = lastTurnEvents.length - 1; i >= 0; i--) {
-      const e = lastTurnEvents[i];
-      if (e.type === "plan") return e.steps;
+  // The replay of a finished conversation: the first `replay.shown` events are on screen. While it plays, the next event comes after the
+  // time the task really took. The conversation itself is not changed; leaving the replay shows it as it is.
+  const [replay, setReplay] = useState<{ shown: number; playing: boolean; speed: number } | null>(null);
+  const replayEvents = useMemo(() => turns.flatMap((t) => t.events), [turns]);
+  const replayShown = replay ? replay.shown : null;
+  const shownTurns = useMemo(() => (replayShown === null ? turns : visibleTurns(turns, replayShown)), [turns, replayShown]);
+  useEffect(() => {
+    if (!replay || !replay.playing) return;
+    if (replay.shown >= replayEvents.length) {
+      setReplay((r) => (r ? { ...r, playing: false } : r));
+      return;
     }
-    return null;
-  }, [lastTurnEvents]);
-  const toolsEvent = useMemo(() => {
-    // the loop reports what it has used so far after each step: the latest report is the one to show
-    for (let i = lastTurnEvents.length - 1; i >= 0; i--) {
-      const e = lastTurnEvents[i];
-      if (e.type === "tools") return e;
-    }
-    return null;
-  }, [lastTurnEvents]);
-  const tools = toolsEvent ? toolsEvent.tools : null;
-  const knowHow = toolsEvent?.know_how ?? [];
-  const artifacts = useMemo(() => {
-    const seen = new Map<string, Artifact>();
-    for (const e of allEvents) if (e.type === "observation") for (const a of e.artifacts ?? []) seen.set(a.path, a);
-    return [...seen.values()];
-  }, [allEvents]);
-  const ledger = useMemo(() => buildLedger(allEvents), [allEvents]);
-  const lastStatus = useMemo(() => {
-    for (let i = lastTurnEvents.length - 1; i >= 0; i--) {
-      const e = lastTurnEvents[i];
-      if (e.type === "status") return e.state;
-    }
-    return "starting";
-  }, [lastTurnEvents]);
+    const id = setTimeout(() => setReplay((r) => (r && r.playing ? { ...r, shown: r.shown + 1 } : r)), nextDelay(replayEvents, replay.shown, replay.speed));
+    return () => clearTimeout(id);
+  }, [replay, replayEvents]);
+  // switching conversation, or a task starting, ends the replay
+  useEffect(() => {
+    setReplay(null);
+  }, [activeId]);
+  useEffect(() => {
+    if (running) setReplay(null);
+  }, [running]);
+  const toggleReplay = () => setReplay((r) => (r ? null : { shown: 0, playing: false, speed: 1 }));
+  const replayPlay = () =>
+    setReplay((r) => (r ? (r.playing ? { ...r, playing: false } : { ...r, shown: r.shown >= replayEvents.length ? 0 : r.shown, playing: true }) : r));
+  const replayStep = (delta: number) => setReplay((r) => (r ? { ...r, playing: false, shown: Math.max(0, Math.min(replayEvents.length, r.shown + delta)) } : r));
+  const replaySeek = (n: number) => setReplay((r) => (r ? { ...r, playing: false, shown: n } : r));
+  const replaySpeed = (s: number) => setReplay((r) => (r ? { ...r, speed: s } : r));
+
+  const { allEvents, lastTurnEvents, plan, toolsEvent, tools, knowHow, artifacts, ledger, answerText, lastStatus } = useMemo(() => deriveTurnView(shownTurns), [shownTurns]);
+  // The same files grouped by the task that made them, for the Files tab.
+  const taskFileGroups = useMemo(() => artifactGroups(shownTurns, (a) => !isWorkingPicture(a), activeId ?? ""), [shownTurns, activeId]);
+  // the same files as the right panel lists, each marked as a result or working material (decided with the answer of the task that made it)
+  const roleOfPath = useMemo(() => new Map(taskFileGroups.flatMap((g) => g.artifacts.map((a) => [a.path, a.role] as const))), [taskFileGroups]);
+  const roledArtifacts = useMemo(() => artifacts.map((a) => ({ ...a, role: roleOfPath.get(a.path) ?? a.role })), [artifacts, roleOfPath]);
 
   const shownConvs = useMemo(
     () => (projectId === ALL ? convs : convs.filter((c) => (c.project_id ?? "quick") === projectId)),
@@ -590,12 +957,36 @@ export default function Home() {
   );
   const activeConv = convs.find((c) => c.id === activeId) ?? null;
   const lastTurn = turns.length ? turns[turns.length - 1] : null;
-  const shownSeconds = useMemo(() => {
-    if (running) return elapsed;
-    const stamps = (lastTurn?.events ?? []).map((e) => (e as { ts?: number }).ts).filter((t): t is number => typeof t === "number");
-    return stamps.length > 1 ? Math.round(stamps[stamps.length - 1] - stamps[0]) : 0;
-  }, [running, elapsed, lastTurn]);
+  const shownSeconds = secondsOf(lastTurn, running, elapsed);
   const headStatus = running ? "running" : lastTurn?.status ?? null;
+
+  // U7: the command palette's items, built from the page's own actions. Labels are shown as they are; `keywords` are searched too.
+  const showLeftColumn = () => {
+    setShowLeft(true);
+    try {
+      localStorage.setItem("showLeft", "1");
+    } catch {}
+    if (window.matchMedia("(max-width: 1023px)").matches) setDrawer("left");
+    setTimeout(() => searchBox.current?.focus(), 0);
+  };
+  const paletteItems = buildPaletteItems({
+    t,
+    // the settings open over the task; every other page is a navigation
+    go: (path) => (path === "/settings" ? setSettingsOpen({}) : router.push(path)),
+    newChat,
+    focusInput: () => input.current?.focus(),
+    showLeftColumn,
+    toggleLeft,
+    toggleRight,
+    showHelp: () => setHelp(true),
+    review: () => {
+      if (lastTurn && !running) void review(lastTurn.id);
+    },
+    projects,
+    selectProject,
+    convs,
+    openConversation,
+  });
 
   const ready = !!health?.agent_ready && !offline && !health?.setup;
   const connection = offline
@@ -642,8 +1033,45 @@ export default function Home() {
     }
   };
 
-  const slashQ = slashQuery(prompt);
-  const slashItems = useMemo(() => (slashQ === null ? [] : filterCommands(slashQ)), [slashQ]);
+  // A question being edited in place (its text is kept here until it is sent again or cancelled).
+  const [editing, setEditing] = useState<{ id: string; text: string } | null>(null);
+  /** Sends an edited question again. A run in progress is stopped first (it cannot be changed while it runs); then the question and the
+   *  answers after it are removed, and the edited question goes as a new task. */
+  const resendEdited = async (taskId: string, text: string) => {
+    setFormError(null);
+    const stopping = liveRef.current;
+    if (stopping) {
+      try {
+        await cancelTask(stopping);
+      } catch {}
+    }
+    // the removal is refused while the run is still stopping, so it is tried again until the run has stopped (about 30 seconds at most)
+    let removed = false;
+    for (let i = 0; i < 120 && !removed; i++) {
+      if (liveRef.current === null) {
+        try {
+          await truncateTask(taskId);
+          removed = true;
+        } catch (e) {
+          if (!stopping) {
+            setFormError(e instanceof Error ? e.message : String(e));
+            return;
+          }
+        }
+      }
+      if (!removed) await new Promise((r) => setTimeout(r, 250));
+    }
+    if (!removed) {
+      setFormError(tr("The task is still stopping. Try again in a moment."));
+      return;
+    }
+    setEditing(null);
+    setTurns((prev) => {
+      const at = prev.findIndex((x) => x.id === taskId);
+      return at >= 0 ? prev.slice(0, at) : prev;
+    });
+    await submit(text);
+  };
   const history = useMemo(() => promptHistory(turns.map((t) => t.prompt)), [turns]);
 
   const runCommand = (c: SlashCommand) => {
@@ -661,44 +1089,201 @@ export default function Home() {
   };
 
   /** Files dropped or pasted into the composer go to the cloud drive and are cited in the question. */
+  // Files being uploaded (or failed) show as cards above the question until they are in the drive.
+  const [uploads, setUploads] = useState<UploadingFile[]>([]);
+  const dismissUpload = (id: string) => setUploads((u) => u.filter((x) => x.id !== id));
   const attachFiles = async (files: FileList | File[]) => {
     const list = Array.from(files);
     if (!list.length) return;
     setFormError(null);
     for (const f of list) {
+      const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+      setUploads((u) => [...u, { id, name: f.name, size: f.size, status: "uploading" }]);
       try {
-        const up = await uploadFile(f);
+        const up = await uploadFile(f, uploadScope);
+        setUploads((u) => u.filter((x) => x.id !== id));
         setPicked((p) => (p.some((x) => x.kind === "file" && x.id === up.path) ? p : [...p, { kind: "file", id: up.path, label: up.name, hint: "" }]));
         setPrompt((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${up.name} `);
       } catch (e) {
-        setFormError(`${f.name}：${e instanceof Error ? e.message : String(e)}`);
+        const error = e instanceof Error ? e.message : String(e);
+        setUploads((u) => u.map((x) => (x.id === id ? { ...x, status: "failed", error } : x)));
       }
     }
     setDriveVersion((v) => v + 1);
     input.current?.focus();
   };
 
-  useEffect(() => {
-    const el = input.current;
-    if (!el) return;
-    el.style.height = "auto";
-    el.style.height = `${Math.min(el.scrollHeight, 220)}px`;
-  }, [prompt]);
+
+
+  // The conversation's tools (move, notebook, share, status, notes, help, side panel, layout): in the session header.
+  const menuBar = (
+    <MenuBar
+      menus={buildMenus({
+        t,
+        hasSession: Boolean(activeId && activeConv),
+        running,
+        hasTurns: turns.length > 0,
+        sessionId: activeId,
+        sidebarShown: leftShown,
+        sidePanelShown: showRight,
+        panels,
+        projects: projects.map((p) => ({ id: p.id, name: p.default ? t(p.name) : p.name })),
+        currentProjectId: activeConv?.project_id ?? "quick",
+        auditHref: activeId ? auditExportUrl(activeId) : null,
+        actions: {
+          newTask: newChat,
+          newProject: goHome,
+          search: () => setPaletteOpen(true),
+          rename: () => {
+            if (activeConv) void renameFromSidebar(activeConv);
+          },
+          moveTo: async (pid) => {
+            if (!activeId) return;
+            try {
+              await moveConversation(activeId, pid);
+              await Promise.all([refreshList(), refreshProjects()]);
+            } catch (e) {
+              setFormError(e instanceof Error ? e.message : String(e));
+            }
+          },
+          replay: toggleReplay,
+          share: () => setShareOpen(true),
+          researchVideo: () => setVideoOpen(true),
+          notesAndCompute: () => setToolsOpen(true),
+          toggleSidebar: toggleLeft,
+          toggleSidePanel: toggleRight,
+          swapColumns: toggleSwap,
+          resetColumns: () => {
+            setLeftW(264);
+            setRightW(440);
+          },
+          setPanel: (id, on) => setPanels((p) => ({ ...p, [id]: on })),
+          shortcuts: () => setHelp(true),
+          openSettings: (section, tab) => setSettingsOpen({ section, tab }),
+        },
+      })}
+      right={
+        <>
+          <LanguageSwitch />
+          <StatusChip ready={ready} text={connection.text} health={health} onOpenRuntime={() => setSettingsOpen({ section: "runtime" })} />
+          <GithubChip onOpenUpdates={() => setSettingsOpen({ section: "general", tab: "updates" })} />
+          <button type="button" onClick={() => setPaletteOpen(true)} title={t("Search (Ctrl+K)")} aria-label={t("Search")} className="hidden size-8 items-center justify-center rounded-lg text-soft hover:bg-card hover:text-ink sm:inline-flex">
+            <Icon name="search" size={16} />
+          </button>
+          <MessagesButton convs={convs} onOpen={openConversation} onChanged={refreshList} variant="header" />
+          <button type="button" onClick={() => setSettingsOpen({})} title={t("Settings")} aria-label={t("Settings")} className="hidden size-8 items-center justify-center rounded-lg text-soft hover:bg-card hover:text-ink sm:inline-flex">
+            <Icon name="settings" size={16} />
+          </button>
+        </>
+      }
+    />
+  );
+
+  // The header keeps only the state of the session (status, time) and the side panel switch. Its actions (move, notebook, replay,
+  // share, export, notes, layout, shortcuts) are in the menu bar above.
+  const sessionTools = (
+        <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
+          {headStatus && (
+            <span
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                headStatus === "running"
+                  ? "bg-accent-soft text-accent"
+                  : headStatus === "done"
+                    ? "text-soft"
+                    : "bg-codebg text-warn"
+              }`}
+            >
+              {{ running: t("Running"), done: t("Done"), error: t("Error"), cancelled: t("Stopped"), interrupted: t("Interrupted") }[headStatus] ?? headStatus}
+            </span>
+          )}
+          {(running || shownSeconds > 0) && (
+            <span className={`tabular-nums ${running ? "text-accent" : "text-soft"}`} title={running ? t("Elapsed") : t("Time for this task")}>
+              {clock(shownSeconds)}
+            </span>
+          )}
+          {activeId && activeConv && (
+            <SessionMoreMenu
+              items={[
+                { id: "rename", label: t("Rename…"), run: () => void renameFromSidebar(activeConv) },
+                {
+                  id: "pin",
+                  label: activeConv.pinned ? t("Unpin") : t("Pin"),
+                  run: () => void setPinned(activeConv.id, !activeConv.pinned).then(() => refreshList()).catch((e) => setFormError(e instanceof Error ? e.message : String(e))),
+                },
+                { id: "video", label: films.running ? t("Research film: being made… ({n} of {total})", { n: activeFilm(films.films)?.step ?? 1, total: activeFilm(films.films)?.steps ?? 5 }) : t("Make a research film…"), run: () => setVideoOpen(true), hidden: turns.length === 0, divider: true },
+                { id: "share", label: t("Share as a web page"), run: () => setShareOpen(true), hidden: turns.length === 0, disabled: running },
+                { id: "replay", label: t("Replay step by step"), run: toggleReplay, hidden: turns.length === 0, disabled: running },
+                { id: "replay-file", label: t("Save the replay as a file"), run: () => window.open(replayFileUrl(activeId), "_blank", "noopener"), hidden: turns.length === 0, disabled: running },
+                { id: "audit", label: t("Export audit zip"), run: () => window.open(auditExportUrl(activeId), "_blank", "noopener"), disabled: running, hidden: turns.length === 0 },
+                { id: "archive", label: t("Archive"), run: () => void bulkConversations("archive", [activeConv]), divider: true },
+              ]}
+            />
+          )}
+          <button
+            type="button"
+            onClick={toggleRight}
+            aria-pressed={showRight}
+            title={t("Show or hide the side panel (files, sources, skills)")}
+            className={`rounded-md border px-2 py-0.5 text-xs ${showRight ? "border-accent bg-accent-soft text-accent" : "border-line text-soft hover:border-accent"}`}
+          >
+            {t("Side panel")}
+            {roledArtifacts.some((a) => a.role !== "intermediate") && <span className="ml-1 tabular-nums">{roledArtifacts.filter((a) => a.role !== "intermediate").length}</span>}
+          </button>
+        </span>
+  );
 
   return (
-    <PreviewContext.Provider value={(a) => setPreviewPath(a.path)}>
+    <PreviewContext.Provider value={(a) => openInPanel(a)}>
+    <div className="flex h-full min-h-0 flex-col">
+    {menuBar}
+    <div className="min-h-0 flex-1">
     <div
-      className={`grid h-full grid-cols-1 ${
-        showLeft
-          ? showRight
-            ? "lg:grid-cols-[240px_minmax(0,1fr)_320px]"
-            : "lg:grid-cols-[240px_minmax(0,1fr)]"
-          : showRight
-            ? "lg:grid-cols-[minmax(0,1fr)_320px]"
-            : "lg:grid-cols-1"
-      }`}
+      ref={gridRef}
+      className={`relative grid h-full grid-cols-1 lg:[grid-template-columns:var(--cols)] ${viewReady ? "" : "invisible"}`}
+      style={{ "--cols": gridCols } as ComponentProps<"div">["style"]}
     >
+      {leftShown && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("Resize the sidebar")}
+          onPointerDown={startColumnDrag("left")}
+          className="absolute inset-y-0 z-20 hidden w-1.5 cursor-col-resize hover:bg-accent/30 lg:block"
+          style={swapped ? { right: leftW - 3 } : { left: leftW - 3 }}
+        />
+      )}
+      {rightVisible && (
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label={t("Resize the side panel")}
+          onPointerDown={startColumnDrag("right")}
+          className="absolute inset-y-0 z-20 hidden w-1.5 cursor-col-resize hover:bg-accent/30 lg:block"
+          style={swapped ? { left: rightW - 3 } : { right: rightW - 3 }}
+        />
+      )}
       {help && <ShortcutHelp onClose={() => setHelp(false)} />}
+      {toolsOpen && activeId && (
+        <ConversationTools conversationId={activeId} events={allEvents} turns={turns} running={running} onClose={() => setToolsOpen(false)} />
+      )}
+      {paletteOpen && <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />}
+      {settingsOpen && <SettingsShell embedded initialSection={settingsOpen.section ?? "models"} initialTab={settingsOpen.tab} onClose={() => setSettingsOpen(null)} />}
+      {videoOpen && activeId && <ResearchVideoDialog conversationId={activeId} films={films.films} refresh={films.refresh} onClose={() => setVideoOpen(false)} />}
+      {films.finished && !videoOpen && (
+        <div role="status" className="fixed bottom-4 right-4 z-40 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-sm shadow-xl">
+          <span className="min-w-0">
+            {films.finished.state === "done" ? t("The research film is ready.") : t("The research film could not be made: {error}", { error: films.finished.error })}
+          </span>
+          {films.finished.state === "done" && (
+            <button type="button" onClick={() => { films.clearFinished(); setVideoOpen(true); }} className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-medium text-on-accent hover:opacity-90">
+              {t("Watch the film")}
+            </button>
+          )}
+          <button type="button" aria-label={t("Close")} onClick={films.clearFinished} className="shrink-0 text-soft hover:text-ink">
+            ×
+          </button>
+        </div>
+      )}
       {shareOpen && activeConv && (
         <ShareDialog
           title={activeConv.title}
@@ -708,128 +1293,32 @@ export default function Home() {
           onPublished={() => setPubVersion((v) => v + 1)}
         />
       )}
-      {previewPath && artifacts.some((a) => a.path === previewPath) && (
-        <FilePreview
-          files={artifacts}
-          index={Math.max(0, artifacts.findIndex((a) => a.path === previewPath))}
-          onIndex={(i) => setPreviewPath(artifacts[i].path)}
-          onClose={() => setPreviewPath(null)}
-        />
-      )}
       {drawer && <div className="fixed inset-0 z-20 bg-black/30 lg:hidden" onClick={() => setDrawer(null)} />}
-      {/* Left column: conversation history (a drawer on narrow screens) */}
-      <aside
-        className={`min-h-0 flex-col border-r border-line bg-panel p-4 lg:static lg:w-auto lg:shadow-none ${showLeft ? "lg:flex" : "lg:hidden"} ${
-          drawer === "left" ? "fixed inset-y-0 left-0 z-30 flex w-72 shadow-xl" : "hidden"
-        }`}
-      >
-        <div className="flex items-center gap-2.5 lg:hidden">
-          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true" className="text-accent">
-            <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
-            <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
-            <circle cx="14" cy="14" r="1.9" fill="currentColor" />
-          </svg>
-          <div>
-            <h1 className="font-serif text-xl font-semibold leading-tight">Micro-Planet Bioscience</h1>
-            <p className="text-xs text-soft">{t("Local biomedical agent")}</p>
-          </div>
-        </div>
-        <div className="mt-3">
-          <ProjectSwitcher
-            projects={projects}
-            current={projectId}
-            onSelect={selectProject}
-            onCreate={async (name) => {
-              try {
-                const p = await createProject(name);
-                await refreshProjects();
-                selectProject(p.id);
-                return null;
-              } catch (e) {
-                return e instanceof Error ? e.message : String(e);
-              }
-            }}
-            onRename={async (id, name) => {
-              try {
-                setProjects(await renameProject(id, name));
-                return null;
-              } catch (e) {
-                return e instanceof Error ? e.message : String(e);
-              }
-            }}
-            onDelete={async (id) => {
-              try {
-                setProjects(await deleteProject(id));
-                selectProject("quick");
-                refreshList();
-                return null;
-              } catch (e) {
-                return e instanceof Error ? e.message : String(e);
-              }
-            }}
-          />
-        </div>
-        <button
-          type="button"
-          onClick={newChat}
-          title={t("New task (Ctrl K)")}
-          className="mt-3 flex items-center justify-center gap-2 rounded-xl bg-accent px-3 py-2 text-sm font-medium text-white shadow-sm disabled:opacity-50 dark:text-black"
-        >
-          <span aria-hidden="true" className="text-base leading-none">＋</span> {t("New task")}
-        </button>
-        <input
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder={t("Search history")}
-          className="mt-3 rounded-lg border border-line bg-card px-3 py-1.5 text-sm outline-none placeholder:text-soft focus:border-accent"
+      <TaskNotifier convs={convs} activeId={activeId} />
+      <SessionSidebar
+          show={leftShown}
+          drawer={drawer}
+          projectName={projectId === "quick" ? t("Quick task") : projectId === ALL ? t("All recent tasks") : (projects.find((p) => p.id === projectId)?.name ?? "")}
+          sessions={shownConvs}
+          activeId={activeId}
+          onOpen={openConversation}
+          onNewChat={newChat}
+          onBack={goHome}
+          onCollapse={toggleLeft}
+          onSwap={toggleSwap}
+          onRename={renameFromSidebar}
+          onDelete={removeConversation}
+          className={swapped ? "lg:order-3" : ""}
+          projectNav={projectId !== "quick" && projectId !== ALL ? { id: projectId, name: projects.find((p) => p.id === projectId)?.name ?? "" } : null}
+          projects={projects}
+          currentProject={projectId}
+          onSelectProject={selectProject}
+          onChanged={refreshList}
+          onOpenSettings={(section) => setSettingsOpen({ section })}
         />
-        <div className="mt-2 min-h-0 flex-1 overflow-y-auto pr-0.5">
-          <HistoryList
-            convs={shownConvs}
-            activeId={activeId}
-            query={search}
-            runningId={liveId ? activeId : null}
-            onOpen={openConversation}
-            onRename={async (c, title) => {
-              await renameConversation(c.id, title);
-              refreshList();
-            }}
-            onDelete={removeConversation}
-            projects={projects}
-            onMove={async (c, pid) => {
-              try {
-                await moveConversation(c.id, pid);
-                await Promise.all([refreshList(), refreshProjects()]);
-              } catch (e) {
-                setFormError(e instanceof Error ? e.message : String(e));
-              }
-            }}
-          />
-        </div>
-        <Drive
-          version={driveVersion}
-          publishedVersion={pubVersion}
-          onPick={(f) => {
-            const m: Mention = { kind: "file", id: f.path, label: f.name, hint: "" };
-            setPicked((p) => (p.some((x) => x.kind === m.kind && x.id === m.id) ? p : [...p, m]));
-            setPrompt((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${f.name} `);
-            input.current?.focus();
-          }}
-        />
-        <div
-          className="mt-3 flex items-center gap-2 border-t border-line pt-3 text-xs text-soft"
-          title={`${connection.text}${health ? `\n${t("Model: {model}", { model: health.model })}\n${health.commercial_mode ? t("Commercial mode") : t("Academic mode (all datasets)")}` : ""}`}
-        >
-          <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${connection.dot}`} />
-          <span className="min-w-0 flex-1 truncate">
-            {connection.text}
-            {health && connection.text === t("Ready") ? ` · ${health.model}` : ""}
-          </span>
-        </div>
-      </aside>
 
       {/* Middle column: conversation */}
-      <main className="flex min-h-0 flex-col">
+      <main className={`flex min-h-0 flex-col ${swapped ? "lg:order-2" : ""}`}>
         <div className="flex items-center justify-between border-b border-line bg-panel px-3 py-2 lg:hidden">
           <button type="button" onClick={() => setDrawer("left")} className="rounded-md border border-line px-2.5 py-1 text-sm">
             ☰ {t("History")}
@@ -844,115 +1333,96 @@ export default function Home() {
             {t("Plan & results")}
           </button>
         </div>
-        <div className="hidden items-center gap-2 border-b border-line px-5 py-2.5 text-sm lg:flex">
-          <button
-            type="button"
-            onClick={toggleLeft}
-            title={t("Show / hide left column (Ctrl B)")}
-            aria-label={t("Show or hide left column")}
-            aria-pressed={showLeft}
-            className="rounded-md px-1.5 py-0.5 text-soft hover:bg-card hover:text-accent"
-          >
-            ☰
-          </button>
-          <span className="shrink-0 whitespace-nowrap text-soft">{t(projects.find((p) => p.id === (activeConv?.project_id ?? "quick"))?.name ?? "Quick task")}</span>
-          <span className="shrink-0 text-soft">/</span>
-          <span className="min-w-0 truncate font-medium">{activeConv?.title ?? t("New task")}</span>
-          <span className="ml-auto flex shrink-0 items-center gap-3">
-            {activeId && activeConv && (
-              <>
-                <TransferMenu
-                  projects={projects}
-                  current={activeConv.project_id ?? "quick"}
-                  onMove={async (pid) => {
-                    try {
-                      await moveConversation(activeId, pid);
-                      await Promise.all([refreshList(), refreshProjects()]);
-                    } catch (e) {
-                      setFormError(e instanceof Error ? e.message : String(e));
-                    }
-                  }}
-                  onCreateAndMove={async (name) => {
-                    try {
-                      const p = await createProject(name);
-                      await moveConversation(activeId, p.id);
-                      await Promise.all([refreshList(), refreshProjects()]);
-                    } catch (e) {
-                      setFormError(e instanceof Error ? e.message : String(e));
-                    }
-                  }}
-                />
-                <button
-                  type="button"
-                  disabled={running}
-                  onClick={() => setShareOpen(true)}
-                  title={t("Turn this conversation into a standalone web page")}
-                  className="rounded-md border border-line px-2 py-0.5 text-xs text-soft hover:border-accent disabled:opacity-50"
-                >
-                  {t("Share")}
-                </button>
-              </>
-            )}
-            {headStatus && (
-              <span
-                className={`rounded-full px-2 py-0.5 text-xs ${
-                  headStatus === "running"
-                    ? "bg-accent-soft text-accent"
-                    : headStatus === "done"
-                      ? "text-soft"
-                      : "bg-codebg text-warn"
-                }`}
-              >
-                {{ running: t("Running"), done: t("Done"), error: t("Error"), cancelled: t("Stopped"), interrupted: t("Interrupted") }[headStatus] ?? headStatus}
-              </span>
-            )}
-            {(running || shownSeconds > 0) && (
-              <span className={`tabular-nums ${running ? "text-accent" : "text-soft"}`} title={running ? t("Elapsed") : t("Time for this task")}>
-                {clock(shownSeconds)}
-              </span>
-            )}
+        {onHome && (
+          <div className="hidden lg:block">
+            <HomeHeader
+              onCreateProject={async (name) => {
+                try {
+                  const p = await createProject(name);
+                  await refreshProjects();
+                  goToProject(p.id);
+                  return null;
+                } catch (e) {
+                  return e instanceof Error ? e.message : String(e);
+                }
+              }}
+            />
+          </div>
+        )}
+        {!onHome && (
+          <header className="hidden flex-wrap items-center gap-3 border-b border-line px-5 py-2.5 text-sm lg:flex">
             <button
               type="button"
-              onClick={() => setHelp(true)}
-              title={t("Keyboard shortcuts (?)")}
-              aria-label={t("Keyboard shortcuts")}
-              className="rounded-md border border-line px-2 py-0.5 text-xs text-soft hover:border-accent"
+              onClick={toggleLeft}
+              title={t("Show / hide left column (Ctrl B)")}
+              aria-label={t("Show or hide left column")}
+              aria-pressed={showLeft}
+              className="rounded-md px-1.5 py-0.5 text-soft hover:bg-card hover:text-ink"
             >
-              ?
+              ☰
             </button>
-            <LayoutMenu value={panels} onChange={setPanels} />
-          </span>
-        </div>
+            <span className="min-w-0 flex-1 truncate font-medium">{activeId ? (activeConv?.title ?? t("New task")) : homeMode === "project" ? (projects.find((p) => p.id === projectId)?.name ?? t("Quick task")) : t("New task")}</span>
+            {sessionTools}
+          </header>
+        )}
         <div ref={scroller} onScroll={onScroll} className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden px-5 py-6">
-          <div className="mx-auto max-w-3xl space-y-3" aria-label={t("Conversation")} role="log">
-            {turns.length === 0 && (
+          {!onHome && shownTurns.length > 1 && (
+            <MessageRail
+              turns={shownTurns}
+              scroller={scroller}
+              onJump={(id) => {
+                const index = shownTurns.findIndex((x) => x.id === id);
+                const needed = shownTurns.length - 1 - index;  // the folded messages that must be opened for this one to be drawn
+                if (needed > earlier) {
+                  revealTo.current = id;
+                  setEarlier(needed);
+                } else {
+                  document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
+                }
+              }}
+            />
+          )}
+          <div className={`mx-auto space-y-3 ${onHome ? "max-w-[1080px]" : "max-w-[820px]"}`} aria-label={t("Conversation")} role="log">
+            {turns.length === 0 && homeMode === "projects" && (
+              <div className="pt-4">
+                <ProjectsHome
+                  projects={projects.map((p) => ({ id: p.id, name: p.name, count: p.count, updated: p.updated, archived: p.archived }))}
+                  sessions={convs.map((c) => ({ id: c.id, title: c.title, updated: c.updated, projectId: c.project_id ?? "quick", status: c.status ?? null, archived: Boolean(c.archived) }))}
+                  onOpenProject={goToProject}
+                  onOpenSession={openConversation}
+                  onProjectsChanged={() => {
+                    void refreshProjects();
+                    void refreshList();
+                  }}
+                  onPickSkill={(skill) => {
+                    setPicked((p) => (p.some((x) => x.kind === "skill" && x.id === skill.id) ? p : [...p, { kind: "skill", id: skill.id, label: skill.title, hint: skill.description }]));
+                    input.current?.focus();
+                    input.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+                  }}
+                />
+              </div>
+            )}
+            {turns.length === 0 && homeMode === "project" && (
+              <div className="pt-4">
+                <ProjectPage
+                  name={projects.find((p) => p.id === projectId)?.name ?? t("Quick task")}
+                  count={projects.find((p) => p.id === projectId)?.count ?? 0}
+                  sessions={convs.filter((c) => (c.project_id ?? "quick") === projectId)}
+                  onBack={goHome}
+                  onOpenSession={openConversation}
+                />
+              </div>
+            )}
+            {turns.length === 0 && homeMode === "chat" && !sending && (
               <div className="pt-12 text-center">
                 <svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true" className="mx-auto mb-5 text-accent">
                   <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
                   <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
                   <circle cx="14" cy="14" r="1.9" fill="currentColor" />
                 </svg>
-                <h2 className="font-serif text-4xl font-semibold tracking-tight">{t("{greeting}, what would you like to research today?", { greeting: t(hello) })}</h2>
-                <p className="mx-auto mt-3 max-w-md text-[15px] text-soft">{t("The agent first lists a plan, then queries databases and runs code step by step, and finally gives an answer with sources.")}</p>
-                {shownConvs.length > 0 && (
-                  <section className="mx-auto mt-8 w-full max-w-3xl text-left">
-                    <h3 className="mb-2 text-xs font-medium tracking-wider text-soft">{t("Recent tasks")}</h3>
-                    <ul className="grid gap-2 sm:grid-cols-3">
-                      {shownConvs.slice(0, 3).map((c) => (
-                        <li key={c.id}>
-                          <button
-                            type="button"
-                            onClick={() => openConversation(c.id)}
-                            className="w-full rounded-xl border border-line bg-card p-3 text-left hover:border-accent"
-                          >
-                            <span className="line-clamp-2 text-sm">{c.title}</span>
-                            <span className="mt-1 block text-xs text-soft">{relativeTime(c.updated)}</span>
-                          </button>
-                        </li>
-                      ))}
-                    </ul>
-                  </section>
-                )}
+                <h2 className="font-serif text-3xl font-semibold tracking-tight">{t("{greeting}, what would you like to research today?", { greeting: t(hello) })}</h2>
+                <p className="mx-auto mt-2 max-w-md text-sm text-soft">{t("The agent first lists a plan, then queries databases and runs code step by step, and finally gives an answer with sources.")}</p>
+
                 <SavedPrompts
                   items={saved.items}
                   onPick={(q) => {
@@ -964,36 +1434,116 @@ export default function Home() {
                 <Gallery onPick={(q) => { setPrompt(q); input.current?.focus(); }} />
               </div>
             )}
-            {turns.map((turn, ti) => {
-              const isLast = ti === turns.length - 1;
+            {shownTurns.map((turn, ti) => {
+              const firstShown = Math.max(0, shownTurns.length - 1 - earlier);
+              if (ti < firstShown) {
+                if (ti !== 0) return null;
+                const hidden = firstShown;
+                return (
+                  <div key="earlier-messages" className="flex items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        revealTo.current = shownTurns[firstShown - 1].id;  // the previous message
+                        setEarlier(earlier + 1);
+                      }}
+                      className="flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs text-soft hover:border-accent hover:text-ink"
+                    >
+                      {t("Previous message")} · {t("{n} earlier messages", { n: hidden })} <span aria-hidden>▴</span>
+                    </button>
+                    {hidden > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => {
+                          revealTo.current = shownTurns[firstShown].id;  // stay where the reader was
+                          setEarlier(shownTurns.length - 1);
+                        }}
+                        className="rounded-full px-2 py-1 text-xs text-soft hover:text-ink"
+                      >
+                        {t("Show all")}
+                      </button>
+                    )}
+                  </div>
+                );
+              }
+              const isLast = ti === shownTurns.length - 1;
               const hasReview = turn.events.some((e) => e.type === "review");
               const sugg = turn.events.find((e) => e.type === "suggestions");
               const ask = turn.events.find((e) => e.type === "ask");
               const turnLedger = buildLedger(turn.events); // this answer's own sources, not the whole conversation's
+              const turnSources = observationTexts(turn.events, turn.prompt); // what the tools returned in this task: the number check reads it
               const live = turn.id === liveId;
               return (
-                <div key={turn.id} className="space-y-3" data-turn>
+                <div key={turn.id} id={`turn-${turn.id}`} className="space-y-3" data-turn={turn.id}>
                   <div className="group ml-auto max-w-[85%]">
-                    <div data-prompt className="rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap select-text">
-                      {turn.prompt}
-                    </div>
-                    {/* the question can be copied, or put back into the input box to ask again or edit it */}
-                    <div className="mt-0.5 flex justify-end gap-3 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
-                      <CopyButton text={turn.prompt} label={t("Copy question")} />
+                    {editing?.id === turn.id ? (
+                      <div className="rounded-2xl rounded-br-sm bg-accent-soft p-2.5">
+                        <textarea
+                          value={editing.text}
+                          onChange={(e) => setEditing({ id: turn.id, text: e.target.value })}
+                          rows={3}
+                          aria-label={t("Edit the question")}
+                          className="w-full resize-y rounded-lg border border-line bg-card px-3 py-2 text-sm outline-none focus:border-accent"
+                        />
+                        {running && <p className="mt-2 text-xs text-warn">{t("Sending stops the running task first, then sends this question again.")}</p>}
+                        <div className="mt-2 flex justify-end gap-2 text-xs">
+                          <button type="button" onClick={() => setEditing(null)} className="rounded-md px-2.5 py-1 text-soft hover:text-ink">
+                            {t("Cancel")}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={!editing.text.trim()}
+                            onClick={() => resendEdited(turn.id, editing.text)}
+                            className="rounded-md bg-accent px-3 py-1 text-white disabled:opacity-40 dark:text-black"
+                          >
+                            {t("Send edited question")}
+                          </button>
+                        </div>
+                      </div>
+                    ) : (
+                      <div data-prompt className="rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap select-text">
+                        {turn.prompt}
+                      </div>
+                    )}
+                    {/* the question can be copied, edited and sent again, or put back into the input box */}
+                    {editing?.id !== turn.id && (
+                    <div className="mt-0.5 flex justify-end gap-1 opacity-0 transition-opacity focus-within:opacity-100 group-hover:opacity-100">
+                      <CopyButton icon text={turn.prompt} label={t("Copy question")} />
                       <button
                         type="button"
-                        className="text-xs text-soft hover:text-ink"
+                        title={t("Edit")}
+                        aria-label={t("Edit")}
+                        className="grid size-7 place-items-center rounded-md text-soft hover:bg-card hover:text-ink"
+                        onClick={() => setEditing({ id: turn.id, text: turn.prompt })}
+                      >
+                        <ActionIcon name="pencil" />
+                      </button>
+                      <button
+                        type="button"
+                        title={t("Put back in input")}
+                        aria-label={t("Put back in input")}
+                        className="grid size-7 place-items-center rounded-md text-soft hover:bg-card hover:text-ink"
                         onClick={() => {
                           setPrompt(turn.prompt);
                           input.current?.focus();
                         }}
                       >
-                        {t("Put back in input")}
+                        <ActionIcon name="back" />
                       </button>
                     </div>
+                    )}
                   </div>
-                  {groupEvents(turn.events.filter((e) => !HIDDEN.has(e.type))).map((g) => {
-                    const items = g.items.map((ev) => (
+                  {groupEvents(turn.events.filter((e) => !HIDDEN.has(e.type) && !isReminder(e))).map((g) => {
+                    const items = g.items.map((ev) =>
+                      ev.type === "steer" ? (
+                        // a message the user sent while the task ran: shown where it was sent, like the question itself
+                        <div key={ev.seq} className="group ml-auto max-w-[85%]" data-steer>
+                          <div className="rounded-2xl rounded-br-sm border border-accent/50 bg-accent-soft/60 px-4 py-2.5 whitespace-pre-wrap select-text">
+                            {ev.text}
+                          </div>
+                          <div className="mt-0.5 text-right text-xs text-soft">{t("Sent while the task was running")}</div>
+                        </div>
+                      ) : (
                       <div key={ev.seq} id={`ev-${turn.id}-${ev.seq}`}>
                       <EventView
                         ev={ev}
@@ -1002,15 +1552,20 @@ export default function Home() {
                         reviewing={reviewing === turn.id}
                         hasReview={hasReview}
                         ledger={turnLedger}
+                        sourceText={turnSources}
                         turnId={turn.id}
                         onFork={forkFrom}
                         vote={voteOf(turn)}
                         onVote={(v) => vote(turn.id, v)}
+                        rating={ratingOf(turn)}
+                        onRate={(score, comment) => rate(turn.id, score, comment)}
                         callInfo={ev.type === "answer" ? callSummary(turn.events) : undefined}
-                        media={ev.type === "answer" ? mediaOf(turn.events) : undefined}
+                        callDetail={ev.type === "answer" ? callDetail(turn.events) : undefined}
+                        media={ev.type === "answer" ? mediaOf(turn.events).filter((a) => roleOfPath.get(a.path) === "final") : undefined}
                       />
                       </div>
-                    ));
+                      )
+                    );
                     return g.process ? (
                       <ProcessGroup key={g.items[0].seq} items={g.items} live={live}>
                         <StepCards items={g.items} turnId={turn.id} live={live} />
@@ -1019,6 +1574,21 @@ export default function Home() {
                       items
                     );
                   })}
+                  {skillFor === turn.id && (
+                    <SkillDraftDialog
+                      taskId={turn.id}
+                      onClose={() => setSkillFor(null)}
+                      onSaved={(id) => {
+                        setSkillFor(null);
+                        setSkillNote(`${turn.id}:${id}`);
+                      }}
+                    />
+                  )}
+                  {skillNote?.startsWith(`${turn.id}:`) && (
+                    <p role="status" className="mt-2 text-xs text-accent">
+                      {t("Saved to your skills: {name}", { name: skillNote.slice(turn.id.length + 1) })}
+                    </p>
+                  )}
                   {live && liveDraft && <LiveDraft text={liveDraft} />}
                   {live && (checking || !(liveDraft.includes("<solution>") && liveDraft.split("<solution>")[1].trim())) && (
                     <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-soft">
@@ -1037,13 +1607,24 @@ export default function Home() {
                   {isLast && !live && ask && ask.type === "ask" && ask.options.length > 0 && (
                     <AskChoices options={ask.options} onPick={(q) => startTask(q)} />
                   )}
+                  {(() => {
+                    // A database permission the task is waiting on: shown only while it is the newest thing the task has done.
+                    const perm = [...turn.events].reverse().find((e) => e.type === "permission");
+                    if (!perm || perm.type !== "permission") return null;
+                    const after = turn.events.slice(turn.events.indexOf(perm) + 1);
+                    if (after.some((e) => ["observation", "code", "answer", "tool", "error", "cancelled", "done"].includes(e.type))) return null;  // answered: work went on
+                    return <PermissionCard taskId={turn.id} request={perm} />;
+                  })()}
                 </div>
               );
             })}
-            {drafting && (
-              <p className="flex items-center gap-2 text-sm text-soft">
+            {sending && !draft && (
+              <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap">{sending}</div>
+            )}
+            {(drafting || sending) && !draft && (
+              <p role="status" className="flex items-center gap-2 text-sm text-soft">
                 <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" />
-                {t("Drafting a plan…")}
+                {drafting ? t("Drafting a plan…") : t("Sending…")}
               </p>
             )}
             {draft && (
@@ -1053,8 +1634,8 @@ export default function Home() {
                 </div>
                 <PlanDraft
                   draft={draft}
-                  onApprove={(a) => startTask(draft.prompt, a, planMode ? "plan" : "ask")}
-                  onSkip={() => startTask(draft.prompt, undefined, planMode ? "plan" : "ask")}
+                  onApprove={(a) => startTask(draft.prompt, a, "plan")}
+                  onSkip={() => startTask(draft.prompt, undefined, "plan")}
                   onCancel={() => {
                     setPrompt(draft.prompt);
                     setDraft(null);
@@ -1066,271 +1647,98 @@ export default function Home() {
           </div>
         </div>
 
-        <div className="border-t border-line bg-panel px-5 py-4">
-          <div className="mx-auto max-w-3xl">
-            <Tips />
-            {formError && <p className="mb-2 text-sm text-warn">{formError}</p>}
-            {picked.length > 0 && (
-              <div className="mb-2 flex flex-wrap gap-1.5">
-                {picked.map((m) => (
-                  <span key={`${m.kind}:${m.id}`} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs">
-                    @{m.label}
-                    <button type="button" title={t("Remove")} onClick={() => setPicked((p) => p.filter((x) => x !== m))} className="text-soft hover:text-warn">
-                      ✕
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <div
-              className={`relative rounded-2xl border bg-card p-3 shadow-sm focus-within:border-accent ${dropping ? "border-accent bg-accent-soft" : "border-line"}`}
-              onDragOver={(e) => {
-                if (e.dataTransfer.types.includes("Files")) {
-                  e.preventDefault();
-                  setDropping(true);
-                }
-              }}
-              onDragLeave={() => setDropping(false)}
-              onDrop={(e) => {
-                e.preventDefault();
-                setDropping(false);
-                attachFiles(e.dataTransfer.files);
-              }}
-            >
-              {dropping && <p className="pointer-events-none absolute inset-0 z-10 grid place-items-center text-sm text-accent">{t("Release to upload to the drive and cite it")}</p>}
-              {slashItems.length > 0 && !menu && <SlashMenu items={slashItems} index={Math.min(slashIndex, slashItems.length - 1)} onPick={runCommand} />}
-              {menu && (
-                <MentionMenu
-                  query={menu.query}
-                  onClose={() => setMenu(null)}
-                  onPick={(m) => {
-                    const caret = input.current?.selectionStart ?? prompt.length;
-                    const next = `${prompt.slice(0, menu.start)}@${m.label} ${prompt.slice(caret)}`;
-                    setPrompt(next);
-                    setPicked((p) => (p.some((x) => x.kind === m.kind && x.id === m.id) ? p : [...p, m]));
-                    setMenu(null);
-                    input.current?.focus();
-                  }}
-                />
-              )}
-              <KiloConsent onAnswered={() => window.location.reload()} />
-              <textarea
-                ref={input}
-                value={prompt}
-                onChange={(e) => {
-                  setPrompt(e.target.value);
-                  setRecall(null);
-                  setSlashIndex(0);
-                  setMenu(activeMention(e.target.value, e.target.selectionStart));
-                }}
-                onPaste={(e) => {
-                  if (e.clipboardData.files.length) {
-                    e.preventDefault();
-                    attachFiles(e.clipboardData.files);
-                  }
-                }}
-                onClick={(e) => setMenu(activeMention(prompt, e.currentTarget.selectionStart))}
-                onKeyDown={(e) => {
-                  if (e.nativeEvent.isComposing) return;
-                  if (slashItems.length > 0 && !menu) {
-                    const at = Math.min(slashIndex, slashItems.length - 1);
-                    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                      e.preventDefault();
-                      setSlashIndex((at + (e.key === "ArrowDown" ? 1 : slashItems.length - 1)) % slashItems.length);
-                      return;
-                    }
-                    if (e.key === "Enter" || e.key === "Tab") {
-                      e.preventDefault();
-                      runCommand(slashItems[at]);
-                      return;
-                    }
-                    if (e.key === "Escape") {
-                      setPrompt("");
-                      return;
-                    }
-                  }
-                  // ↑ / ↓ walk through earlier questions while the box is empty or showing a recalled one.
-                  if ((e.key === "ArrowUp" || e.key === "ArrowDown") && !menu && history.length && (prompt === "" || recall !== null)) {
-                    e.preventDefault();
-                    const next = e.key === "ArrowUp" ? Math.min((recall ?? -1) + 1, history.length - 1) : (recall ?? 0) - 1;
-                    if (next < 0) {
-                      setRecall(null);
-                      setPrompt("");
-                    } else {
-                      setRecall(next);
-                      setPrompt(history[next]);
-                    }
-                    return;
-                  }
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    submit(prompt);
-                  }
-                }}
-                rows={2}
-                placeholder={
-                  ready
-                    ? turns.length
-                      ? t("Ask a follow-up (Enter to send, @ to cite, / for commands, ↑ for the previous question, drop files here)")
-                      : t("Enter a research question (Enter to send, @ to cite, / for commands, drop files here)")
-                    : health?.setup ? t("Set up a model in Settings to start asking questions") : t("Agent loading, please wait…")
-                }
-                className="block min-h-[3.5rem] w-full resize-none bg-transparent px-1 py-1 outline-none placeholder:text-soft"
-              />
-              <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-2">
-                <AttachMenu
-                  disabled={running}
-                  onFiles={attachFiles}
-                  onPickUploaded={(f) => {
-                    setPicked((p) => (p.some((x) => x.kind === "file" && x.id === f.path) ? p : [...p, { kind: "file", id: f.path, label: f.name, hint: "" }]));
-                    setPrompt((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${f.name} `);
-                    input.current?.focus();
-                  }}
-                />
-                <button
-                  type="button"
-                  title={saved.items.includes(prompt.trim()) ? t("Remove this question from favourites") : t("Save this question as a favourite")}
-                  aria-pressed={saved.items.includes(prompt.trim())}
-                  disabled={!prompt.trim()}
-                  onClick={() => saved.toggle(prompt)}
-                  className={`grid h-8 w-8 place-items-center rounded-full border border-line text-base leading-none hover:border-accent disabled:opacity-30 ${
-                    saved.items.includes(prompt.trim()) ? "text-accent" : "text-soft"
-                  }`}
-                >
-                  {saved.items.includes(prompt.trim()) ? "★" : "☆"}
-                </button>
-                <div role="radiogroup" aria-label={t("Task mode")} className="flex items-center gap-0.5 rounded-full border border-line bg-card p-0.5 text-xs">
-                  {TASK_MODES.map((m) => (
-                    <button
-                      key={m.id}
-                      type="button"
-                      role="radio"
-                      aria-checked={mode === m.id}
-                      title={t(m.hint)}
-                      disabled={running}
-                      onClick={() => setTaskMode(m.id)}
-                      className={`rounded-full px-2.5 py-1 transition disabled:opacity-50 ${mode === m.id ? "bg-accent-soft font-medium text-accent" : "text-soft hover:text-ink"}`}
-                    >
-                      {t(m.label)}
-                    </button>
-                  ))}
-                </div>
-                <button
-                  type="button"
-                  disabled={running}
-                  title={t("@-mention tools, datasets, packages and skills the agent can use")}
-                  onClick={() => {
-                    const at = prompt.length;
-                    setPrompt((p) => `${p}@`);
-                    setMenu({ start: at, query: "" });
-                    input.current?.focus();
-                  }}
-                  className="rounded-full border border-accent/60 bg-accent-soft px-3 py-1 text-xs font-medium text-accent hover:border-accent disabled:opacity-40"
-                >
-                  {t("@ Resources & skills")}
-                </button>
-                <div className="ml-auto flex items-center gap-2">
-                  <ModelPicker key={health ? `${health.source}:${health.model}` : "none"} busy={running || !!health?.busy} up />
-                  {running ? (
-                    <button
-                      type="button"
-                      onClick={() => liveId && cancelTask(liveId)}
-                      title={t("Stop")}
-                      className="grid h-9 w-9 place-items-center rounded-full border border-warn text-warn"
-                    >
-                      ■
-                    </button>
-                  ) : (
-                    <button
-                      type="button"
-                      onClick={() => submit(prompt)}
-                      disabled={!prompt.trim() || offline || drafting || !!draft || !!health?.setup}
-                      title={t("Send")}
-                      className="grid h-9 w-9 place-items-center rounded-full bg-accent text-white disabled:opacity-40 dark:text-black"
-                    >
-                      ↑
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
+        {replay && (
+          <ReplayBar
+            shown={replay.shown}
+            total={replayEvents.length}
+            kind={replay.shown > 0 ? replayKind(replayEvents[replay.shown - 1].type) : ""}
+            playing={replay.playing}
+            speed={replay.speed}
+            onToggle={replayPlay}
+            onStep={replayStep}
+            onSeek={replaySeek}
+            onSpeed={replaySpeed}
+            onExit={toggleReplay}
+            saveUrl={activeId ? replayFileUrl(activeId) : undefined}
+          />
+        )}
+        <RunStyleBanner conversationId={activeId} refreshKey={styleTick} />
+        <ActivityBar conversationId={activeId} taskRunning={running} refreshKey={styleTick + turns.length} agents={running ? runningAgents(turns[turns.length - 1]?.events ?? []) : []} />
+        <KiloConsent onAnswered={() => window.location.reload()} />
+        <Composer
+          projectId={projectId === ALL ? "quick" : projectId}
+          setPrompt={setPrompt}
+          input={input}
+          picked={picked}
+          setPicked={setPicked}
+          menu={menu}
+          setMenu={setMenu}
+          slashIndex={slashIndex}
+          setSlashIndex={setSlashIndex}
+          runCommand={runCommand}
+          recall={recall}
+          setRecall={setRecall}
+          history={history}
+          dropping={dropping}
+          setDropping={setDropping}
+          attachFiles={attachFiles}
+          uploadScope={uploadScope}
+          submit={submit}
+          steerNow={steerNow}
+          running={running}
+          liveId={liveId}
+          cancelTask={cancelTask}
+          onSaveSkill={lastFinished ? () => setSkillFor(lastFinished.id) : undefined}
+          canSaveSkill={!!lastFinished}
+          replaying={replay !== null}
+          ready={ready}
+          offline={offline}
+          drafting={drafting}
+          draft={draft}
+          turns={turns}
+          health={health}
+          formError={formError}
+          plan={plan}
+          panels={panels}
+          uploads={uploads}
+          dismissUpload={dismissUpload}
+          favourite={{ items: saved.items, toggle: saved.toggle }}
+          mode={mode}
+          setTaskMode={setTaskMode}
+          delegation={delegation}
+          pickDelegation={pickDelegation}
+          delegateCount={delegateCount}
+          pickDelegateCount={pickDelegateCount}
+          runStyle={runStyle}
+          setRunStyle={setRunStyle}
+        />
       </main>
 
-      {/* Right column: plan / results / sources / tools */}
-      <aside
-        className={`min-h-0 flex-col gap-6 overflow-y-auto border-l border-line bg-panel p-4 lg:static lg:w-auto lg:shadow-none ${showRight ? "lg:flex" : "lg:hidden"} ${
-          drawer === "right" ? "fixed inset-y-0 right-0 z-30 flex w-80 max-w-[90vw] shadow-xl" : "hidden"
-        }`}
-      >
-        {panels.plan && (
-        <SideSection id="plan" title={t("To-do")} count={plan?.length}>
-          {plan ? (
-            <>
-              <ProgressBar done={plan.filter((x) => x.status === "done").length} total={plan.length} />
-              <PlanView steps={plan} live={running} />
-            </>
-          ) : (
-            <p className="text-sm text-soft">{t("The plan appears here once the agent gives one, and ticks off as it progresses.")}</p>
-          )}
-        </SideSection>
-        )}
-        {panels.results && (
-        <SideSection id="results" title={t("Results")} count={artifacts.length}>
-          <ResultsPanel
-            artifacts={artifacts}
-            onOpen={(a) => setPreviewPath(a.path)}
-            onViewSource={viewSource}
-            onRefresh={activeId && !running ? reloadConversation : undefined}
-          />
-        </SideSection>
-        )}
-        {panels.sources && (
-        <SideSection id="sources" title={t("Sources")} count={ledger.filter((x) => x.reader).length}>
-          <SourceList ledger={ledger} />
-        </SideSection>
-        )}
-        {panels.compute && (
-        <SideSection id="compute" title={t("Compute")} count={runsOfCount(allEvents)} defaultOpen={false}>
-          <ComputePanel events={allEvents} turns={turns} running={running} />
-        </SideSection>
-        )}
-        {panels.notes && (
-        <SideSection id="notes" title={t("Notes")} defaultOpen={false}>
-          <NotesPanel conversationId={activeId} />
-        </SideSection>
-        )}
-        <SideSection id="skills" title={t("Skills and know-how used")} count={knowHow.length} defaultOpen={false}>
-          {toolsEvent ? (
-            knowHow.length ? (
-              <ul className="space-y-1 text-sm">
-                {knowHow.map((k) => (
-                  <li key={k}>· {k}</li>
-                ))}
-              </ul>
-            ) : (
-              <p className="text-sm text-soft">{t("No matching skills this time.")}</p>
-            )
-          ) : (
-            <p className="text-sm text-soft">{t("Shown once the task starts.")}</p>
-          )}
-        </SideSection>
-        <SideSection id="tools" title={t("Tools selected")} count={tools?.length} defaultOpen={false}>
-          {tools ? (
-            <ul className="flex flex-wrap gap-1.5">
-              {tools.map((t) => (
-                <li key={t} className="rounded-md bg-codebg px-2 py-0.5 font-mono text-xs">
-                  {t}
-                </li>
-              ))}
-              {tools.length === 0 && <li className="text-sm text-soft">{t("No specialised tools selected")}</li>}
-            </ul>
-          ) : (
-            <p className="text-sm text-soft">{t("Shown once the task starts.")}</p>
-          )}
-        </SideSection>
-      </aside>
+      {/* Right column: results / sources / compute / notes / skills / tools (components/right-column.tsx). The to-do list is above the composer. */}
+      <RightColumn
+        visible={rightVisible}
+        activeId={activeId}
+        artifacts={roledArtifacts}
+        artifactGroups={taskFileGroups}
+        running={running}
+        ledger={ledger}
+        answerText={answerText}
+        knowHow={knowHow}
+        hasToolsEvent={toolsEvent !== null}
+        tools={tools}
+        openFiles={openFiles}
+        activeTab={panelTab}
+        onActiveTab={setPanelTab}
+        onOpenArtifact={openInPanel}
+        onViewSource={viewSource}
+        onDetails={openInPanel}
+        onRefresh={activeId && !running ? reloadConversation : undefined}
+        onCloseFile={closePanelFile}
+        panels={panels}
+        className={swapped ? "lg:order-1" : ""}
+      />
+    </div>
+    </div>
     </div>
     </PreviewContext.Provider>
   );

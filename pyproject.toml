@@ -3,14 +3,15 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "biomni-lite"
-version = "0.1.0"
-description = "Micro-Planet Bioscience: A lightweight biomedical AI agent powered by strong LLMs, no local data lake required"
+name = "micro-planet-bioscience"
+version = "0.1.3"
+description = "Micro-Planet Bioscience: A local biomedical research assistant built on Biomni"
 readme = "README.md"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
 authors = [
-    {name = "Biomni Team", email = "kexinh@cs.stanford.edu"}
+    {name = "Micro-Planet Bioscience"},
+    {name = "Biomni Team (upstream)"}
 ]
 requires-python = ">=3.11"
 dependencies = [
@@ -21,32 +22,36 @@ dependencies = [
     "langchain-anthropic",
     "python-dotenv",
     "requests",
+    "edge-tts",
+    "python-multipart",
     "pandas",
     "tqdm",
     "biopython",
     "beautifulsoup4",
     "googlesearch-python",
     "PyPDF2",
+    "reportlab",
+    "pymupdf",
     "numpy",
     "matplotlib",
 ]
 
 [project.urls]
-Homepage = "https://github.com/snap-stanford/biomni"
-Repository = "https://github.com/snap-stanford/biomni"
+Homepage = "https://github.com/h7156318030/Micro-Planet-Bioscience"
+Repository = "https://github.com/h7156318030/Micro-Planet-Bioscience"
 
 [project.optional-dependencies]
 openai = ["langchain-openai"]
 ollama = ["langchain-ollama"]
 aws = ["langchain-aws"]
 gradio = ["gradio>=5.0,<6.0"]
-mcp = ["mcp", "nest-asyncio", "pyyaml"]
+mcp = ["mcp>=1.30,<2", "nest-asyncio", "pyyaml"]
 all = [
     "langchain-openai",
     "langchain-ollama",
     "langchain-aws",
     "gradio>=5.0,<6.0",
-    "mcp",
+    "mcp>=1.30,<2",
     "nest-asyncio",
     "pyyaml",
 ]

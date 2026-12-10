@@ -1,6 +1,6 @@
 import unittest
 
-from biomni_ui import audit
+from biomni_ui.agent import audit
 
 
 EVIDENCE = ("Example Biotech Co., Ltd | Jiangsu University; Qiqihar University; Example Biotech Co., Ltd\n"

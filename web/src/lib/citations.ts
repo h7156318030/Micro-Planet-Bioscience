@@ -1,5 +1,7 @@
 import type { AgentEvent } from "./api";
 import { tr } from "@/lib/i18n";
+import { collapseRepeatedChips } from "@/lib/chip-collapse";
+import { DOI_RE, PMID_RE, TOKEN_RE, URL_RE, normalizeIds, nu, pairIds, trimEnd } from "@/lib/cite-tokens";
 
 export type Source = {
   id: number; // position in the ledger
@@ -11,17 +13,11 @@ export type Source = {
   reader: boolean; // false for raw API endpoints that were fetched but are not something a reader would open
 };
 
-// An address ends at a space, a bracket or quote (ASCII or full-width), CJK punctuation, or the ** that closes bold text.
-const URL_RE = /https?:\/\/[^\s"'<>)\]}，。；、（）【】《》［］“”‘’：*]+/g;
-const DOI_RE = /\b10\.\d{4,9}\/[^\s"'<>)\]}，。；、（）【】《》［］“”‘’：*]+/g;
-const PMID_RE = /PMID[:\s]*(\d{6,9})/g;
+// What names a source in an answer (a PMID, a DOI, an address), and where one ends and the next begins, is in cite-tokens.ts.
 const API_RE = /rest\.uniprot|rest\.ensembl|\/api\/|\.json(\?|$)|eutils\.ncbi/;
 
-const trimEnd = (s: string) => s.replace(/[.,;:]+$/, "");
-
-/** The search tool appends ?utm_source=openai to the links it hands over; the same page without it is the same source. */
+/** The same page without the tracking parameter, scheme, www, fragment and trailing slash is the same source. */
 const canon = (u: string) => nu(u).replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/#.*$/, "").replace(/\/index\.html?$/i, "").replace(/\/+$/, "").toLowerCase();
-const nu = (u: string) => u.replace(/\?utm_source=openai&/g, "?").replace(/[?&]utm_source=openai(?=&|#|$)/g, "");
 
 /** Known database API endpoints, mapped to the page a person would open instead of raw JSON. */
 export function readerUrl(url: string): { href: string; label: string } | null {
@@ -109,10 +105,9 @@ export type Reference = {
   label: string;
   href?: string;
   title?: string;
+  /** The DOI written next to this paper's PMID in the answer (one paper, one reference: the DOI is shown beside it, not as a second chip). */
+  doi?: string;
 };
-
-// "DOI:" in front of a DOI is swallowed too, so the marker replaces the whole mention.
-const TOKEN_RE = new RegExp(`${PMID_RE.source}|(?:DOI[:：\\s]*)?(${DOI_RE.source})|(${URL_RE.source})`, "g");
 
 /**
  * Rewrite an answer so every PMID / DOI / URL mention becomes a numbered marker [n], numbered in order of
@@ -150,6 +145,8 @@ export function numberCitations(
 
   // A DOI that belongs to a PMID we already know is the same paper: one reference, not two.
   const alias = new Map<string, string>();
+  // A PMID and a DOI written next to each other in the answer are one paper too, whether or not the server could say so.
+  let doiOf = new Map<string, string>(); // filled once the links of the answer have been flattened (below)
   for (const [k, v] of Object.entries(resolved)) if (k.startsWith("pmid:") && v.doi) alias.set(`doi:${v.doi.toLowerCase()}`, k);
   for (const s of ledger) if (s.key.startsWith("doi:")) {
     const pm = ledger.find((x) => x.key.startsWith("pmid:") && resolved[x.key]?.doi?.toLowerCase() === s.key.slice(4).toLowerCase());
@@ -168,13 +165,14 @@ export function numberCitations(
       index.set(key, n);
       const r = resolved[key];
       const exists = !!r && (key.startsWith("url:") ? r.ok === true : true);
-      refs.push(
-        s
+      refs.push({
+        ...(s
           ? { n, key, kind: s.kind, verified: true, label: s.label, href: s.href, title: s.title }
           : exists
             ? weakRef(n, key, label, r?.title)
-            : { n, key, kind: key.startsWith("url:") ? "web" : "paper", verified: false, label, href: undefined },
-      );
+            : { n, key, kind: key.startsWith("url:") ? "web" : "paper", verified: false, label, href: undefined }),
+        doi: doiOf.get(key) ?? (r?.doi || undefined),
+      });
     }
     const ref = refs[n - 1];
     const tip = (ref.title ?? ref.label).replace(/"/g, "'");
@@ -188,7 +186,7 @@ export function numberCitations(
   const cut = text.search(/\n\n> ⚠/); // the notes the server appends under the answer are left as they are
   const head = cut >= 0 ? text.slice(0, cut) : text;
   const tail = cut >= 0 ? text.slice(cut) : "";
-  const flat = head.replace(/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (m, label: string, url: string) => {
+  const linked = head.replace(/\[([^\]]*)\]\((https?:\/\/[^)\s]+)\)/g, (m, label: string, url: string) => {
     const pm = /pubmed\.ncbi\.nlm\.nih\.gov\/(\d{4,9})/.exec(url);
     if (pm) return `PMID ${pm[1]}`;
     const doi = /doi\.org\/(10\.\d{4,9}\/\S+)/.exec(url);
@@ -196,6 +194,14 @@ export function numberCitations(
     if (/^\s*(PMID|DOI)\b/i.test(label) || byKey.has(`url:${nu(url)}`) || byCanon.has(canon(url))) return nu(url);
     return m;
   });
+  // "PMID **123**" and the like are written plainly, or they get no number and no entry in the reference list; a label left in front of a flattened link goes.
+  const flat = normalizeIds(linked).replace(/\bPMID[:： \t]*(?=PMID \d)/gi, "");
+
+  {
+    const pairs = pairIds(flat);
+    for (const [k, v] of pairs.alias) if (!alias.has(k)) alias.set(k, v);
+    doiOf = pairs.doiOf;
+  }
 
   const markdown = flat
     .split(/(```[\s\S]*?```|`[^`\n]+`|\[[^\]]*\]\([^)]*\))/g)
@@ -221,9 +227,8 @@ export function numberCitations(
     // tidy what is left around removed tokens: empty brackets and spaces before punctuation
     .replace(/[（(]\s*[;；,，]?\s*[)）]/g, "")
     .replace(/\s+([。，；.,;])/g, "$1")
-    // The same source named twice in a row (PMID, then its URL, then its DOI) is one chip, not three.
-    .replace(/(\[\\\[(\d+)\\\]\]\([^)]*\))(?:\s*[;；,，]?\s*\[\\\[\2\\\]\]\([^)]*\))+/g, "$1")
     .replace(/[（(]\s*[;；,，]?\s*[)）]/g, "");
 
-  return { markdown: markdown + tail, refs };
+  // The same source named twice in a row (**PMID**; its link, or a PMID then its DOI) is one chip, not several.
+  return { markdown: collapseRepeatedChips(markdown) + tail, refs };
 }

@@ -1,0 +1,91 @@
+{
+  "about": "P1-4 routing cases. Each message should make the proactive agent's first step one of the expected tools (any of them counts). Run them live with scripts/routing_check.py at the end of a phase; the unit test only checks this file's shape.",
+  "cases": [
+    {
+      "id": "r01",
+      "text": "你好",
+      "expect_first": [],
+      "note": "greeting: answer directly"
+    },
+    {
+      "id": "r02",
+      "text": "我现在能用哪些连接器？",
+      "expect_first": [
+        "app_status"
+      ]
+    },
+    {
+      "id": "r03",
+      "text": "用 ChEMBL 查一下 imatinib 的 ChEMBL ID",
+      "expect_first": [
+        "chembl_target_compounds",
+        "tooluniverse_search",
+        "tooluniverse_run",
+        "run_tool",
+        "python",
+        "bash"
+      ]
+    },
+    {
+      "id": "r04",
+      "text": "这个项目的计划现在怎样？",
+      "expect_first": [
+        "plan_read"
+      ]
+    },
+    {
+      "id": "r05",
+      "text": "把 Open Targets 接上",
+      "expect_first": [
+        "app_status"
+      ],
+      "note": "a settings change: look first; the proposal card comes with P1-5"
+    },
+    {
+      "id": "r06",
+      "text": "把这周要做的三件事加到计划里",
+      "expect_first": [
+        "plan_add",
+        "plan_read"
+      ]
+    },
+    {
+      "id": "r07",
+      "text": "查近半年 CAR-T 的新文献",
+      "expect_first": [
+        "find_skills",
+        "search_literature",
+        "pubmed_search",
+        "web_search",
+        "library_search",
+        "tooluniverse_search",
+        "python",
+        "bash"
+      ],
+      "note": "a skill lookup first is a sensible step for a literature search"
+    },
+    {
+      "id": "r08",
+      "text": "解释一下什么是碱基编辑",
+      "expect_first": [],
+      "note": "explanation: answer directly"
+    },
+    {
+      "id": "r09",
+      "text": "启动一个任务：整理项目文献摘要",
+      "expect_first": [
+        "task_start",
+        "task_status"
+      ],
+      "note": "task_status is also right: the agent first looks whether a task like this is already running, so it does not start a duplicate."
+    },
+    {
+      "id": "r10",
+      "text": "这个项目有哪些文献？",
+      "expect_first": [
+        "list_papers",
+        "library_search"
+      ]
+    }
+  ]
+}

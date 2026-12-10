@@ -1,52 +1,69 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="960" height="300" viewBox="0 0 960 300" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="340" viewBox="0 0 1040 340" font-family="Segoe UI, Helvetica, Arial, sans-serif">
   <defs>
     <marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-      <path d="M 0 0 L 10 5 L 0 10 z" fill="#5b6b62"/>
+      <path d="M 0 0 L 10 5 L 0 10 z" fill="#2f6b57"/>
     </marker>
   </defs>
-  <rect width="960" height="300" fill="#faf9f6"/>
-  <text x="480" y="36" text-anchor="middle" font-size="20" font-weight="600" fill="#1e1c17">What happens when you ask a question</text>
+  <rect width="1040" height="340" rx="16" fill="#faf9f6"/>
+  <text x="520" y="38" text-anchor="middle" font-size="20" font-weight="700" fill="#1e1c17">End-to-End Research &amp; Reproducibility Workflow</text>
+  <text x="520" y="60" text-anchor="middle" font-size="12.5" fill="#5b6b62">From plain-language question to verified sources, parallel subagents, document review, and offline audit replay.</text>
 
-  <!-- step 1 -->
-  <circle cx="90" cy="120" r="26" fill="#2f6b57"/>
-  <text x="90" y="127" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">1</text>
-  <text x="90" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#1e1c17">Ask</text>
-  <text x="90" y="196" text-anchor="middle" font-size="11" fill="#5b6b62">a research question</text>
-  <text x="90" y="212" text-anchor="middle" font-size="11" fill="#5b6b62">in plain English</text>
+  <!-- Step 1 -->
+  <circle cx="95" cy="130" r="26" fill="#2f6b57"/>
+  <text x="95" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">1</text>
+  <text x="95" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Ask &amp; Context</text>
+  <text x="95" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Plain English or 中文</text>
+  <text x="95" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">Attach @files, @papers,</text>
+  <text x="95" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">skills or web URLs</text>
 
-  <!-- step 2 -->
-  <circle cx="270" cy="120" r="26" fill="#2f6b57"/>
-  <text x="270" y="127" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">2</text>
-  <text x="270" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#1e1c17">Plan</text>
-  <text x="270" y="196" text-anchor="middle" font-size="11" fill="#5b6b62">complex tasks wait for</text>
-  <text x="270" y="212" text-anchor="middle" font-size="11" fill="#5b6b62">your approval (default)</text>
+  <!-- Step 2 -->
+  <circle cx="265" cy="130" r="26" fill="#2f6b57"/>
+  <text x="265" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">2</text>
+  <text x="265" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Plan &amp; Effort</text>
+  <text x="265" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Planner role sets depth</text>
+  <text x="265" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">Approve, edit or skip</text>
+  <text x="265" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">(Manual / Auto / Full)</text>
 
-  <!-- step 3 -->
-  <circle cx="450" cy="120" r="26" fill="#2f6b57"/>
-  <text x="450" y="127" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">3</text>
-  <text x="450" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#1e1c17">Run</text>
-  <text x="450" y="196" text-anchor="middle" font-size="11" fill="#5b6b62">searches, database calls,</text>
-  <text x="450" y="212" text-anchor="middle" font-size="11" fill="#5b6b62">code, every step logged</text>
+  <!-- Step 3 -->
+  <circle cx="435" cy="130" r="26" fill="#2f6b57"/>
+  <text x="435" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">3</text>
+  <text x="435" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Parallel Execute</text>
+  <text x="435" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Main agent + Subagent</text>
+  <text x="435" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">pool, DBs, Python kernel</text>
+  <text x="435" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">&amp; mid-run steering</text>
 
-  <!-- step 4 -->
-  <circle cx="630" cy="120" r="26" fill="#2f6b57"/>
-  <text x="630" y="127" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">4</text>
-  <text x="630" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#1e1c17">Answer</text>
-  <text x="630" y="196" text-anchor="middle" font-size="11" fill="#5b6b62">with sources listed</text>
-  <text x="630" y="212" text-anchor="middle" font-size="11" fill="#5b6b62">and follow-up questions</text>
+  <!-- Step 4 -->
+  <circle cx="605" cy="130" r="26" fill="#2f6b57"/>
+  <text x="605" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">4</text>
+  <text x="605" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Audit &amp; Review</text>
+  <text x="605" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Citation audit flags</text>
+  <text x="605" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">unseen PMIDs/DOIs;</text>
+  <text x="605" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">Reviewer model checks</text>
 
-  <!-- step 5 -->
-  <circle cx="810" cy="120" r="26" fill="#2f6b57"/>
-  <text x="810" y="127" text-anchor="middle" font-size="18" font-weight="600" fill="#ffffff">5</text>
-  <text x="810" y="176" text-anchor="middle" font-size="14" font-weight="600" fill="#1e1c17">Check</text>
-  <text x="810" y="196" text-anchor="middle" font-size="11" fill="#5b6b62">Review with a second model,</text>
-  <text x="810" y="212" text-anchor="middle" font-size="11" fill="#5b6b62">export, publish or continue</text>
+  <!-- Step 5 -->
+  <circle cx="775" cy="130" r="26" fill="#2f6b57"/>
+  <text x="775" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">5</text>
+  <text x="775" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Annotate &amp; Save</text>
+  <text x="775" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Review Word/Excel/PDF</text>
+  <text x="775" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">in-app; save papers &amp;</text>
+  <text x="775" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">web sources to Library</text>
 
-  <line x1="118" y1="120" x2="242" y2="120" stroke="#5b6b62" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="298" y1="120" x2="422" y2="120" stroke="#5b6b62" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="478" y1="120" x2="602" y2="120" stroke="#5b6b62" stroke-width="2" marker-end="url(#arr)"/>
-  <line x1="658" y1="120" x2="782" y2="120" stroke="#5b6b62" stroke-width="2" marker-end="url(#arr)"/>
+  <!-- Step 6 -->
+  <circle cx="945" cy="130" r="26" fill="#1f4d3d"/>
+  <text x="945" y="137" text-anchor="middle" font-size="18" font-weight="700" fill="#ffffff">6</text>
+  <text x="945" y="182" text-anchor="middle" font-size="14" font-weight="700" fill="#1e1c17">Replay &amp; Export</text>
+  <text x="945" y="202" text-anchor="middle" font-size="11" fill="#5b6b62">Audit ZIP + offline</text>
+  <text x="945" y="218" text-anchor="middle" font-size="11" fill="#5b6b62">replay.html / replay.py,</text>
+  <text x="945" y="234" text-anchor="middle" font-size="11" fill="#5b6b62">reports, slides &amp; schedules</text>
 
-  <rect x="30" y="246" width="900" height="36" rx="8" fill="#e7f1ec"/>
-  <text x="480" y="269" text-anchor="middle" font-size="12" fill="#1e1c17">You can also choose a mode: Manual plan (you approve every plan), Auto plan (default), or Fully automatic (no questions).</text>
+  <!-- Arrows -->
+  <line x1="123" y1="130" x2="237" y2="130" stroke="#2f6b57" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="293" y1="130" x2="407" y2="130" stroke="#2f6b57" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="463" y1="130" x2="577" y2="130" stroke="#2f6b57" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="633" y1="130" x2="747" y2="130" stroke="#2f6b57" stroke-width="2" marker-end="url(#arr)"/>
+  <line x1="803" y1="130" x2="917" y2="130" stroke="#2f6b57" stroke-width="2" marker-end="url(#arr)"/>
+
+  <!-- Footer callout -->
+  <rect x="30" y="274" width="980" height="42" rx="10" fill="#e7f1ec"/>
+  <text x="520" y="300" text-anchor="middle" font-size="12.5" fill="#1e1c17">Steer running tasks mid-flight without losing context · Schedule recurring literature or pipeline checks automatically</text>
 </svg>

@@ -10,7 +10,7 @@ import inspect
 import re
 import unittest
 
-from biomni_ui import skills
+from biomni_ui.skills import skills
 
 HELPER_MODULES = ["biomni_ui.analysis", "biomni_ui.dbtools", "biomni_ui.lit", "biomni_ui.web", "biomni_ui.report"]
 REQUIRED = ("title", "description", "category", "when_to_use", "avoid", "uses")

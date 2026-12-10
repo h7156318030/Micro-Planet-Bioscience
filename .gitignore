@@ -19,6 +19,10 @@ env/
 
 # Data and outputs
 data/
+ui_data/
+execution_trace/
+third_party/
+scripts/package/
 runs/
 workspace/
 *.parquet
@@ -27,8 +31,17 @@ workspace/
 *.tsv
 *.h5
 *.h5ad
+*.sqlite
+*.mp4
+*.srt
 *tar
 *tar.gz
+
+# Web build artifacts
+web/node_modules/
+web/.next/
+web/out/
+.ruff_cache/
 
 # OS
 .DS_Store

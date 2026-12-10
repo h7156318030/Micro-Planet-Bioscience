@@ -9,7 +9,7 @@ from biomni_ui import report
 class InTempDir(unittest.TestCase):
     def setUp(self):
         self.old = os.getcwd()
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         os.chdir(self.tmp.name)
 
     def tearDown(self):
@@ -65,10 +65,10 @@ if __name__ == "__main__":
 
 class FromAnswer(InTempDir):
     def test_answer_becomes_a_report_with_table_and_sources(self):
-        from biomni_ui import research
+        from biomni_ui.agent import research
 
         answer = "结论一句话。\n\n## 关键发现\n\n- 要点 [站点](https://a.org/x)\n\n## 论文\n\n| 年份 | 标题 |\n|---|---|\n| 2024 | 甲 |\n"
-        code, msg = research.report_from_answer("示例医药近期合作？", answer, ["https://a.org/x"])
+        code, msg = research.report_from_answer("上海佰炼医药近期合作？", answer, ["https://a.org/x"])
         self.assertIn("build_report", code)
         name = msg.split("Report saved: ")[1].split(" (")[0]
         page = Path(name).read_text(encoding="utf-8")
@@ -76,8 +76,22 @@ class FromAnswer(InTempDir):
         self.assertIn('<a href="https://a.org/x">站点</a>', page)
         self.assertIn("<h2>论文</h2>", page)
 
+    def test_the_report_has_an_evidence_table_the_method_and_a_word_file(self):  # P4-3
+        from biomni_ui.agent import research
+
+        code, msg = research.report_from_answer("CAR-T 近期进展？", "结论。\n\n## 发现\n\n- 要点\n", ["https://a.org/x", "https://b.org/y"],
+                                                method=['web_search("CAR-T")', 'read_page("https://a.org/x")'])
+        name = msg.split("Report saved: ")[1].split(" (")[0]
+        page = Path(name).read_text(encoding="utf-8")
+        self.assertIn("<h2>证据表</h2>", page)
+        self.assertIn("https://b.org/y", page)
+        self.assertIn("<h2>方法与复现步骤</h2>", page)
+        self.assertIn("web_search", page)
+        self.assertIn("Word document saved", msg)  # the Word file is written with the same content
+        self.assertTrue(list(Path(".").glob("*.docx")))
+
     def test_wants_report(self):
-        from biomni_ui import research
+        from biomni_ui.agent import research
 
         self.assertTrue(research.wants_report("请给我详细的图文报告"))
         self.assertFalse(research.wants_report("查询王小明的论文"))

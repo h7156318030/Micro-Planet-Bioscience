@@ -3,27 +3,46 @@
 import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 
+// Shared control styles (design tokens, see docs/SETTINGS_DESIGN.md). Every settings control uses one of these.
+export const btnPrimary = "rounded-md bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:text-black";
+export const btnSecondary = "rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2 disabled:opacity-50";
+export const btnSecondaryHover = "rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent disabled:opacity-50";
+export const btnSmall = "rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent";
+export const btnDanger = "rounded-md border border-warn/60 px-2.5 py-1 text-xs text-warn disabled:opacity-40";
+export const alertError = "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700";
+
+export const btnGhost = "rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent";
+export const panel = "rounded-lg border border-line p-3";
+export const panelStack = "space-y-2 rounded-lg border border-line p-3";
+export const panelWarn = "rounded-lg border border-warn/50 p-2.5 text-sm text-warn";
+// Shared by the connected-apps store and the other lists of cards (P5-4): one card and one chip style.
+export const cardBox = "rounded-xl border border-line bg-card p-4";
+export const chipBox = "rounded-full border border-line px-2 py-0.5 text-soft";
+export const chipWarn = "rounded-full border border-warn px-2 py-0.5 text-warn";
+
 export const inputCls = "w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none focus:border-accent";
 
+/** A card's title. Its explanation, where a card needs one, shows when the pointer rests on the title; nothing else is written out. */
 export function Card({ title, hint, children }: { title?: string; hint?: string; children: React.ReactNode }) {
   return (
     <section className="space-y-4 rounded-xl border border-line bg-card p-5">
       {title && (
-        <div>
-          <h2 className="font-serif text-lg font-semibold">{title}</h2>
-          {hint && <p className="mt-0.5 text-xs text-soft">{hint}</p>}
-        </div>
+        <h2 title={hint} className="font-serif text-xl font-semibold">
+          {title}
+        </h2>
       )}
       {children}
     </section>
   );
 }
 
+/** A field's label. Its explanation, where it needs one, shows when the pointer rests on the label. */
 export function Field({ label, hint, children }: { label: string; hint?: string; children: React.ReactNode }) {
   return (
-    <div className="space-y-1">
-      <div className="text-sm font-medium">{label}</div>
-      {hint && <p className="text-xs text-soft">{hint}</p>}
+    <div className="space-y-2">
+      <div title={hint} className="text-sm font-medium">
+        {label}
+      </div>
       {children}
     </div>
   );
@@ -60,15 +79,43 @@ export function Segmented<T extends string>({
   );
 }
 
+/** The tabs of one page: a plain underlined row (AIPOCH's page tabs), lighter than the filled choice group of `Segmented`. */
+export function Tabs<T extends string>({
+  value,
+  options,
+  onChange,
+  label,
+}: {
+  value: T;
+  options: { id: T; label: string; hint?: string }[];
+  onChange: (v: T) => void;
+  label: string;
+}) {
+  return (
+    <div role="tablist" aria-label={label} className="flex flex-wrap gap-x-6 gap-y-1 border-b border-line">
+      {options.map((o) => (
+        <button
+          key={o.id}
+          type="button"
+          role="tab"
+          aria-selected={value === o.id}
+          title={o.hint}
+          onClick={() => onChange(o.id)}
+          className={`-mb-px border-b-2 px-0.5 pb-2 text-sm ${value === o.id ? "border-accent font-medium text-ink" : "border-transparent text-soft hover:text-ink"}`}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
 export function Toggle({ checked, onChange, label, hint, badge }: { checked: boolean; onChange: (v: boolean) => void; label: string; hint?: string; badge?: string }) {
   return (
-    <div className="flex items-start justify-between gap-4">
-      <div className="min-w-0">
-        <div className="flex items-center gap-2 text-sm font-medium">
-          {label}
-          {badge && <span className="rounded bg-codebg px-1.5 text-[11px] font-normal text-soft">{badge}</span>}
-        </div>
-        {hint && <p className="mt-0.5 text-xs text-soft">{hint}</p>}
+    <div className="flex items-center justify-between gap-6 py-1">
+      <div title={hint} className="flex min-w-0 items-center gap-2 text-[15px] font-medium">
+        {label}
+        {badge && <span className="rounded bg-codebg px-1.5 text-xs font-normal text-soft">{badge}</span>}
       </div>
       <button
         type="button"
@@ -76,7 +123,7 @@ export function Toggle({ checked, onChange, label, hint, badge }: { checked: boo
         aria-checked={checked}
         aria-label={label}
         onClick={() => onChange(!checked)}
-        className={`relative mt-0.5 h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-line"}`}
+        className={`relative h-5 w-9 shrink-0 rounded-full transition-colors ${checked ? "bg-accent" : "bg-line"}`}
       >
         <span className={`absolute top-0.5 h-4 w-4 rounded-full bg-white transition-all ${checked ? "left-[1.15rem]" : "left-0.5"}`} />
       </button>
@@ -146,6 +193,26 @@ export function ListEditor({ items, onChange, placeholder, max, maxChars = 500 }
   );
 }
 
+/**
+ * A settings page's tab. It opens on the `tab` of the address when that names one of the page's tabs (search results and links use it),
+ * and a tab chosen on the page is written to the address, so a reload stays on the same tab.
+ */
+export function useUrlTab<T extends string>(tabs: readonly T[], first: T): [T, (v: T) => void] {
+  const [tab, setTab] = useState<T>(first);
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search).get("tab");
+    if (q && (tabs as readonly string[]).includes(q)) setTab(q as T);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const choose = (v: T) => {
+    setTab(v);
+    const url = new URL(window.location.href);
+    url.searchParams.set("tab", v);
+    window.history.replaceState(null, "", url.toString());
+  };
+  return [tab, choose];
+}
+
 export type SaveState = "idle" | "saving" | "saved" | "error";
 
 /** Calls `save(value)` shortly after `value` stops changing (not for the first value), and reports how it went. */
@@ -197,5 +264,24 @@ export function SaveBadge({ state, error }: { state: SaveState; error: string | 
             ? t("Save failed: {error}", { error: error ?? "" })
             : t("Changes are saved automatically")}
     </p>
+  );
+}
+
+/** A long explanation behind a "?" button: the page stays short, and the text opens when the researcher asks for it. */
+export function Help({ title, children }: { title: string; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="space-y-2">
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex items-center gap-2 text-sm font-medium text-ink hover:text-accent"
+      >
+        <span aria-hidden="true" className="grid size-5 place-items-center rounded-full border border-line text-[11px] text-soft">?</span>
+        {title}
+      </button>
+      {open && <div className="rounded-lg border border-line bg-paper-2 p-4 text-sm leading-relaxed text-soft">{children}</div>}
+    </div>
   );
 }

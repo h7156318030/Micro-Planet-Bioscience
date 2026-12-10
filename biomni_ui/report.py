@@ -195,11 +195,53 @@ def _cjk(run: Any, font: str = "Microsoft YaHei") -> None:
         el.set("typeface", font)
 
 
+def _picture_stream(path: str) -> tuple[Any, int, int]:
+    """The picture as a PNG stream (python-pptx does not take WebP), with its pixel size."""
+    import io
+
+    from PIL import Image
+
+    with Image.open(path) as im:
+        im.load()
+        w, h = im.size
+        if im.format in ("PNG", "JPEG") and im.mode in ("RGB", "RGBA", "L", "LA", "P"):
+            return path, w, h
+        buf = io.BytesIO()
+        (im if im.mode in ("RGB", "RGBA", "L") else im.convert("RGBA")).save(buf, format="PNG")
+        buf.seek(0)
+        return buf, w, h
+
+
+def _figure_page(sl: Any, s: dict[str, Any], figure: str, text: Any, ink: Any, soft: Any) -> None:
+    """A page whose picture is the main content: the picture fills the page width (up to about 4.9 inches high), its caption sits
+    below it, and up to three bullets go under the caption. Used for the paper's own figures (layout "figure")."""
+    from pptx.util import Inches
+
+    stream, w_px, h_px = _picture_stream(figure)
+    caption = str(s.get("caption") or "")
+    bullets = list(s.get("bullets") or [])[:3]
+    reserve = (0.85 if caption else 0.0) + (1.35 if bullets else 0.0)
+    max_h = max(2.2, min(4.9, 6.7 - 1.25 - reserve))
+    box_w = 12.1
+    width = min(box_w, max_h * w_px / h_px)
+    height = width * h_px / w_px
+    left = 0.6 + (box_w - width) / 2
+    sl.shapes.add_picture(stream, Inches(left), Inches(1.25), width=Inches(width))
+    y = 1.25 + height + 0.05
+    if caption:
+        text(sl, 0.6, y, 12.1, 0.8, [caption], 12, soft)
+        y += 0.85
+    if bullets:
+        text(sl, 0.6, y, 12.1, 1.35, bullets, 14, ink, bullet=True)
+
+
 def make_deck(title: str, slides: list[dict[str, Any]], filename: str = "", subtitle: str = "") -> str:
     """Build an editable PowerPoint (16:9) and save it; returns the file name.
 
-    `slides`: each {'heading': str, 'bullets': [str], 'table': [[header...], [row...]], 'figure': 'chart.png', 'source': str, 'notes': str};
+    `slides`: each {'heading': str, 'bullets': [str], 'table': [[header...], [row...]], 'figure': 'chart.png', 'source': str, 'notes': str,
+    'layout': 'figure', 'caption': str};
     everything but 'heading' is optional. Put the source of each slide in 'source' (links, PMIDs, DOIs).
+    layout 'figure' makes the picture the main content (for a paper's own figures), with its caption and up to three bullets below it.
     """
     from pptx import Presentation
     from pptx.dml.color import RGBColor
@@ -233,6 +275,13 @@ def make_deck(title: str, slides: list[dict[str, Any]], filename: str = "", subt
         text(sl, 0.6, 0.35, 12.1, 0.9, [s.get("heading", "")], 28, accent, True)
         figure = s.get("figure")
         has_fig = bool(figure) and Path(str(figure)).is_file()
+        if has_fig and s.get("layout") == "figure":
+            _figure_page(sl, s, str(figure), text, ink, soft)
+            if s.get("source"):
+                text(sl, 0.6, 7.0, 12.1, 0.4, ["Source: " + str(s["source"])], 10, soft)
+            if s.get("notes"):
+                sl.notes_slide.notes_text_frame.text = str(s["notes"])
+            continue
         table = s.get("table") or []
         body_w = 6.2 if has_fig else 12.1
         y = 1.4
@@ -240,7 +289,10 @@ def make_deck(title: str, slides: list[dict[str, Any]], filename: str = "", subt
             text(sl, 0.6, y, body_w, 3.3 if table else 5.0, list(s["bullets"]), 18, ink, bullet=True)
             y += 3.4 if table else 5.0
         if has_fig:
-            sl.shapes.add_picture(str(figure), Inches(7.1), Inches(1.4), width=Inches(5.7))
+            stream, w_px, h_px = _picture_stream(str(figure))
+            max_w, max_h = 5.7, 5.2  # the picture keeps its shape inside this box
+            width = min(max_w, max_h * w_px / h_px)
+            sl.shapes.add_picture(stream, Inches(7.1 + (max_w - width) / 2), Inches(1.4), width=Inches(width))
         if table:
             rows, cols = len(table), max(len(r) for r in table)
             shape = sl.shapes.add_table(rows, cols, Inches(0.6), Inches(min(y, 4.4) if s.get("bullets") else 1.4), Inches(body_w), Inches(0.4 * rows))

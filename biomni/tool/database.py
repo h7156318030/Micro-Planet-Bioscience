@@ -1642,7 +1642,7 @@ def query_worms(
     Examples
     --------
     - Natural language: query_worms("Find information about the blue whale")
-    - Direct endpoint: query_worms(endpoint="https://www.marinespecies.org/rest/AphiaRecordByName/Balaenoptera%20musculus")
+    - Direct endpoint: query_worms(endpoint="https://www.marinespecies.org/rest/AphiaRecordsByName/Balaenoptera%20musculus?like=false")
 
     """
     # Base URL for WoRMS API
@@ -1675,7 +1675,7 @@ def query_worms(
         SPECIAL NOTES:
         - For taxonomic searches, be precise with scientific names and use proper capitalization
         - For fuzzy matching, include "fuzzy=true" in the URL query parameters
-        - When searching by name, prefer "AphiaRecordByName" for exact matches and "AphiaRecordsByName" for broader results
+        - When searching by name, use "AphiaRecordsByName" (with ?like=false for an exact match); the singular "AphiaRecordByName" path returns 404 now
         - AphiaID is the main identifier in WoRMS (e.g., Blue Whale is 137087)
         - For multiple IDs or names, use the appropriate POST endpoint
 
@@ -2659,7 +2659,7 @@ def query_gwas_catalog(
     Parameters
     ----------
     prompt (str, required): Natural language query about GWAS data
-    endpoint (str, optional): Full API endpoint to query (e.g., "https://www.ebi.ac.uk/gwas/rest/api/studies?diseaseTraitId=EFO_0001360")
+    endpoint (str, optional): Full API endpoint to query (e.g., "https://www.ebi.ac.uk/gwas/rest/api/v2/studies?diseaseTraitId=EFO_0001360")
     max_results (int): Maximum number of results to return
 
     Returns
@@ -2673,7 +2673,7 @@ def query_gwas_catalog(
 
     """
     # Base URL for GWAS Catalog API
-    base_url = "https://www.ebi.ac.uk/gwas/rest/api"
+    base_url = "https://www.ebi.ac.uk/gwas/rest/api/v2"  # v1 answers 410 Gone since 2026-11; v2 has studies and associations
 
     # Ensure we have either a prompt or an endpoint
     if prompt is None and endpoint is None:
@@ -2737,12 +2737,16 @@ def query_gwas_catalog(
         params = {"size": max_results}
         description = f"Direct query to {endpoint}"
 
-    # Remove leading slash if present
-    if endpoint.startswith("/"):
-        endpoint = endpoint[1:]
-
-    # Construct the URL
-    url = f"{base_url}/{endpoint}"
+    # A full address (https://...) is used as it is; a path is joined to the base. A query string already in the address
+    # carries its own parameters, so the default size is not added on top (it was producing size=2&size=3 and a 500).
+    if endpoint.startswith(("http://", "https://")):
+        url = endpoint
+        params = {} if "?" in endpoint else params
+    else:
+        # Remove leading slash if present
+        if endpoint.startswith("/"):
+            endpoint = endpoint[1:]
+        url = f"{base_url}/{endpoint}"
 
     # Execute the GWAS Catalog API request using the helper function
     api_result = _query_rest_api(endpoint=url, method="GET", params=params, description=description)

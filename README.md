@@ -1,143 +1,154 @@
+<div align="center">
+
 # Micro-Planet Bioscience
 
-**A local research assistant for biomedicine, in English and 中文.** Ask a question in plain language. The agent makes a plan, searches public databases and the literature, runs analysis code, and answers with the sources it actually read. It runs entirely on your own computer.
+**The local-first biomedical research agent that plans, delegates, cites, reviews, and proves its work.**
 
-![Micro-Planet Bioscience home page](docs/images/01-home.png)
+*Bilingual (English / 中文) · Built on Stanford's [Biomni](https://github.com/snap-stanford/Biomni) · 100% Local Data Boundary*
 
-**[Download the Windows installer (v0.1.1)](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest)** · [Release notes and product introduction](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/tag/v0.1.1) · [Illustrated product page](https://claude.ai/artifact/MHsaY93dWC9tznrs6CQoao)
+[![Latest Release](https://img.shields.io/github/v/release/h7156318030/Micro-Planet-Bioscience?color=2f6b57&style=flat-square)](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest)
+[![License: Apache-2.0](https://img.shields.io/badge/License-Apache--2.0-2f6b57?style=flat-square)](LICENSE)
+[![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab?style=flat-square)](pyproject.toml)
+[![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-5b6b62?style=flat-square)](#quick-start)
+
+[**Download Windows Installer**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) · [**Why Micro-Planet**](#why-micro-planet-bioscience) · [**Workspace Tour**](#workspace-tour) · [**Architecture**](#under-the-hood) · [**Quick Start**](#quick-start) · [**简体中文**](#简体中文)
+
+</div>
+
+<br />
+
+![Micro-Planet Bioscience Workspace](docs/images/01-home.png)
 
 ---
 
-## Why Micro-Planet Bioscience
+## Why Micro-Planet Bioscience?
 
-- **It plans before it acts.** Complex questions show a numbered plan and the clarifying questions it needs answered. You approve, edit or skip the plan. Simple questions run at once.
-- **You see every step.** Each search, database call, web page and code step appears in the activity log while it runs, with its duration.
-- **Every source can be checked.** The *Sources* panel lists each page and record the agent read, including low-quality ones. A citation audit flags any PMID, DOI, NCT number or URL that the agent did not actually see in a tool result.
-- **It works with the models you choose.** Log in with a ChatGPT subscription, or add any OpenAI-compatible provider (16 presets, including Ollama and LM Studio for models on your own computer). Free Kilo Gateway models work out of the box with no account.
-- **It runs several tasks at once.** Four tasks can run in parallel by default. A conversation stays with the process that holds its memory, and each conversation has its own Python session.
-- **Your data stays on your computer.** Conversations, results, settings and keys are stored locally. Only model requests and database queries leave the machine. You can export or clear everything in Settings.
+Most biomedical AI tools stop at a chat box and a wall of unverified prose. **Micro-Planet Bioscience** is a local-first research workbench designed for real scientific work—from literature triage and database queries to persistent Python analysis, manuscript revision, and offline-verifiable audit trails.
 
-## How it differs from open-source Biomni
+Every conversation, PDF, annotated manuscript, and API key stays on your own computer.
 
-Micro-Planet Bioscience is built on [Biomni](https://github.com/snap-stanford/Biomni) (Apache-2.0), a general biomedical AI agent from Stanford's SNAP lab. We kept Biomni's tool library and its approach of choosing tools and running Python, and added a complete application around it.
+---
 
-| | Open-source Biomni | Micro-Planet Bioscience |
-|---|---|---|
-| **Form** | Python package with a demo interface | Desktop app for Windows, or a local web app; one-click installer |
-| **Interface** | No full application | Chinese and English, switchable any time. Chat, history, projects, settings, skills, shareable result pages |
-| **Agent engine** | Fixed Biomni workflow | Our own agent loop: the model chooses its tools, thinks as long as it needs, and stops when it has answered. Biomni's agent remains as a fallback |
-| **Thinking effort** | — | Judged per task: a quick check rates the question and sets the depth of thinking. You set the ceiling |
-| **Literature research** | One search | Research lane: several searches in parallel, the best pages read, one cited answer written |
-| **Planning** | Automatic | Three modes: approve every plan, approve complex tasks (default), or fully automatic |
-| **Models** | Set when the agent is created | Add, test and switch providers in the interface. ChatGPT subscription login. Reasoning level per model. Paid models need your confirmation |
-| **Concurrency** | One task at a time | Several tasks at once: the server's agent plus three worker processes |
-| **Sessions** | — | Projects, conversation history, stored conversations, tasks and events, a Python session per conversation |
-| **Tools** | Biomni tool library | 225 bundled tools in 20+ modules, a fast database layer (one call in 1–3 s, with a short cache), web search without an API key, PDF reading, ToolUniverse, two repaired upstream tools, and a switch for each database |
-| **Skills** | A few know-how documents | 98 built-in skills in 15 fields, each with when to use it, steps, tools and quality checks. Write your own in the Skills page |
-| **Evidence** | Outputs and tool calls | Citation audit, second-opinion review, three suggested follow-up questions, a sources panel |
-| **Memory** | — | *Remember …* keeps an instruction for later tasks; only you can add one |
-| **Outputs** | Agent output | Results folder per conversation, charts, reports (Markdown and a self-contained HTML page with a check table), slide decks, shareable pages, export to text or PDF |
-| **Quality control** | — | A fixed answer-quality benchmark (`evalbench`), tool smoke tests, 53 test files |
+## What Makes It Different
 
-## What you can do
+### 1. Multi-Role Scientific Agent & Parallel Subagents
+*Plans before it acts. Delegates in parallel. Steers mid-flight.*
+- **Explicit planning:** Complex research questions produce a numbered plan and clarifying questions that you can approve, edit, or skip before computation begins.
+- **Specialized model roles:** Assign distinct models and reasoning effort levels to **Main**, **Planner**, **Subagent**, **Reviewer**, and **Vision** roles—pair a fast model for triage with a deep reasoning model for synthesis and review.
+- **Parallel subagent pool & live steering:** Dispatch subtasks concurrently and inject mid-run guidance without losing context.
+- **Persistent Python kernel per session:** Dataframes, statistical models, and generated plots stay alive across follow-up turns.
 
-- **Literature:** PubMed, Europe PMC (including preprints), Crossref, OpenAlex, ORCID, Zenodo, Semantic Scholar; find papers by author with name disambiguation; read abstracts and PDFs.
-- **Genes and proteins:** UniProt, Ensembl, ClinVar, gnomAD constraint, GTEx tissue expression, STRING and Reactome interactions, CIViC cancer variants.
-- **Drugs and clinical:** ChEMBL compound activity, Open Targets, target druggability, openFDA adverse events, ClinicalTrials.gov.
-- **Omics and sequencing:** GEO dataset search, ENA sequencing runs with download commands, scanpy and DESeq2 workflows, pathway enrichment.
-- **Analysis:** a Python session that keeps variables between steps, tested helpers for survival, meta-analysis, power and primer design, and charts.
-- **Deliverables:** figures, tables, reports with sources, slide decks, and result pages you can share.
+### 2. Verifiable Science — Zero Hallucinated Citations
+*Every claim is audited against real tool outputs; every run can be replayed offline.*
+- **Automated citation audit:** Every cited PMID, DOI, NCT number, or URL is verified against what the agent actually read—anything unseen in a tool output is flagged immediately.
+- **Second-opinion review:** Run an independent Reviewer model over any finished answer to catch reasoning gaps or overclaims.
+- **Audit ZIP & offline replay:** Export any conversation as a self-contained audit archive with an interactive offline timeline (`replay.html`) and a re-runnable Python script (`replay.py`)—no network required to verify your work.
 
-## Screens
+### 3. A Living Literature, Regulatory & Skill Ecosystem
+*Not disposable searches—a structured, searchable lab knowledge base.*
+- **Full literature manager:** Import and export **RIS, BibTeX, EndNote, and CSL-JSON**; run full-text indexing; manage collections, duplicates, and citation styles; and connect with Zotero (experimental).
+- **PDF annotations & standardized naming:** Read full-screen PDFs, write highlights and comments directly into PDFs, and batch-rename papers cleanly with an index CSV.
+- **One-click web & regulatory archiving:** Save cited web pages and regulatory guidelines directly from answers into categorized Markdown + source manifests.
+- **116+ built-in skills + 965-skill Community Hub:** Start directly from proven protocols for single-cell RNA-seq, ADME/QSAR, antibody developability, Nextflow pipelines, and clinical trial landscapes—or scan and import community scientific skills with one click.
 
-| Plan review for a complex question | A finished answer with sources |
+### 4. In-App Manuscript, Spreadsheet & Document Review
+*Revise deliverables right where your analysis lives.*
+- **Direct spreadsheet viewer:** Inspect `.xlsx`, `.xlsm`, `.csv`, and `.tsv` tables natively with multi-sheet tabs, formatting, merged cells, frozen headers, and full-sheet search.
+- **Native Microsoft Word review:** Read text and tables, add standard Word comments and tracked changes (suggest edit / suggest delete), and accept or reject revisions individually or in bulk—with automatic original-file backup before the first edit.
+- **Expandable full-screen sidebar:** Keep your conversation, files, sources, and deliverables side by side, or expand any document full-screen (`Esc` to exit).
+
+### 5. Local Privacy, Open Connectivity & Scheduled Automation
+*Runs on your models, connects to your databases, never phones home.*
+- **225+ biomedical tools & live Resource Center:** Direct fast access to PubMed, Europe PMC, OpenAlex, ORCID, UniProt, Ensembl, ClinVar, gnomAD, GTEx, STRING, Reactome, CIViC, ChEMBL, Open Targets, openFDA, ClinicalTrials.gov, GEO, and ENA—plus an MCP App Store, local folder mounts, live `app_inventory`, and WSL/Nextflow checks.
+- **Model freedom:** Log in with a ChatGPT subscription, connect any of 16+ OpenAI-compatible providers, run **100% offline with Ollama or LM Studio**, or opt in to **free Kilo Gateway models** with a one-time consent prompt.
+- **Opt-in scheduled research:** Set up recurring literature digests or database monitors in isolated projects with full run history (strictly off until you turn them on).
+
+---
+
+## Workspace Tour
+
+| Resource Center — 116+ Built-In Skills, Databases, MCP & Tools | Community Hub — 965 Scanned Scientific Agent Skills |
 |---|---|
-| ![Plan review](docs/images/03-plan-review.png) | ![Answer](docs/images/04-answer.png) |
+| ![Resource Center Skills](docs/images/06-skills.png) | ![Community Hub](docs/images/07-library.png) |
+
+| Literature Manager — Papers, Regulations & Citations | Scheduled Research Tasks (Opt-In Automation) |
+|---|---|
+| ![Literature Manager](docs/images/08-papers.png) | ![Schedules](docs/images/09-schedules.png) |
 
 ---
 
-## Install
+## Under the Hood
 
-### Windows (recommended)
+![Micro-Planet Bioscience System Architecture](docs/images/architecture.svg)
 
-1. Download `MicroPlanetBioscience-Setup-0.1.1.exe` from the [latest release](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) (about 148 MB, Windows 10 or 11).
-2. Run it. It installs for the current user only, so no administrator rights are needed.
-3. Open **Micro-Planet Bioscience** from the Start menu and answer the Kilo question on the first chat screen.
+![End-to-End Research Workflow](docs/images/task-flow.svg)
 
-The installer is not code-signed, so Windows SmartScreen may show a warning. Choose *More info* → *Run anyway*.
+### How It Compares to Open-Source Biomni
 
-### From source (Windows, macOS or Linux)
+Micro-Planet Bioscience builds on Stanford SNAP Lab's [Biomni](https://github.com/snap-stanford/Biomni) (Apache-2.0), preserving its biomedical tool foundation while re-architecting the runtime and experience into a complete local research workbench:
 
-Requirements: Python 3.12, Node.js 20 or newer.
-
-**Windows:** double-click `install.bat`, then `start.bat`. Close the two Micro-Planet Bioscience windows to stop.
-
-**macOS or Linux:**
-
-```bash
-./install.sh
-./start.sh
-./stop.sh
-```
-
-Pass `--core` (or `-Core` on Windows) to skip the large analysis packages (scanpy, rdkit and others). The first installation takes several minutes. Then open http://localhost:3001 and wait until the bottom-left corner says *Ready*. The agent takes about a minute to load after start-up.
-
-## First run: set up a model
-
-Until a model is set up, the page says *No model is set up yet*. Then:
-
-1. Open **Settings → Models**.
-2. Either click **Log in to ChatGPT** and follow the code shown, or add a provider and paste its API key.
-3. Choose the model you want to use.
-
-Keys and the ChatGPT login are stored only on your computer. `.env.example` lists optional environment variables if you prefer to set keys that way.
-
-## Documentation
-
-- [Product guide](docs/GUIDE.md): features, how a task runs, a tour of every page, tools, skills, models, privacy and limits.
-- [Product introduction](docs/PRODUCT_INTRO.md): what we changed from Biomni, and the comparison table.
-- [Skill catalogue](docs/SKILLS.md): all 98 built-in skills, grouped by field.
-- [Tool catalogue](docs/TOOLS.md): all 225 bundled tools, grouped by module.
-- [Release notes](https://github.com/h7156318030/Micro-Planet-Bioscience/releases): what changed in each version.
-
-## Limits
-
-- Public databases and literature services sometimes fail or rate-limit. When PubMed is unavailable, the search falls back to Europe PMC and the answer says so.
-- Web search can return low-quality pages. Check important results against the primary sources the answer cites.
-- Free Kilo models come from third parties and can be rate-limited or unavailable.
-- Outputs are research aids, not medical advice.
-- Some tools need extra software or data on your computer. The **Resources** page shows what is ready.
-
-## Development
-
-- Backend: `biomni_ui/` (FastAPI). Run it with `python -m biomni_ui.server`.
-- Web app: `web/` (Next.js). Build with `npm run build` in `web/`.
-- Tests: `python -m unittest discover -s biomni_ui -t . -p "test_*.py"`.
-- Benchmark: `python -m biomni_ui.evalbench run <label>` runs the fixed questions against a running service.
+| Capability | Open-Source Biomni | Micro-Planet Bioscience |
+|---|---|---|
+| **Form factor** | Python library + demo UI | Windows desktop app & local Next.js 16 + FastAPI workbench |
+| **Agent runtime** | Single-agent loop | Multi-role agent (**Main / Planner / Subagent / Reviewer / Vision**), parallel subagent pool, mid-run steering, lazy tool groups |
+| **Evidence & reproducibility** | Console logs | Automated citation audit, second-opinion review, Audit ZIP, offline `replay.html`, re-runnable `replay.py` |
+| **Knowledge & literature** | One-off search | Full local literature manager (RIS/BibTeX/EndNote/CSL-JSON, PDF annotations, Zotero, web/regulatory archive) |
+| **Document review** | — | Direct Excel/CSV sheet viewer, native Word track-changes & comments (with auto original backup), PDF highlighting |
+| **Skills & ecosystem** | Core know-how docs | 116+ bundled bilingual skills, 965-skill scanned Community Hub, MCP App Store, live `app_inventory`, WSL Nextflow checks |
+| **Models & privacy** | Configured in code | ChatGPT login, 16+ API presets, local Ollama/LM Studio, opt-in free Kilo Gateway; 100% local `ui_data/` with zero telemetry |
+| **Automation** | — | Opt-in scheduled research workflows with per-schedule project isolation |
 
 ---
 
-## 简体中文简介
+## Quick Start
 
-**Micro-Planet Bioscience 是一个在你自己电脑上运行的生物医学研究助手，界面支持中英文切换。**
+### Windows (Recommended — One-Click Installer)
 
-你用自然语言提问，智能体会先列出计划（复杂任务需要你确认），再查询公共数据库与文献、运行分析代码，最后给出答案和可核对的来源。对话、结果、设置和密钥都保存在你自己的电脑上。
+1. Download **`MicroPlanetBioscience-Setup-*.exe`** from the [**Latest Release**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) (Windows 10 / 11; per-user install, no administrator rights needed).
+2. Launch **Micro-Planet Bioscience** from the Start menu.
+3. Choose whether to enable free Kilo Gateway models on first run, or add your own provider / local Ollama in **Settings → Models**.
 
-**主要特点：**
+*(The installer is currently unsigned; if Windows SmartScreen prompts, choose **More info → Run anyway**.)*
 
-- **先计划，后执行**：复杂问题展示编号计划和需要你回答的澄清问题，可批准、修改或跳过。
-- **每一步可见**：搜索、数据库调用、网页和代码步骤实时显示，并标注耗时。
-- **来源可核对**：来源面板列出智能体读过的每个页面和记录；引用审计会标出回答中未出现在工具结果里的 PMID、DOI、NCT 号和网址。
-- **模型自由选择**：可用 ChatGPT 订阅登录，也可添加任意 OpenAI 兼容服务商（内置 16 个预设，包括本机的 Ollama 和 LM Studio）；安装包内置 Kilo 免费模型，无需账号。
-- **多任务并行**：默认可同时运行 4 个任务，每个对话有独立的 Python 会话。
-- **数据留在本机**：对话、结果、设置和密钥都存在本地，设置中可导出或清空全部数据。
+### From Source (Windows, macOS, or Linux)
 
-**与开源 Biomni 的主要区别：** 我们保留了 Biomni 的工具库和“按需选工具、用 Python 执行”的思路，并在其上增加了完整的应用：Windows 安装包与桌面窗口；中英文界面；自研的智能体循环（模型自己决定调用什么工具、何时结束），Biomni 的智能体作为备用保留；按任务难度分级思考；多路并行的文献研究；可在界面中管理的多服务商与 ChatGPT 登录；并发任务、项目与会话管理；225 个工具（含 1–3 秒的快速数据库层）；98 个技能；引用审计、第二意见审查和“记住”指令；图表、报告、幻灯片与结果分享页面。
+Requires **Python 3.12+** and **Node.js 20+**.
 
-安装与使用请见上文，图文详解见 [docs/GUIDE.md](docs/GUIDE.md)，完整对比见 [docs/PRODUCT_INTRO.md](docs/PRODUCT_INTRO.md)。
+- **Windows:** run `install.bat` (or `install.ps1`), then `start.bat`.
+- **macOS / Linux:**
+  ```bash
+  ./install.sh
+  ./start.sh
+  ./stop.sh
+  ```
+
+Pass `--core` (or `-Core` on Windows) to skip heavy optional scientific packages (`scanpy`, `rdkit`, etc.). Open **http://localhost:3001** once the service is ready.
 
 ---
 
-## License
+## Documentation & Development
 
-Apache-2.0. See `LICENSE`. Micro-Planet Bioscience is built on [Biomni](https://github.com/snap-stanford/biomni); the original project's license and attribution are kept.
+- **Guides:** [Product Guide](docs/GUIDE.md) · [Skill Catalogue](docs/SKILLS.md) · [Tool Catalogue](docs/TOOLS.md) · [Changelog](CHANGELOG.md)
+- **Run backend:** `python -m biomni_ui.server` (FastAPI on port `8765`)
+- **Run frontend:** `cd web && npm install && npm run build && npm run start` (Next.js 16 on port `3001`)
+- **Test suites:** `python -m unittest discover -s biomni_ui -t . -p "test_*.py"` and `cd web && npx tsc --noEmit && npm test`
+
+---
+
+## 简体中文
+
+![Micro-Planet Bioscience 中文工作台](docs/images/02-home-zh.png)
+
+**Micro-Planet Bioscience** 是一款**本地优先（Local-First）的生物医学科研智能体工作台**（中英文一键切换），基于斯坦福大学 SNAP 实验室开源的 [Biomni](https://github.com/snap-stanford/Biomni)（Apache-2.0）深度重构。
+
+与停留在「聊天框 + 未核实文本」的通用问答工具不同，Micro-Planet Bioscience 将**规划执行、并行子代理、引文核查、文献管理、办公文档审阅与离线审计复现**整合为一套完全运行在你本机的科研操作系统——所有对话、文献 PDF、修订稿件与 API Key 均留在本地，不收集任何遥测。
+
+### 核心特色
+
+- **多角色科研智能体与并行子代理**：复杂任务先规划再执行（支持审批/编辑/跳过）；可为 **主模型、规划、子代理、审阅、视觉** 独立配置模型与推理强度；支持并发子代理池、运行中实时纠偏，以及按会话隔离的持久化 Python 内核。
+- **可验证科研，拒绝幻觉引文**：自动核对每个 PMID、DOI、NCT 编号与网址是否真实出自工具结果；支持独立审阅模型复核；一键导出 **审计 ZIP**（内含无需联网即可回放的 `replay.html` 与可独立复现的 `replay.py`）。
+- **活的文献库、法规库与 965 社区技能市场**：内置完整文献管理器（RIS/BibTeX/EndNote/CSL-JSON、全文索引、PDF 高亮批注与规范命名、Zotero 同步、网页与监管法规一键归档），并附带 116+ 中英双语内置科研技能与支持入库前安全扫描的 965 项社区科研技能市场。
+- **应用内文稿与表格审阅**：Excel / CSV / TSV 直接表格浏览与整表搜索；Microsoft Word 应用内标准批注与修订追踪（首次修改前自动保留原件副本）；侧边栏支持放大与全屏审阅。
+- **开放工具生态、定时研究与本地隐私边界**：内置 225+ 生物医学工具（PubMed、Europe PMC、OpenAlex、UniProt、ClinVar、gnomAD、GTEx、ChEMBL、Open Targets、openFDA、ClinicalTrials.gov、GEO 等）、MCP 应用商店、本地挂载与默认关闭的定时科研任务；支持本地 Ollama / LM Studio 完全离线运行、ChatGPT 登录、16+ API 服务商以及一次性同意启用的 Kilo 免费模型。
+
+> 下载 Windows 一键安装包与查看版本历史请前往 [**GitHub Releases**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) 与 [**CHANGELOG.md**](CHANGELOG.md)。

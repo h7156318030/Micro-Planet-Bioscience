@@ -154,7 +154,16 @@ def target_tractability(gene: str) -> str:
 def uniprot_lookup(query: str, max_results: int = 5) -> str:
     """UniProtKB (reviewed human entries first): accession | gene | protein | length | function."""
     try:
-        data = lit._json("https://rest.uniprot.org/uniprotkb/search", params={"query": f"({query}) AND reviewed:true AND organism_id:9606", "format": "json", "size": max_results,
+        q = query.strip()
+        # a gene symbol must match the gene name exactly: a loose text match ranked paralogs such as TP53TG5 above TP53
+        acc = re.fullmatch(r"[OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2}", q.upper())
+        if acc:
+            term = f"accession:{q.upper()}"
+        elif re.fullmatch(r"[A-Za-z][A-Za-z0-9-]{1,14}", q):
+            term = f"gene_exact:{q}"
+        else:
+            term = f"({q})"
+        data = lit._json("https://rest.uniprot.org/uniprotkb/search", params={"query": f"{term} AND reviewed:true AND organism_id:9606", "format": "json", "size": max_results,
                                                                                 "fields": "accession,gene_names,protein_name,length,cc_function"})
     except Exception as e:
         return _fail("UniProt ", e)
@@ -172,11 +181,11 @@ def uniprot_lookup(query: str, max_results: int = 5) -> str:
 def gtex_expression(gene: str, top: int = 12) -> str:
     """Median expression (TPM) of a human gene across GTEx tissues, highest first, with a tissue-specificity hint."""
     try:
-        info = lit._json("https://gtexportal.org/api/v2/reference/gene", params={"geneId": gene, "gencodeVersion": "v26", "genomeBuild": "GRCh38/hg38"}).get("data", [])
+        info = lit._json("https://gtexportal.org/api/v2/reference/gene", params={"geneId": gene, "gencodeVersion": "v39", "genomeBuild": "GRCh38/hg38"}).get("data", [])
         if not info:
             return f"GTEx found no gene {gene}"
         gid = info[0]["gencodeId"]
-        rows = lit._json("https://gtexportal.org/api/v2/expression/medianGeneExpression", params={"gencodeId": gid, "datasetId": "gtex_v8", "itemsPerPage": 100}).get("data", [])
+        rows = lit._json("https://gtexportal.org/api/v2/expression/medianGeneExpression", params={"gencodeId": gid, "datasetId": "gtex_v10", "itemsPerPage": 100}).get("data", [])
     except Exception as e:
         return _fail("GTEx ", e)
     rows = sorted(rows, key=lambda r: -r["median"])
@@ -185,7 +194,7 @@ def gtex_expression(gene: str, top: int = 12) -> str:
     total = sum(r["median"] for r in rows) or 1
     share = rows[0]["median"] / total
     hint = f"the highest tissue accounts for {share:.0%} of the sum of tissue medians" + (", expression is highly concentrated, strongly tissue-specific" if share > 0.4 else ", broadly distributed")
-    return f"GTEx v8: {info[0]['geneSymbol']} ({gid}) median TPM by tissue, top {top}; {hint}:\n" + "\n".join(f"{r['tissueSiteDetailId']} | {r['median']:.2f}" for r in rows[:top])
+    return f"GTEx v10: {info[0]['geneSymbol']} ({gid}) median TPM by tissue, top {top}; {hint}:\n" + "\n".join(f"{r['tissueSiteDetailId']} | {r['median']:.2f}" for r in rows[:top])
 
 
 # ---- gnomAD -----------------------------------------------------------------------------------------------------
@@ -210,20 +219,20 @@ def gnomad_constraint(gene: str) -> str:
 def geo_search(query: str, max_results: int = 10, entry_type: str = "gse") -> str:
     """Search GEO DataSets (NCBI gds): accession | title | organism | samples | type | date."""
     try:
-        ids = lit._json(lit.EUTILS + "esearch.fcgi", params={"db": "gds", "term": f"({query}) AND {entry_type}[Entry Type]", "retmax": max_results, "retmode": "json", "sort": "relevance"})["esearchresult"]
-        found = ((ids or {}).get("esearchresult") or ids or {}).get("idlist") or []
+        res = lit._json(lit.EUTILS + "esearch.fcgi", params={"db": "gds", "term": f"({query}) AND {entry_type}[Entry Type]", "retmax": max_results, "retmode": "json", "sort": "relevance"})["esearchresult"]
+        found = res.get("idlist") or []
         if not found:
-            err = ((ids or {}).get("esearchresult") or {}).get("ERROR")
+            err = res.get("ERROR")
             return f"GEO found nothing: {query}" + (f" (NCBI returned: {err})" if err else "")
-        ids = {"idlist": found}
-        summ = lit._json(lit.EUTILS + "esummary.fcgi", params={"db": "gds", "id": ",".join(ids["idlist"]), "retmode": "json"})["result"]
+        total = res.get("count", len(found))  # the esearch count is the number of records in all; idlist holds only the first max_results
+        summ = lit._json(lit.EUTILS + "esummary.fcgi", params={"db": "gds", "id": ",".join(found), "retmode": "json"})["result"]
     except Exception as e:
         return _fail("GEO ", e)
     rows = []
-    for uid in ids["idlist"]:
+    for uid in found:
         s = summ.get(uid, {})
         rows.append(f"{s.get('accession')} | {(s.get('title') or '')[:100]} | {s.get('taxon')} | {s.get('n_samples')} samples | {s.get('gdstype')} | {s.get('pdat')}")
-    return f"GEO: {ids['count']} records in all, first {len(rows)} ({query}):\n" + "\n".join(rows)
+    return f"GEO: {total} records in all, first {len(rows)} ({query}):\n" + "\n".join(rows)
 
 
 # ---- STRING / Reactome ------------------------------------------------------------------------------------------
@@ -251,5 +260,387 @@ def reactome_pathways(gene_or_term: str, max_results: int = 10) -> str:
     return "\n".join(rows[:max_results]) or f"Reactome found nothing: {gene_or_term}"
 
 
-from biomni_ui import connectors as _connectors  # noqa: E402
+# ---- Ensembl, PDB, AlphaFold DB, PubChem, OpenAlex (added in version 2026.11.06) -------------------------------
+
+def ensembl_gene(gene: str) -> str:
+    """Human gene in Ensembl (GRCh38): Ensembl ID, symbol, biotype, position, canonical transcript and description."""
+    try:
+        d = lit._json(f"https://rest.ensembl.org/lookup/symbol/homo_sapiens/{gene.strip()}", params={"content-type": "application/json"})
+    except Exception as e:
+        return _fail("Ensembl ", e)
+    strand = "+" if d.get("strand") == 1 else "-"
+    return (f"{d.get('id')} | {d.get('display_name')} | {d.get('biotype')} | chr{d.get('seq_region_name')}:{d.get('start')}-{d.get('end')} ({strand}) "
+            f"| canonical {d.get('canonical_transcript')} | {d.get('description', '')}")
+
+
+_UNIPROT_ACCESSION = re.compile(r"^([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9]([A-Z][A-Z0-9]{2}[0-9]){1,2})$")
+
+
+def pdb_structures(query: str, max_results: int = 5) -> str:
+    """Experimental PDB structures of a human gene (symbol, e.g. TP53) or of one UniProt accession (e.g. P04637), not a loose text match:
+    PDB ID | title | method | resolution (A), with the total count."""
+    q = query.strip()
+    text = lambda attr, value: {"type": "terminal", "service": "text", "parameters": {"attribute": attr, "operator": "exact_match", "value": value}}
+    if _UNIPROT_ACCESSION.match(q.upper()):
+        node = text("rcsb_polymer_entity_container_identifiers.reference_sequence_identifiers.database_accession", q.upper())
+        label = f"UniProt {q.upper()}"
+    else:
+        node = {"type": "group", "logical_operator": "and", "nodes": [
+            text("rcsb_entity_source_organism.rcsb_gene_name.value", q),
+            text("rcsb_entity_source_organism.ncbi_scientific_name", "Homo sapiens")]}
+        label = f"{q} (human)"
+    body = {"query": node, "return_type": "entry", "request_options": {"paginate": {"start": 0, "rows": max_results}}}
+    try:
+        data = _post("https://search.rcsb.org/rcsbsearch/v2/query", body)
+    except Exception as e:
+        if "404" in str(e) or "JSONDecode" in type(e).__name__ or "Expecting value" in str(e):  # an empty reply means no match
+            return f"PDB found no structure for {label}"
+        return _fail("PDB ", e)
+    rows = []
+    for hit in data.get("result_set", [])[:max_results]:
+        pid = hit.get("identifier")
+        try:
+            e = lit._json(f"https://data.rcsb.org/rest/v1/core/entry/{pid}")
+        except Exception:
+            rows.append(f"{pid} | (details unavailable)")
+            continue
+        title = (e.get("struct") or {}).get("title", "")
+        method = ((e.get("exptl") or [{}])[0]).get("method", "")
+        res = ((e.get("rcsb_entry_info") or {}).get("resolution_combined") or [None])[0]
+        rows.append(f"{pid} | {title} | {method} | {res if res is not None else 'n/a'}")
+    if not rows:
+        return f"PDB found no structure for {label}"
+    return f"{data.get('total_count', len(rows))} PDB entries for {label}; the first {len(rows)}:\n" + "\n".join(rows)
+
+
+def alphafold_structure(uniprot: str) -> str:
+    """AlphaFold DB prediction for one UniProt accession: model ID, mean pLDDT (confidence, 0-100), created date and the structure file."""
+    try:
+        data = lit._json(f"https://alphafold.ebi.ac.uk/api/prediction/{uniprot.strip()}")
+    except Exception as e:
+        if "404" in str(e):
+            return f"AlphaFold DB has no prediction for {uniprot}"
+        return _fail("AlphaFold ", e)
+    if not data:
+        return f"AlphaFold DB has no prediction for {uniprot}"
+    row = data[0]
+    return (f"{row.get('modelEntityId')} | mean pLDDT {row.get('globalMetricValue')} | created {str(row.get('modelCreatedDate', ''))[:10]} "
+            f"| {row.get('pdbUrl')}")
+
+
+def pubchem_compound(name: str) -> str:
+    """PubChem compound by English name: CID | molecular formula | molecular weight | IUPAC name | SMILES."""
+    from urllib.parse import quote
+
+    url = (f"https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/{quote(name.strip())}"
+           "/property/MolecularFormula,MolecularWeight,IUPACName,ConnectivitySMILES/JSON")
+    try:
+        props = lit._json(url)["PropertyTable"]["Properties"]
+    except Exception as e:
+        if "404" in str(e):
+            return f"PubChem found no compound named: {name}"
+        return _fail("PubChem ", e)
+    rows = [f"{p.get('CID')} | {p.get('MolecularFormula')} | {p.get('MolecularWeight')} | {p.get('IUPACName', '')} | {p.get('ConnectivitySMILES', '')}"
+            for p in props[:3]]
+    return "\n".join(rows) or f"PubChem found no compound named: {name}"
+
+
+def dgidb_interactions(gene: str, max_results: int = 15) -> str:
+    """Drugs that target a gene (DGIdb): drug | approved | interaction type | score (higher = better supported) | sources. Human gene symbols."""
+    query = {"query": '{ genes(names: ["%s"]) { nodes { name interactions { drug { name approved } interactionTypes { type } '
+                      'interactionScore sources { sourceDbName } } } } }' % gene.strip().replace('"', "")}
+    try:
+        data = _post("https://dgidb.org/api/graphql", query)
+    except Exception as e:
+        return _fail("DGIdb ", e)
+    nodes = ((data.get("data") or {}).get("genes") or {}).get("nodes") or []
+    rows = []
+    for n in nodes:
+        for it in sorted(n.get("interactions") or [], key=lambda x: -(x.get("interactionScore") or 0))[:max_results]:
+            drug = (it.get("drug") or {}).get("name", "")
+            approved = "approved" if (it.get("drug") or {}).get("approved") else "investigational"
+            types = ", ".join(t.get("type", "") for t in it.get("interactionTypes") or []) or "type not given"
+            src = ", ".join(sorted({s.get("sourceDbName", "") for s in it.get("sources") or []}))
+            rows.append(f"{drug} | {approved} | {types} | {it.get('interactionScore', 0):.3f} | {src}")
+    if not rows:
+        return f"DGIdb found no drug interaction for {gene}"
+    return f"{len(rows)} drug interactions for {gene} (DGIdb), best supported first:\n" + "\n".join(rows[:max_results])
+
+
+def openalex_works(query: str, max_results: int = 8) -> str:
+    """OpenAlex scholarly works (broad coverage beyond PubMed, including preprints): year | title | DOI | venue."""
+    import os
+
+    params: dict[str, Any] = {"search": query, "per-page": max(1, min(int(max_results), 25)),
+                              "select": "display_name,publication_year,doi,primary_location"}
+    key = os.environ.get("BIOMNI_OPENALEX_KEY", "").strip()  # optional: a personal key has its own daily budget
+    if key:
+        params["api_key"] = key
+    try:
+        data = lit._json("https://api.openalex.org/works", params=params)
+    except Exception as e:
+        return _fail("OpenAlex ", e)
+    rows = []
+    for w in data.get("results", []):
+        venue = (((w.get("primary_location") or {}).get("source")) or {}).get("display_name", "")
+        rows.append(f"{w.get('publication_year')} | {w.get('display_name', '')} | {w.get('doi') or 'no DOI'} | {venue}")
+    return "\n".join(rows) or f"OpenAlex found no works for: {query}"
+
+
+# ---- Enrichr: gene-set enrichment ---------------------------------------------------------------------------------------------
+# The gene list is sent to Enrichr (maayanlab.cloud). Only the symbols are sent, nothing about the user.
+
+ENRICHR = "https://maayanlab.cloud/Enrichr/"
+ENRICHR_LIBRARIES = ("GO_Biological_Process_2023", "KEGG_2021_Human", "Reactome_2022", "WikiPathway_2023_Human", "MSigDB_Hallmark_2020")
+
+
+def enrichr_enrichment(genes: str, library: str = "GO_Biological_Process_2023", max_results: int = 15) -> str:
+    """Enrichment of a human gene list in known terms (Enrichr): genes are symbols separated by commas or spaces (3 to 500). library: GO_Biological_Process_2023, KEGG_2021_Human, Reactome_2022, WikiPathway_2023_Human or MSigDB_Hallmark_2020. Returns term | adjusted p | combined score | the genes that hit."""
+    symbols = list(dict.fromkeys(s for s in re.split(r"[\s,;]+", genes or "") if s))
+    if len(symbols) < 3:
+        return "Enrichr needs at least 3 gene symbols."
+    if len(symbols) > 500:
+        return f"Enrichr takes at most 500 genes per call (this list has {len(symbols)}); send the top ones."
+    if library not in ENRICHR_LIBRARIES:
+        return f"Unknown Enrichr library {library}. Use one of: {', '.join(ENRICHR_LIBRARIES)}."
+    try:
+        added = requests.post(ENRICHR + "addList", files={"list": (None, "\n".join(symbols)), "description": (None, "biomni")},
+                              headers=lit.UA, timeout=TIMEOUT)
+        added.raise_for_status()
+        list_id = added.json()["userListId"]
+        r = requests.get(ENRICHR + "enrich", params={"userListId": list_id, "backgroundType": library}, headers=lit.UA, timeout=TIMEOUT)
+        r.raise_for_status()
+        data = r.json().get(library) or []
+    except Exception as e:
+        return _fail("Enrichr ", e)
+    # each row: rank, term, p, z-score, combined score, genes, adjusted p, ...
+    rows = [f"{row[1]} | adj p {float(row[6]):.2g} | combined {float(row[4]):.1f} | {', '.join(row[5][:12])}"
+            for row in sorted(data, key=lambda x: float(x[6]))[:max_results]]
+    if not rows:
+        return f"Enrichr found no enriched term in {library} for these {len(symbols)} genes."
+    return f"Enrichr, {library}, {len(symbols)} genes (best adjusted p first):\n" + "\n".join(rows)
+
+
+# ---- Ontology terms, Monarch and gene identifiers --------------------------------------------------------------------------
+
+def ols_search(query: str, ontology: str = "", max_results: int = 10) -> str:
+    """Standard ontology terms (EBI Ontology Lookup Service): obo id | label | ontology | short definition. Use it to find the standard id of a disease, phenotype, cell type, anatomy part or biological process. ontology is optional: hp, mondo, cl, uberon, go, efo."""
+    params: dict[str, Any] = {"q": query, "rows": max(1, min(int(max_results), 25)), "type": "class"}
+    if ontology:
+        params["ontology"] = ontology.strip().lower()
+    try:
+        data = lit._json("https://www.ebi.ac.uk/ols4/api/search", params=params)
+    except Exception as e:
+        return _fail("Ontology Lookup Service ", e)
+    rows = []
+    for d in (data.get("response") or {}).get("docs") or []:
+        desc = d.get("description")
+        desc = (desc[0] if isinstance(desc, list) and desc else desc) or ""
+        rows.append(f"{d.get('obo_id') or d.get('short_form', '')} | {d.get('label', '')} | {d.get('ontology_name', '')} | {' '.join(str(desc).split())[:140]}")
+    return "\n".join(rows) or f"No ontology term found for: {query}"
+
+
+def monarch_search(query: str, category: str = "", max_results: int = 10) -> str:
+    """Genes, diseases and phenotypes with their ids in the Monarch knowledge graph (MONDO, HP, HGNC and more): id | category | name | short description. category is optional: biolink:Gene, biolink:Disease or biolink:PhenotypicFeature."""
+    params: dict[str, Any] = {"q": query, "limit": max(1, min(int(max_results), 25))}
+    if category:
+        params["category"] = category
+    try:
+        data = lit._json("https://api.monarchinitiative.org/v3/api/search", params=params)
+    except Exception as e:
+        return _fail("Monarch ", e)
+    rows = []
+    for it in data.get("items") or []:
+        cat = it.get("category")
+        cat = (cat[0] if isinstance(cat, list) and cat else cat) or ""
+        rows.append(f"{it.get('id', '')} | {cat} | {it.get('name', '')} | {' '.join(str(it.get('description') or '').split())[:120]}")
+    return "\n".join(rows) or f"Monarch found nothing for: {query}"
+
+
+def mygene_lookup(query: str, max_results: int = 5) -> str:
+    """Human gene identifiers (MyGene.info): a symbol, a name, an alias or an Entrez id → symbol | Entrez id | Ensembl gene id | name. Use it to convert identifiers before another database call."""
+    params = {"q": query, "species": "human", "size": max(1, min(int(max_results), 10)), "fields": "symbol,name,entrezgene,ensembl.gene"}
+    try:
+        data = lit._json("https://mygene.info/v3/query", params=params)
+    except Exception as e:
+        return _fail("MyGene.info ", e)
+    rows = []
+    for h in data.get("hits") or []:
+        ens = h.get("ensembl")
+        ens = (ens[0] if isinstance(ens, list) and ens else ens) or {}
+        rows.append(f"{h.get('symbol', '—')} | {h.get('entrezgene', '—')} | {ens.get('gene', '—') if isinstance(ens, dict) else '—'} | {str(h.get('name', ''))[:100]}")
+    return "\n".join(rows) or f"MyGene.info found no human gene for: {query}"
+
+
+# ---- Tissue expression and cancer cohorts ----------------------------------------------------------------------------------
+
+def hpa_expression(gene: str) -> str:
+    """Where a human gene's RNA is highest, from the Human Protein Atlas: the tissue specificity class, then tissue | normalised TPM for the top tissues. Human gene symbol, e.g. 'TP53'."""
+    sym = (gene or "").strip().upper()
+    if not re.match(r"^[A-Z0-9][A-Z0-9.\-]{1,30}$", sym):
+        return "Give one human gene symbol, e.g. TP53."
+    try:
+        r = requests.get("https://www.proteinatlas.org/api/search_download.php",
+                         params={"search": sym, "format": "json", "columns": "g,eg,rnats,rnatsm", "compress": "no"}, headers=lit.UA, timeout=TIMEOUT)
+        r.raise_for_status()
+        rows = r.json()
+    except Exception as e:
+        return _fail("Human Protein Atlas ", e)
+    hit = next((x for x in rows if str(x.get("Gene", "")).upper() == sym), None)
+    if hit is None:
+        return f"The Human Protein Atlas has no gene named {sym}."
+    spec = hit.get("RNA tissue specificity") or "not given"
+    tissues = hit.get("RNA tissue specific nTPM") or {}
+    if not tissues:  # the atlas gives tissue levels only for genes enriched in some tissue
+        return (f"Human Protein Atlas, {sym} ({hit.get('Ensembl')}): RNA tissue specificity “{spec}”. The atlas lists tissue levels only for genes "
+                "enriched in some tissue, so there is no tissue ranking for this gene.")
+    top = sorted(tissues.items(), key=lambda kv: -float(kv[1]))[:10]
+    return (f"Human Protein Atlas, {sym} ({hit.get('Ensembl')}): RNA tissue specificity “{spec}”. Top tissues by normalised TPM:\n"
+            + "\n".join(f"{t} | {v} nTPM" for t, v in top))
+
+
+def cbioportal_studies(keyword: str, max_results: int = 15) -> str:
+    """Cancer genomics studies in cBioPortal (TCGA and other cohorts): study id | name | cancer type | samples. keyword: a cancer type or a word from the study name, e.g. 'breast', 'glioma', 'lung'."""
+    params = {"keyword": keyword, "pageSize": max(1, min(int(max_results), 50)), "projection": "SUMMARY"}
+    try:
+        data = lit._json("https://www.cbioportal.org/api/studies", params=params)
+    except Exception as e:
+        return _fail("cBioPortal ", e)
+    rows = [f"{s.get('studyId', '')} | {str(s.get('name', ''))[:110]} | {s.get('cancerTypeId', '')} | {s.get('allSampleCount', '—')} samples"
+            for s in (data or [])[:max_results]]
+    return f"{len(rows)} cBioPortal studies for “{keyword}”:\n" + "\n".join(rows) if rows else f"cBioPortal has no study for “{keyword}”."
+
+
+def encode_experiments(query: str, max_results: int = 10) -> str:
+    """ENCODE functional-genomics experiments (ChIP-seq, ATAC-seq, RNA-seq and more): accession | assay | target | biosample. query: a target protein, a cell line or tissue, or an assay, e.g. 'CTCF', 'HepG2', 'ATAC-seq'."""
+    params = {"type": "Experiment", "searchTerm": query, "limit": max(1, min(int(max_results), 50)), "format": "json"}
+    try:
+        data = lit._json("https://www.encodeproject.org/search/", params=params)
+    except Exception as e:
+        return _fail("ENCODE ", e)
+    rows = []
+    for e in (data.get("@graph") or [])[:max_results]:
+        t = e.get("target")
+        target = (t.get("label") if isinstance(t, dict) else str(t or "").rstrip("/").split("/")[-1]) or "—"
+        rows.append(f"{e.get('accession', '')} | {e.get('assay_title', '—')} | {target} | {str(e.get('biosample_summary') or '—')[:90]}")
+    return "\n".join(rows) or f"ENCODE found no experiment for “{query}”."
+
+
+# ---- Protein domains, ClinVar variants and transcription-factor profiles (round 3) ---------------------------------------------
+
+def interpro_domains(uniprot: str, max_results: int = 25) -> str:
+    """Domains and families of a protein (InterPro): IPR id | type | name | residue positions. Give a UniProt accession, e.g. P04637."""
+    acc = (uniprot or "").strip().upper()
+    if not _UNIPROT_ACCESSION.match(acc):
+        return "Give one UniProt accession, e.g. P04637."
+    try:
+        data = lit._json(f"https://www.ebi.ac.uk/interpro/api/entry/interpro/protein/uniprot/{acc}/")
+    except Exception as e:
+        return _fail("InterPro ", e)
+    rows = []
+    for item in data.get("results") or []:
+        meta = item.get("metadata") or {}
+        spans = [f"{fr.get('start')}-{fr.get('end')}"
+                 for prot in item.get("proteins") or []
+                 for loc in prot.get("entry_protein_locations") or []
+                 for fr in loc.get("fragments") or []]
+        rows.append(f"{meta.get('accession', '')} | {meta.get('type', '')} | {meta.get('name', '')} | {', '.join(spans[:3]) or '—'}")
+    rows = rows[:max(1, min(int(max_results), 50))]
+    if not rows:
+        return f"InterPro lists no domain for {acc}."
+    return f"InterPro, {acc}: {len(rows)} entries (residue positions as InterPro gives them):\n" + "\n".join(rows)
+
+
+def clinvar_variants(gene: str, max_results: int = 10) -> str:
+    """Variants recorded in ClinVar for a human gene (NCBI): VCV id | variant | germline classification | review status. Gene symbol, e.g. TP53."""
+    sym = (gene or "").strip().upper()
+    if not re.match(r"^[A-Z0-9][A-Z0-9.\-]{1,30}$", sym):
+        return "Give one human gene symbol, e.g. TP53."
+    base = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
+    n = max(1, min(int(max_results), 20))
+    try:
+        found = lit._json(base + "esearch.fcgi", params={"db": "clinvar", "term": f"{sym}[gene]", "retmax": n, "retmode": "json"})
+        es = found.get("esearchresult") or {}
+        ids = es.get("idlist") or []
+        total = es.get("count", "0")
+        if not ids:
+            return f"ClinVar has no variant recorded for {sym}."
+        summary = lit._json(base + "esummary.fcgi", params={"db": "clinvar", "id": ",".join(ids), "retmode": "json"})
+    except Exception as e:
+        return _fail("ClinVar ", e)
+    result = summary.get("result") or {}
+    rows = []
+    for uid in result.get("uids") or ids:
+        v = result.get(uid) or {}
+        germ = v.get("germline_classification") or {}
+        rows.append(f"{v.get('accession', uid)} | {str(v.get('title', ''))[:90]} | {germ.get('description') or 'not classified'} | "
+                    f"{germ.get('review_status') or '—'}")
+    return f"ClinVar: {total} variants are recorded for {sym}; the first {len(rows)}:\n" + "\n".join(rows)
+
+
+def jaspar_matrices(tf: str, max_results: int = 10) -> str:
+    """Transcription-factor binding profiles (JASPAR): matrix id | name | collection | base id. Give a factor name, e.g. TP53 or CTCF."""
+    name = (tf or "").strip()
+    if not name or len(name) > 40 or not re.match(r"^[A-Za-z0-9_.\-]+$", name):
+        return "Give one transcription factor name, e.g. TP53 or CTCF."
+    try:
+        data = lit._json("https://jaspar.elixir.no/api/v1/matrix/", params={"name": name, "format": "json",
+                                                                         "page_size": max(1, min(int(max_results), 50))})
+    except Exception as e:
+        return _fail("JASPAR ", e)
+    rows = [f"{m.get('matrix_id', '')} | {m.get('name', '')} | {m.get('collection', '')} | {m.get('base_id', '')}"
+            for m in (data.get("results") or [])]
+    if not rows:
+        return f"JASPAR has no binding profile named {name}."
+    return f"JASPAR binding profiles named {name} ({data.get('count', len(rows))} in all):\n" + "\n".join(rows)
+
+
+def lens_patent_search(query: str, max_results: int = 10) -> str:
+    """Patents from Lens.org for search words (e.g. 'tLNP mRNA delivery'): lens id | number | date | title | applicant. Needs the user's Lens.org token (Settings → Connections)."""
+    from biomni_ui.papers import patents
+
+    return patents.lens_search(query, max_results)
+
+
+# ---- a short cache for the database tools: the same gene or accession is often looked up again in the same work ----------------
+# Only successful answers are kept (a failure is tried again next time), for 30 minutes, at most 500 entries. The connector switch
+# (guard below) still runs on every call, so a switched-off database is never answered from the cache.
+import functools as _functools
+import time as _time
+
+CACHE_SECONDS = 1800
+CACHE_MAX = 500
+_cache_store: dict[tuple, tuple[float, str]] = {}
+
+
+def _cached(fn):
+    @_functools.wraps(fn)
+    def inner(*args, **kw):
+        key = (fn.__name__, args, tuple(sorted(kw.items())))
+        hit = _cache_store.get(key)
+        if hit and _time.time() - hit[0] < CACHE_SECONDS:
+            return hit[1]
+        out = fn(*args, **kw)
+        if isinstance(out, str) and " failed:" not in out[:200] and "not found" not in out[:200].lower():
+            if len(_cache_store) >= CACHE_MAX:
+                _cache_store.pop(next(iter(_cache_store)))
+            _cache_store[key] = (_time.time(), out)
+        return out
+    return inner
+
+
+from biomni_ui.skills import plugins as _plugins  # the cached tools are marked in plugins/<id>/plugin.json
+_CACHED_TOOLS = _plugins.cached_names()
+for _name in _CACHED_TOOLS:
+    globals()[_name] = _cached(globals()[_name])
+
+
+def clear_cache() -> int:
+    """Forget every cached answer (for tests and for a user who wants fresh data now). Returns how many were kept."""
+    n = len(_cache_store)
+    _cache_store.clear()
+    return n
+
+
+from biomni_ui.store import connectors as _connectors  # noqa: E402
 _connectors.guard(globals())  # the switch of each database connector is checked on every call

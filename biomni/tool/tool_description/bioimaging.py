@@ -499,12 +499,6 @@ description = [
                 "name": "registered_image_path",
                 "type": "str",
             },
-            {
-                "default": None,
-                "description": "Directory to save visualization files",
-                "name": "output_dir",
-                "type": "str",
-            },
         ],
     },
 ]

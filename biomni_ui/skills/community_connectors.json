@@ -1,0 +1,19 @@
+{
+  "checked_on": "2026-11-12",
+  "note": "Remote connectors whose address the vendor publishes. One click adds one and tries it; it is switched on when its server answers. A key the server asks for is entered once, saved encrypted on this computer, and sent only to that address. An entry is listed here only after its vendor's own page was checked, not a third-party directory.",
+  "entries": [
+    {
+      "id": "opentargets-hosted",
+      "name": "Open Targets (hosted)",
+      "vendor": "Open Targets",
+      "url": "https://mcp.platform.opentargets.org/mcp",
+      "header": "Authorization",
+      "description": "Open Targets platform data (targets, diseases and their associations) through the vendor's hosted MCP server.",
+      "key": "The vendor's page does not say whether a key is needed.",
+      "transport": "The vendor's page does not name the transport.",
+      "status": "The vendor describes the MCP as under active development and experimentation.",
+      "source": "https://platform-docs.opentargets.org/data-access/model-context-protocol",
+      "checked_on": "2026-11-12"
+    }
+  ]
+}

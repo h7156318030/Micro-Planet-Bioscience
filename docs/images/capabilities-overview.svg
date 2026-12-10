@@ -1,0 +1,71 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1040" height="470" viewBox="0 0 1040 470" font-family="Segoe UI, Helvetica, Arial, sans-serif">
+  <rect width="1040" height="470" rx="16" fill="#faf9f6"/>
+  <text x="520" y="42" text-anchor="middle" font-size="22" font-weight="700" fill="#1e1c17">Micro-Planet Bioscience — Core Capabilities</text>
+  <text x="520" y="66" text-anchor="middle" font-size="13" fill="#5b6b62">A local-first biomedical research workbench uniting autonomous agents, literature management, document review, and verifiable reproducibility.</text>
+
+  <!-- Card 1 -->
+  <rect x="30" y="92" width="310" height="165" rx="12" fill="#ffffff" stroke="#d5d9d2" stroke-width="1.5"/>
+  <rect x="46" y="108" width="28" height="24" rx="6" fill="#e7f1ec"/>
+  <text x="60" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#2f6b57">01</text>
+  <text x="84" y="125" font-size="14.5" font-weight="700" fill="#1e1c17">Multi-Role Research Agent</text>
+  <text x="46" y="152" font-size="12" fill="#5b6b62">• Plans before acting; approve or edit steps</text>
+  <text x="46" y="174" font-size="12" fill="#5b6b62">• Dedicated Planner, Subagent &amp; Reviewer</text>
+  <text x="46" y="196" font-size="12" fill="#5b6b62">• Parallel subagent pool &amp; mid-run steering</text>
+  <text x="46" y="218" font-size="12" fill="#5b6b62">• Adaptive reasoning depth &amp; lazy tools</text>
+  <text x="46" y="242" font-size="11" fill="#2f6b57">Built on Biomni · Extended modular loop</text>
+
+  <!-- Card 2 -->
+  <rect x="365" y="92" width="310" height="165" rx="12" fill="#ffffff" stroke="#d5d9d2" stroke-width="1.5"/>
+  <rect x="381" y="108" width="28" height="24" rx="6" fill="#e7f1ec"/>
+  <text x="395" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#2f6b57">02</text>
+  <text x="419" y="125" font-size="14.5" font-weight="700" fill="#1e1c17">Literature &amp; Knowledge Base</text>
+  <text x="381" y="152" font-size="12" fill="#5b6b62">• RIS / BibTeX / EndNote / CSL-JSON</text>
+  <text x="381" y="174" font-size="12" fill="#5b6b62">• Full-text indexing &amp; citation formatting</text>
+  <text x="381" y="196" font-size="12" fill="#5b6b62">• Structured PDF naming &amp; Zotero sync</text>
+  <text x="381" y="218" font-size="12" fill="#5b6b62">• 1-click web &amp; regulatory archiving</text>
+  <text x="381" y="242" font-size="11" fill="#2f6b57">PubMed, Europe PMC, OpenAlex &amp; more</text>
+
+  <!-- Card 3 -->
+  <rect x="700" y="92" width="310" height="165" rx="12" fill="#ffffff" stroke="#d5d9d2" stroke-width="1.5"/>
+  <rect x="716" y="108" width="28" height="24" rx="6" fill="#e7f1ec"/>
+  <text x="730" y="124" text-anchor="middle" font-size="12" font-weight="700" fill="#2f6b57">03</text>
+  <text x="754" y="125" font-size="14.5" font-weight="700" fill="#1e1c17">In-App Office &amp; PDF Review</text>
+  <text x="716" y="152" font-size="12" fill="#5b6b62">• Direct Excel/CSV sheet viewer &amp; search</text>
+  <text x="716" y="174" font-size="12" fill="#5b6b62">• Word standard track-changes &amp; comments</text>
+  <text x="716" y="196" font-size="12" fill="#5b6b62">• PDF highlights, underlines &amp; notes</text>
+  <text x="716" y="218" font-size="12" fill="#5b6b62">• Automatic original-file backup on edit</text>
+  <text x="716" y="242" font-size="11" fill="#2f6b57">Expandable &amp; full-screen review sidebar</text>
+
+  <!-- Card 4 -->
+  <rect x="30" y="278" width="310" height="165" rx="12" fill="#ffffff" stroke="#d5d9d2" stroke-width="1.5"/>
+  <rect x="46" y="294" width="28" height="24" rx="6" fill="#e7f1ec"/>
+  <text x="60" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#2f6b57">04</text>
+  <text x="84" y="311" font-size="14.5" font-weight="700" fill="#1e1c17">Scientific Tools &amp; Resources</text>
+  <text x="46" y="338" font-size="12" fill="#5b6b62">• 225+ biomedical tools &amp; 98+ domain skills</text>
+  <text x="46" y="360" font-size="12" fill="#5b6b62">• UniProt, ClinVar, ChEMBL, Open Targets</text>
+  <text x="46" y="382" font-size="12" fill="#5b6b62">• MCP App Store, local mounts &amp; Python</text>
+  <text x="46" y="404" font-size="12" fill="#5b6b62">• Live system inventory &amp; WSL Nextflow</text>
+  <text x="46" y="428" font-size="11" fill="#2f6b57">Per-conversation persistent Python kernel</text>
+
+  <!-- Card 5 -->
+  <rect x="365" y="278" width="310" height="165" rx="12" fill="#ffffff" stroke="#d5d9d2" stroke-width="1.5"/>
+  <rect x="381" y="294" width="28" height="24" rx="6" fill="#e7f1ec"/>
+  <text x="395" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#2f6b57">05</text>
+  <text x="419" y="311" font-size="14.5" font-weight="700" fill="#1e1c17">Verifiable Audit &amp; Replay</text>
+  <text x="381" y="338" font-size="12" fill="#5b6b62">• Citation audit flags unseen IDs/URLs</text>
+  <text x="381" y="360" font-size="12" fill="#5b6b62">• One-click Audit ZIP per conversation</text>
+  <text x="381" y="382" font-size="12" fill="#5b6b62">• Offline replay.html interactive timeline</text>
+  <text x="381" y="404" font-size="12" fill="#5b6b62">• Re-runnable replay.py Python script</text>
+  <text x="381" y="428" font-size="11" fill="#2f6b57">Every claim grounded in tool outputs</text>
+
+  <!-- Card 6 -->
+  <rect x="700" y="278" width="310" height="165" rx="12" fill="#e7f1ec" stroke="#2f6b57" stroke-width="1.8"/>
+  <rect x="716" y="294" width="28" height="24" rx="6" fill="#2f6b57"/>
+  <text x="730" y="310" text-anchor="middle" font-size="12" font-weight="700" fill="#ffffff">06</text>
+  <text x="754" y="311" font-size="14.5" font-weight="700" fill="#1e1c17">Local Privacy &amp; Automation</text>
+  <text x="716" y="338" font-size="12" fill="#3a4c42">• 100% local storage; zero telemetry</text>
+  <text x="716" y="360" font-size="12" fill="#3a4c42">• Free Kilo Gateway (opt-in) or BYOK</text>
+  <text x="716" y="382" font-size="12" fill="#3a4c42">• ChatGPT login, Ollama &amp; LM Studio</text>
+  <text x="716" y="404" font-size="12" fill="#3a4c42">• Opt-in scheduled research workflows</text>
+  <text x="716" y="428" font-size="11" fill="#1f4d3d">English &amp; 中文 · Light / Dark themes</text>
+</svg>

@@ -15,6 +15,8 @@ from typing import Any
 
 import requests
 
+from biomni_ui.core import literature_access as _access
+
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 OPENALEX = "https://api.openalex.org/"
 CROSSREF = "https://api.crossref.org/works"  # no key; no contact address is sent with it
@@ -183,7 +185,7 @@ def pubmed_ids(term: str, retmax: int = 50, attempts: int = 4) -> list[str]:
     last = "no result list"
     for n in range(attempts):
         try:
-            r = _get(EUTILS + "esearch.fcgi", params={"db": "pubmed", "term": term, "retmax": retmax, "retmode": "json", "sort": "date"})
+            r = _get(EUTILS + "esearch.fcgi", params={"db": "pubmed", "term": term, "retmax": retmax, "retmode": "json", "sort": "date", **_access.ncbi_params()})
         except requests.RequestException as e:
             last = f"HTTP error {type(e).__name__}: {str(e)[:120]}"
         else:
@@ -200,7 +202,7 @@ def pubmed_ids(term: str, retmax: int = 50, attempts: int = 4) -> list[str]:
 def fetch_records(pmids: list[str]) -> list[dict[str, Any]]:
     out: list[dict[str, Any]] = []
     for i in range(0, len(pmids), 100):
-        r = _get(EUTILS + "efetch.fcgi", params={"db": "pubmed", "id": ",".join(pmids[i:i + 100]), "retmode": "xml"})
+        r = _get(EUTILS + "efetch.fcgi", params={"db": "pubmed", "id": ",".join(pmids[i:i + 100]), "retmode": "xml", **_access.ncbi_params()})
         out.extend(parse_records(r.text))
         if not getattr(r, "from_cache", False):
             time.sleep(0.34)  # NCBI allows about 3 requests per second without a key
@@ -375,7 +377,7 @@ def openalex_author_candidates(name: str, limit: int = 5) -> str:
     queries = list(dict.fromkeys([latin, name]))
     rows, seen = [], set()
     for q in queries:
-        r = _get(OPENALEX + "authors", params={"search": q, "per-page": limit})
+        r = _get(OPENALEX + "authors", params={"search": q, "per-page": limit, **_access.mailto_param()})
         for a in r.json().get("results", []):
             if a["id"] in seen:
                 continue
@@ -395,7 +397,7 @@ def paper_abstracts(pmids: list[str] | str) -> str:
         return "No PMID given."
     out = []
     for batch_start in range(0, len(ids), 100):
-        r = _get(EUTILS + "efetch.fcgi", params={"db": "pubmed", "id": ",".join(ids[batch_start:batch_start + 100]), "retmode": "xml"})
+        r = _get(EUTILS + "efetch.fcgi", params={"db": "pubmed", "id": ",".join(ids[batch_start:batch_start + 100]), "retmode": "xml", **_access.ncbi_params()})
         root = ET.fromstring(r.text)
         for art in root.iter("PubmedArticle"):
             rec = parse_records(ET.tostring(art, encoding="unicode"))[0]
@@ -508,7 +510,7 @@ def openalex_author_works(author_id: str, limit: int = 40) -> str:
     profile whose papers carry different institutions is flagged instead of being presented as one person.
     """
     r = _get(OPENALEX + "works", params={"filter": f"author.id:{author_id}", "per-page": limit, "sort": "publication_date:desc",
-                                         "select": "title,publication_year,primary_location,doi,cited_by_count,type,authorships"})
+                                         "select": "title,publication_year,primary_location,doi,cited_by_count,type,authorships", **_access.mailto_param()})
     rows, insts = [], {}
     for w in r.json().get("results", []):
         venue = ((w.get("primary_location") or {}).get("source") or {}).get("display_name") or w.get("type") or ""
@@ -531,7 +533,7 @@ def openalex_profile(name: str, top: int = 2) -> str:
     latin = to_latin(name)
     seen, cands = set(), []
     for q in dict.fromkeys([latin, name]):
-        r = _get(OPENALEX + "authors", params={"search": q, "per-page": 8})
+        r = _get(OPENALEX + "authors", params={"search": q, "per-page": 8, **_access.mailto_param()})
         for a in r.json().get("results", []):
             if a["id"] not in seen:
                 seen.add(a["id"])
@@ -706,5 +708,5 @@ def identity_sources(name: str) -> str:  # noqa: F811  (extends the earlier vers
     return "\n\n".join(parts)
 
 
-from biomni_ui import connectors as _connectors  # noqa: E402
+from biomni_ui.store import connectors as _connectors  # noqa: E402
 _connectors.guard(globals())  # the switch of each database connector is checked on every call

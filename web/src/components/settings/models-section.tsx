@@ -1,17 +1,20 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { ChatGPTLogin } from "@/components/chatgpt-login";
+import { ChatGPTLogin } from "@/components/library/chatgpt-login";
 import { COST_LABEL, confirmPaid } from "@/lib/cost";
+import { modelsChanged } from "@/lib/models-bus";
 import {
   addModel,
   addProvider,
   deleteModel,
   deleteProvider,
   getHealth,
+  getModelProtocols,
   getModels,
   listProviders,
   providerModels,
+  putModelProtocols,
   restoreModels,
   setActive,
   setModelEffort,
@@ -20,6 +23,8 @@ import {
   testProvider,
   updateProvider,
   type Health,
+  type ModelProtocol,
+  type ModelProtocols,
   type ModelEntry,
   type ModelsView,
   type Provider,
@@ -27,7 +32,8 @@ import {
   type ProviderPreset,
 } from "@/lib/api";
 import { useI18n, type Translate } from "@/lib/i18n";
-import { Card, Field, inputCls } from "@/components/settings/ui";
+import { PROTOCOLS, hostOf, protocolFor, sharedHosts, suggestionFor, withProtocol } from "@/lib/model-protocols";
+import { Card, Field, inputCls, btnDanger, btnPrimary, btnSmall, btnGhost, panel, panelWarn } from "@/components/settings/ui";
 
 const EFFORT_LABEL: Record<string, string> = { minimal: "Minimal", low: "Low", medium: "Medium", high: "High", xhigh: "Extra high", max: "Maximum" };
 type Note = { ok: boolean; text: string };
@@ -77,18 +83,31 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
   const [edit, setEdit] = useState({ name: "", base_url: "", api_key: "" });
   const [adding, setAdding] = useState(false);
   const [form, setForm] = useState({ name: "", base_url: "", api_key: "", preset: "" });
+  // How a request is written for each provider (it was a second provider list under Credentials).
+  const [protocols, setProtocols] = useState<ModelProtocols | null>(null);
+  const [protocolMsg, setProtocolMsg] = useState<string | null>(null);
+  useEffect(() => {
+    getModelProtocols()
+      .then(setProtocols)
+      .catch(() => setProtocols(null)); // without it the list shows no protocol choice
+  }, []);
+  const chooseProtocol = async (p: Provider, choice: ModelProtocol) => {
+    if (!protocols) return;
+    setProtocolMsg(null);
+    try {
+      setProtocols(await putModelProtocols(withProtocol(protocols.protocols, p.base_url, choice)));
+      setProtocolMsg(t("Saved. It applies from the next task."));
+    } catch (e) {
+      setProtocolMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
   const [busy, setBusy] = useState(false);
 
   const test = async (id: string) => {
     setResults((r) => ({ ...r, [id]: t("Testing…") }));
     try {
       const r = await testProvider(id);
-      const text = !r.ok
-        ? `✗ ${r.error}`
-        : r.listed === false
-          ? t("✓ The address answers, but it publishes no model list. Add models by typing their exact names.")
-          : t("✓ Connected, {count} models ({seconds} s)", { count: r.count ?? 0, seconds: r.seconds ?? 0 });
-      setResults((x) => ({ ...x, [id]: text }));
+      setResults((x) => ({ ...x, [id]: r.ok ? t("✓ Connected, {count} models ({seconds} s)", { count: r.count ?? 0, seconds: r.seconds ?? 0 }) : `✗ ${r.error}` }));
     } catch (e) {
       setResults((x) => ({ ...x, [id]: `✗ ${e instanceof Error ? e.message : String(e)}` }));
     }
@@ -117,17 +136,17 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
     >
       <ul className="space-y-2">
         {providers.map((p) => (
-          <li key={p.id} className="rounded-lg border border-line p-3">
+          <li key={p.id} className={panel}>
             <div className="flex flex-wrap items-start justify-between gap-3">
               <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-2 text-sm font-medium">
                   {p.name}
-                  <span className={`rounded px-1.5 text-xs font-normal ${p.ready ? "bg-accent-soft text-accent" : "bg-codebg text-warn"}`}>{p.ready ? (p.local ? t("Local") : t("Ready")) : t("No key")}</span>
+                  <span className={`rounded px-1.5 text-xs font-normal ${p.ready ? "bg-accent-soft text-accent" : "bg-codebg text-warn"}`}>{p.ready ? (p.local ? t("Local") : p.keyless && !p.has_key ? t("Free, no key") : t("Ready")) : t("No key")}</span>
                 </div>
                 <div className="break-all font-mono text-xs text-soft">{host(p.base_url)}</div>
               </div>
               <div className="flex shrink-0 flex-wrap gap-1.5">
-                <button type="button" onClick={() => test(p.id)} disabled={!p.ready} className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent disabled:opacity-40">
+                <button type="button" onClick={() => test(p.id)} disabled={!p.ready} className={`${btnSmall} disabled:opacity-40`}>
                   {t("Test connection")}
                 </button>
                 {!p.builtin && (
@@ -138,7 +157,7 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
                         setEditing(editing === p.id ? null : p.id);
                         setEdit({ name: p.name, base_url: p.base_url, api_key: "" });
                       }}
-                      className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent"
+                      className={btnSmall}
                     >
                       {t("Edit")}
                     </button>
@@ -168,6 +187,34 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
               </p>
             )}
             {results[p.id] && <p className={`mt-1 text-xs ${results[p.id].startsWith("✓") ? "text-accent" : results[p.id].startsWith("✗") ? "text-warn" : "text-soft"}`}>{results[p.id]}</p>}
+            {protocols && !p.local && (
+              <div className="mt-2 flex w-full flex-wrap items-center gap-2 text-xs">
+                <label htmlFor={`protocol-${p.id}`} className="text-soft">
+                  {t("Protocol")}
+                </label>
+                <select
+                  id={`protocol-${p.id}`}
+                  value={protocolFor(protocols.protocols, p.base_url)}
+                  onChange={(e) => chooseProtocol(p, e.target.value as ModelProtocol)}
+                  className="rounded-md border border-line bg-paper px-2 py-1 outline-none focus:border-accent"
+                >
+                  {PROTOCOLS.map((o) => (
+                    <option key={o.id} value={o.id}>
+                      {t(o.label)}
+                    </option>
+                  ))}
+                </select>
+                {(() => {
+                  const suggestion = suggestionFor(protocols.suggested, protocols.protocols, p.base_url);
+                  return suggestion ? (
+                    <span className="text-soft">{t("Suggested for this provider: {name}", { name: t(PROTOCOLS.find((o) => o.id === suggestion)?.label ?? suggestion) })}</span>
+                  ) : null;
+                })()}
+                {sharedHosts(providers.map((r) => r.base_url)).has(hostOf(p.base_url)) && (
+                  <span className="text-soft">{t("Another provider uses the same host, so they share this choice.")}</span>
+                )}
+              </div>
+            )}
             {editing === p.id && (
               <div className="mt-3 grid gap-2 rounded-lg bg-codebg p-3 sm:grid-cols-2">
                 <input className={inputCls} aria-label={t("Name")} value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} />
@@ -209,6 +256,13 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
         ))}
         {providers.length === 0 && <li className="text-sm text-soft">{t("No providers yet. Click “Add provider” below.")}</li>}
       </ul>
+      {protocols && (
+        <div className="space-y-1 text-xs text-soft">
+          <p>{t("The protocol is how a request is written for a provider. Chat completions is the default and what every provider here has worked with so far.")}</p>
+          <p>{t("Anthropic Messages and OpenAI Responses were tested against recorded replies, not against a live service with a real key. Try a short task after switching.")}</p>
+          {protocolMsg && <p role="status">{protocolMsg}</p>}
+        </div>
+      )}
 
       {!adding ? (
         <button type="button" onClick={() => setAdding(true)} className="rounded-lg border border-line px-4 py-1.5 text-sm hover:border-accent">
@@ -249,6 +303,11 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
               onChange={(e) => setForm({ ...form, api_key: e.target.value })}
             />
           </div>
+          {presets.find((pr) => pr.id === form.preset)?.keyless && (
+            <p role="note" className="rounded-lg border border-warn/50 p-2 text-xs text-warn">
+              {t(presets.find((pr) => pr.id === form.preset)?.note ?? "")} {t("Leave the key empty.")}
+            </p>
+          )}
           <p className="text-xs text-soft">
             {t("Clicking a name above only fills in the address, which may be out of date. After adding, click “Test connection” to check. Pay-per-use providers are treated as “Paid” models, and you confirm before using them.")}
           </p>
@@ -266,7 +325,8 @@ function ProvidersCard({ providers, presets, onChanged, onNote }: { providers: P
   );
 }
 
-export function ModelsSection() {
+/** The models page, one part at a time: the sources (ChatGPT and the providers), the installed models, or adding models. */
+export function ModelsSection({ part }: { part: "sources" | "installed" | "add" }) {
   const { t } = useI18n();
   const [mv, setMv] = useState<ModelsView | null>(null);
   const [presets, setPresets] = useState<ProviderPreset[]>([]);
@@ -279,13 +339,13 @@ export function ModelsSection() {
   const [found, setFound] = useState<ProviderModels | null>(null);
   const [searching, setSearching] = useState(false);
   const [adding, setAdding] = useState<string | null>(null);
-  const [typed, setTyped] = useState("");
 
   const load = useCallback(async () => {
     try {
       const [m, p] = await Promise.all([getModels(), listProviders()]);
       setMv(m);
       setPresets(p.presets);
+      modelsChanged(); // the model menu on screen fetches the list again
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     }
@@ -336,6 +396,7 @@ export function ModelsSection() {
     setMsg(null);
     try {
       setMv(await fn());
+      modelsChanged();
       setMsg({ ok: true, text: ok });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
@@ -360,14 +421,9 @@ export function ModelsSection() {
     try {
       const r = await addModel({ model: id, provider: chosen.id });
       setMv(r);
+      modelsChanged();
       setFound((f) => (f ? { ...f, have: [...f.have, id] } : f));
-      setMsg({
-        ok: true,
-        text: r.verified
-          ? t("Added “{label}” ({cost}). Click “Test” first to confirm it works, then “Use”.", { label: r.added.label, cost: t(COST_LABEL[r.added.cost]) })
-          : t("Added “{label}” ({cost}). Its name could not be checked against a model list, so click “Test” to confirm it works before “Use”.", { label: r.added.label, cost: t(COST_LABEL[r.added.cost]) }),
-      });
-      setTyped("");
+      setMsg({ ok: true, text: t("Added “{label}” ({cost}). Click “Test” first to confirm it works, then “Use”.", { label: r.added.label, cost: t(COST_LABEL[r.added.cost]) }) });
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -377,9 +433,11 @@ export function ModelsSection() {
 
   if (!mv) return <p className={`text-sm ${msg ? "text-warn" : "text-soft"}`}>{msg ? msg.text : t("Loading…")}</p>;
 
-  const luna = mv.models.find((m) => m.source === "Codex");
+  const chatgpt = mv.models.filter((m) => m.source === "Codex");
   const others = mv.models.filter((m) => m.source !== "Codex");
-  const onLuna = mv.active.source === "Codex";
+  const onChatGPT = mv.active.source === "Codex";
+  // The ChatGPT model the reasoning level below applies to: the one in use, else the default
+  const focus = chatgpt.find((m) => m.id === mv.active.id) ?? chatgpt[0];
 
   return (
     <div className="space-y-4">
@@ -388,56 +446,64 @@ export function ModelsSection() {
           {msg.text}
         </p>
       )}
-      {busy && <p className="text-xs text-warn">{t("A task is running. You can switch models or change reasoning effort when it finishes.")}</p>}
+      {busy && <p className="text-xs text-soft">{t("A task is running. A new task uses the model and effort chosen here; the running one keeps its own.")}</p>}
 
-      <Card title="ChatGPT" hint={t("Uses your ChatGPT subscription, with no extra charge. Only gpt-6-luna is allowed from the GPT family.")}>
+      {part === "sources" && (<>
+      <Card title="ChatGPT" hint={t("Sign in once with your ChatGPT account. Its models then use your subscription, with no extra charge.")}>
         <ChatGPTLogin />
-        {luna && (
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 text-sm font-medium">
-                {onLuna && <span className="text-accent">✓</span>}
-                {luna.label}
-                <span className="rounded bg-codebg px-1.5 text-xs font-normal text-soft">{t(COST_LABEL[luna.cost])}</span>
+      </Card>
+
+      <ProvidersCard providers={mv.providers} presets={presets} onChanged={load} onNote={setMsg} />
+      </>)}
+
+      {part === "installed" && (<>
+      <Card title={t("ChatGPT models")} hint={t("The models your ChatGPT membership offers. Choose one to use it, and set how hard it thinks.")}>
+        {chatgpt.length === 0 && <p className="text-sm text-soft">{t("No ChatGPT models yet. Sign in under Add models first.")}</p>}
+        {chatgpt.map((m) => {
+          const on = onChatGPT && mv.active.id === m.id;
+          return (
+            <div key={m.id} className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line p-3">
+              <div className="min-w-0">
+                <div className="flex items-center gap-2 text-sm font-medium">
+                  {on && <span className="text-accent">✓</span>}
+                  {m.label}
+                  <span className="rounded bg-codebg px-1.5 text-xs font-normal text-soft">{t(COST_LABEL[m.cost])}</span>
+                </div>
+                <div className="font-mono text-xs text-soft">{m.model}</div>
               </div>
-              <div className="font-mono text-xs text-soft">{luna.model}</div>
+              {!on && (
+                <button
+                  type="button"
+                  onClick={() => run(() => setActive({ id: m.id }), t("Switched to “{label}”", { label: m.label }))}
+                  className={btnPrimary}
+                >
+                  {t("Use")}
+                </button>
+              )}
             </div>
-            {!onLuna && (
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => run(() => setActive({ id: luna.id }), t("Switched to “{label}”", { label: luna.label }))}
-                className="rounded-md bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:text-black"
-              >
-                {t("Use")}
-              </button>
-            )}
-          </div>
-        )}
+          );
+        })}
         <Field
           label={t("Reasoning effort")}
           hint={t("This really changes how the model works: higher effort means it thinks longer, is usually more accurate, and is slower. Under each answer, the effort actually used and the number of reasoning tokens are shown.")}
         >
           <EffortPicker
             label={t("ChatGPT reasoning effort")}
-            options={luna?.effort_options ?? mv.efforts}
-            value={luna?.effort ?? null}
-            disabled={busy}
+            options={focus?.effort_options ?? mv.efforts}
+            value={focus?.effort ?? null}
             onPick={(e) =>
-              luna &&
+              focus &&
               run(
-                () => setModelEffort(luna.id, e),
+                () => setModelEffort(focus.id, e),
                 t("Reasoning effort set to “{effort}”{suffix}", {
                   effort: t(EFFORT_LABEL[e] ?? e),
-                  suffix: onLuna ? t("; the next model call uses it") : t(" (takes effect after switching to ChatGPT)"),
+                  suffix: onChatGPT ? t("; the next model call uses it") : t(" (takes effect after switching to ChatGPT)"),
                 }),
               )
             }
           />
         </Field>
       </Card>
-
-      <ProvidersCard providers={mv.providers} presets={presets} onChanged={load} onNote={setMsg} />
 
       <Card title={t("Other models")} hint={t("From the providers above. Paid models, or models with unclear billing, always ask you to confirm before use or testing.")}>
         <ul className="space-y-2">
@@ -482,13 +548,13 @@ export function ModelsSection() {
                       />
                       {t("Show in menu")}
                     </label>
-                    <button type="button" onClick={() => test(m)} disabled={testState === "running" || noKey} className="rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent disabled:opacity-50">
+                    <button type="button" onClick={() => test(m)} disabled={testState === "running" || noKey} className={`${btnSmall} disabled:opacity-50`}>
                       {testState === "running" ? t("Testing…") : t("Test")}
                     </button>
                     {!active && (
                       <button
                         type="button"
-                        disabled={busy || noKey || gone}
+                        disabled={noKey || gone}
                         onClick={() => confirmPaid(m) && run(() => setActive({ id: m.id, confirm_paid: m.cost === "paid" }), t("Switched to “{label}”", { label: m.label }))}
                         className="rounded-md bg-accent px-2.5 py-1 text-xs text-white disabled:opacity-40 dark:text-black"
                       >
@@ -507,7 +573,7 @@ export function ModelsSection() {
                           }),
                         ) && run(() => deleteModel(m.id), t("Deleted"))
                       }
-                      className="rounded-md border border-warn/60 px-2.5 py-1 text-xs text-warn disabled:opacity-40"
+                      className={btnDanger}
                     >
                       {t("Delete")}
                     </button>
@@ -520,7 +586,6 @@ export function ModelsSection() {
                       label={t("{label} reasoning effort", { label: m.label })}
                       options={m.effort_options}
                       value={m.effort}
-                      disabled={busy}
                       onPick={(e) =>
                         run(
                           () => setModelEffort(m.id, e),
@@ -547,18 +612,19 @@ export function ModelsSection() {
           )}
         </ul>
         {mv.removed > 0 && (
-          <button type="button" onClick={() => run(() => restoreModels(), t("Built-in models restored"))} className="rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent">
+          <button type="button" onClick={() => run(() => restoreModels(), t("Built-in models restored"))} className={btnGhost}>
             {t("Restore deleted models ({count})", { count: mv.removed })}
           </button>
         )}
       </Card>
+      </>)}
 
+      {part === "add" && (
       <Card
-        title={t("Add models")}
         hint={t("Pick a provider, then search its real model list. You can only add models that appear in the search, so names can't be mistyped. GPT models are not offered here.")}
       >
         {ready.length === 0 ? (
-          <p className="rounded-lg border border-warn/50 p-2.5 text-sm text-warn">
+          <p className={panelWarn}>
             {t("No usable providers yet. First add one under “Providers” above (and enter its key).")}
           </p>
         ) : (
@@ -566,7 +632,7 @@ export function ModelsSection() {
             <div className="flex flex-wrap items-center gap-2">
               <select
                 value={chosen?.id ?? ""}
-                onChange={(e) => (setProvider(e.target.value), setQ(""), setFound(null), setTyped(""))}
+                onChange={(e) => (setProvider(e.target.value), setQ(""), setFound(null))}
                 aria-label={t("Choose provider")}
                 className="rounded-lg border border-line bg-paper px-3 py-1.5 text-sm outline-none focus:border-accent"
               >
@@ -591,27 +657,7 @@ export function ModelsSection() {
               )}
               {searching && <span className="text-xs text-soft">{t("Searching…")}</span>}
             </div>
-            {found && !found.available && <p className="rounded-lg border border-warn/50 p-2.5 text-sm text-warn">{found.error ?? t("Could not fetch this provider's model list.")}</p>}
-            {found?.manual && (
-              <form
-                className="mt-2 flex flex-wrap items-center gap-2"
-                onSubmit={(e) => {
-                  e.preventDefault();
-                  if (typed.trim() && adding === null) add(typed.trim());
-                }}
-              >
-                <input
-                  className={`${inputCls} max-w-xs flex-1`}
-                  placeholder={t("Exact model name, e.g. {example}", { example: "deepseek-chat" })}
-                  aria-label={t("Exact model name")}
-                  value={typed}
-                  onChange={(e) => setTyped(e.target.value)}
-                />
-                <button type="submit" disabled={!typed.trim() || adding !== null} className="rounded-md bg-accent px-3 py-1 text-sm text-white disabled:opacity-40 dark:text-black">
-                  {adding !== null ? t("Adding…") : t("Add")}
-                </button>
-              </form>
-            )}
+            {found && !found.available && <p className={panelWarn}>{found.error ?? t("Could not fetch this provider's model list.")}</p>}
             {found?.available && (
               <>
                 {!found.rich && (
@@ -670,6 +716,7 @@ export function ModelsSection() {
           </>
         )}
       </Card>
+      )}
     </div>
   );
 }

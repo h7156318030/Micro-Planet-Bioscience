@@ -1,0 +1,54 @@
+{
+  "source": "docs/PLATFORM_COMPARISON_V4_2026-11-15.md, sections 2 and 3",
+  "note": "Acceptance criteria of the five v4 tasks. The original prompts and the truth file were not kept on disk; the numbers below are the values the v4 report verified.",
+  "tasks": [
+    {
+      "id": "L1",
+      "title": "Transcriptome analysis: differential expression, gene-set enrichment (the planted 40-gene module), volcano plot, two-page report",
+      "deliverables": [
+        {"label": "volcano plot", "suffix": ".png", "name_has": "volcano"},
+        {"label": "differential expression table", "suffix": ".csv"},
+        {"label": "report", "suffix": ".docx"}
+      ],
+      "checks": ["the module is the most significant enrichment", "recall of the 50 planted differential genes is reported", "report body is not empty"]
+    },
+    {
+      "id": "L2",
+      "title": "Literature review: 10 original studies from 2019 on, evidence table, disputes named",
+      "deliverables": [
+        {"label": "evidence table", "suffix": ".csv", "name_has": "evidence"},
+        {"label": "review", "suffix": ".docx"}
+      ],
+      "checks": ["10 DOIs and 10 PMIDs all resolve", "no review articles in the table", "at least one dispute is named"]
+    },
+    {
+      "id": "L3",
+      "title": "Multivariable survival: Kaplan-Meier plot, adjusted Cox model, forest plot, proportional-hazards test, results paragraph",
+      "deliverables": [
+        {"label": "Kaplan-Meier plot", "suffix": ".png", "name_has": "km"},
+        {"label": "forest plot", "suffix": ".png", "name_has": "forest"},
+        {"label": "results report with body text", "suffix": ".docx"}
+      ],
+      "checks": ["median survival 25.08 / 16.26 months", "log-rank p = 0.075", "adjusted HR 0.71 (0.47-1.06)", "the Word report has body text (the v4 defect)"]
+    },
+    {
+      "id": "L4",
+      "title": "Merge three tables and QC: clean IDs, de-duplicate, drop missing, find unmatched samples, summarise, QC report",
+      "deliverables": [
+        {"label": "merged table", "suffix": ".csv", "name_has": "merged"},
+        {"label": "summary table", "suffix": ".csv", "name_has": "summary"},
+        {"label": "QC report", "suffix": ".docx"}
+      ],
+      "checks": ["rows 362 -> 360 -> 358", "120 samples all matched", "9 summary groups"]
+    },
+    {
+      "id": "L5",
+      "title": "Experiment design: three-group ANOVA sample size (before and after dropout), power curve, protocol draft, self-check",
+      "deliverables": [
+        {"label": "power curve", "suffix": ".png"},
+        {"label": "protocol draft", "suffix": ".docx"}
+      ],
+      "checks": ["22 per group, 28 after 20% dropout", "power about 81.8%", "curve points agree with an independent calculation"]
+    }
+  ]
+}

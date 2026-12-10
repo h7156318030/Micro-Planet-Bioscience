@@ -3,12 +3,12 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from biomni_ui import connectors, notes
+from biomni_ui.store import connectors, notes
 
 
 class Connectors(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         p = mock.patch.object(connectors, "STORE", Path(self.tmp.name) / "connectors.json")
         p.start()
@@ -40,7 +40,7 @@ class Connectors(unittest.TestCase):
         self.assertTrue(ns["gnomad_constraint"]._connector_guarded)
 
     def test_the_tool_list_offered_to_the_model_leaves_out_a_switched_off_database(self):
-        from biomni_ui import native_agent
+        from biomni_ui.agent import native_agent
 
         on = [s["name"] for s in native_agent.direct_specs(None)]
         self.assertIn("gnomad_constraint", on)
@@ -49,7 +49,7 @@ class Connectors(unittest.TestCase):
         self.assertNotIn("gnomad_constraint", off)
 
     def test_run_tool_refuses_a_switched_off_tool_without_running_it(self):
-        from biomni_ui import biomni_tools
+        from biomni_ui.tools import biomni_tools
 
         connectors.set_enabled("gnomad", False)
         out = biomni_tools.run_tool("gnomad_constraint", {"gene": "TP53"})
@@ -58,7 +58,7 @@ class Connectors(unittest.TestCase):
 
 class RememberNotes(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         p = mock.patch.object(notes, "STORE", Path(self.tmp.name) / "memory_notes.json")
         p.start()
@@ -88,11 +88,11 @@ class RememberNotes(unittest.TestCase):
         self.assertIn("- 只用 PubMed 的结果", text)
 
     def test_only_the_newest_notes_are_kept(self):
-        for i in range(notes.MAX_ITEMS + 3):
+        for i in range(203):
             notes.add(f"事项 {i}")
         items = notes.list_items()
-        self.assertEqual(len(items), notes.MAX_ITEMS)
-        self.assertEqual(items[-1]["text"], f"事项 {notes.MAX_ITEMS + 2}")
+        self.assertEqual(len(items), 203)  # nothing is dropped past a limit any more: the database keeps every note the user saved
+        self.assertEqual(items[-1]["text"], "事项 202")
 
 
 if __name__ == "__main__":

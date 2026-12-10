@@ -1,8 +1,13 @@
 import type { Metadata } from "next";
-import { Rail } from "@/components/rail";
-import { ThemeSync } from "@/components/theme-sync";
+import { WorkspaceBar } from "@/components/shell/workspace-bar";
+import { SetupBanner } from "@/components/shell/setup-banner";
+import { FirstRun } from "@/components/shell/first-run";
+import { AccessGate } from "@/components/shell/access-gate";
+import { ThemeSync } from "@/components/shell/theme-sync";
 import { I18nProvider } from "@/lib/i18n";
+import { BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
+import "katex/dist/katex.min.css";  // formulas in answers and drafts (components/ui/markdown.tsx)
 
 export const metadata: Metadata = {
   title: "Micro-Planet Bioscience workspace",
@@ -14,10 +19,17 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     // Browser extensions and auto-translate edit the DOM before React loads; that is not an app error.
     <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="flex h-full" suppressHydrationWarning>
+        {/* S5-5: the look is set before the first paint, from the cached setting and the system (no flash of the wrong theme) */}
+        <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
         <I18nProvider>
           <ThemeSync />
-          <Rail />
-          <div className="h-full min-w-0 flex-1">{children}</div>
+          <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
+            <FirstRun />
+            <AccessGate />
+            <SetupBanner />
+            <WorkspaceBar />
+            <div className="min-h-0 flex-1">{children}</div>
+          </div>
         </I18nProvider>
       </body>
     </html>

@@ -6,6 +6,13 @@ const nextConfig: NextConfig = {
   allowedDevOrigins: ["127.0.0.1", "localhost"],
   cacheComponents: true,
   partialPrefetching: true,
+  // T25: the resources page is now a tab of Capabilities; the old address keeps working.
+  async redirects() {
+    return [
+      { source: "/resources", destination: "/skills?cat=tools", permanent: false },
+      { source: "/resources/:path*", destination: "/skills?cat=tools", permanent: false },
+    ];
+  },
   turbopack: {
     rules: {
       "*.css": {

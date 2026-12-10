@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import requests
 
-from biomni_ui.cache import ttl_cache
+from biomni_ui.core.cache import ttl_cache
 
 CIVIC_API = "https://civicdb.org/api/graphql"
 
@@ -46,5 +46,5 @@ def civic_gene_variants(gene: str, max_results: int = 20) -> str:
     return "\n".join(lines)
 
 
-from biomni_ui import connectors as _connectors  # noqa: E402
+from biomni_ui.store import connectors as _connectors  # noqa: E402
 _connectors.guard(globals())  # the switch of each database connector is checked on every call

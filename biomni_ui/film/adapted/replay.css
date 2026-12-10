@@ -1,0 +1,12 @@
+/* The adapted replay: the player's frame in this app's palette. Appended to resources/replay/player.css (biomni_ui/film/adapted). */
+body,
+body.preview {
+  background: #e9e6dd;
+  color: #1e1c17;
+}
+#controls {
+  color: #1e1c17;
+}
+#controls button {
+  font-family: var(--font-sans);
+}

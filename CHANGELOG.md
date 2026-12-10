@@ -1,0 +1,35 @@
+# Changelog
+
+All notable changes to **Micro-Planet Bioscience** are documented in this file.
+
+## [v0.1.3] - 2026-12-10
+
+### Added
+- **Workspace & Modular Architecture:** Refactored `biomni_ui/` into 14 modular subpackages and upgraded `web/` to Next.js 16.4.6 with 16 workspace views, an expandable/full-screen sidebar, and grouped settings.
+- **Audit Export & Offline Replay:** Export conversations as self-contained audit ZIP archives with offline `replay.html` and re-runnable `replay.py`.
+- **Literature Library & Web Archiving:** Full reference manager (`papers/`) supporting RIS, BibTeX, EndNote, CSL-JSON, full-text indexing, citation formatting, Zotero sync (experimental), in-app PDF highlighting/annotations, structured PDF naming, and one-click web/regulatory document saving.
+- **Files, In-App Office Review & Resource Center:** Direct spreadsheet viewer/search for Excel/CSV/TSV, in-app Microsoft Word comments and tracked changes (with automatic original-file backup), Resource Center, MCP App Store, local mounts, live `app_inventory`, and WSL Nextflow pipeline checks.
+- **Scheduled Research Tasks:** Opt-in recurring research schedules with dedicated project isolation, run history, and manual *Run now*.
+- **Multi-Model Roles & Subagent Pool:** Separate model and reasoning-effort settings for Main, Planner, Subagent, Reviewer, and Vision roles; parallel subagent pool; mid-run steering; and lazy tool groups.
+- **Windows Installer (`MicroPlanetBioscience-Setup-0.1.3.exe`):** Updated desktop installer with bundled Python 3.12 runtime, office/document review dependencies, fixed static subpage routing, and port-conflict detection.
+
+### Changed
+- Updated repository metadata and update checker (`core/updater.py`) to `h7156318030/Micro-Planet-Bioscience`.
+- Updated GitHub homepage (`README.md`) and architecture/capability/workflow diagrams.
+- Preserved v0.1.1's Kilo Gateway free model consent flow and graceful startup without a configured model.
+
+## [v0.1.1] - 2026-11-26
+
+### Added
+- First Windows graphical installer (`MicroPlanetBioscience-Setup-0.1.1.exe`) with bundled Python 3.12 runtime and Electron desktop window.
+- Built-in free Kilo Gateway models with one-time consent prompt before first use.
+- Graceful startup without a configured model; automatic agent warm-up once configured.
+
+### Changed
+- Default model list narrowed to Kilo free models; additional providers configurable in Settings → Models.
+- Removed legacy Docker/Gradio deployment scripts and personal settings screenshot.
+
+## [v0.1.0] / [v0.1] - 2026-11-21
+
+### Added
+- Initial lean public release of Micro-Planet Bioscience: bilingual chat & plan review, provider/model management, projects & history, file uploads & shareable result pages, 225 bundled tools, and 98 built-in biomedical skills.

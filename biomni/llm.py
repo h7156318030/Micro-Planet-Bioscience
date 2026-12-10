@@ -262,7 +262,7 @@ def get_llm(
         assert base_url is not None, "base_url must be provided for customly served LLMs"
         extra: dict = {}
         if api_key == KEYLESS:
-            # A provider that works without an account (see biomni_ui/providers.py): the OpenAI client always sends a bearer value, and such a service rejects a made-up one,
+            # A provider that works without an account (see biomni_ui/models/providers.py): the OpenAI client always sends a bearer value, and such a service rejects a made-up one,
             # so the header is taken off every request.
             import httpx
 
@@ -288,8 +288,8 @@ def get_llm(
         return llm
 
     elif source == "Codex":
-        # Local addition: ChatGPT membership via the logged-in Codex CLI (see biomni_ui/codex_llm.py).
-        from biomni_ui.codex_llm import ChatCodex
+        # Local addition: ChatGPT membership via the logged-in Codex CLI (see biomni_ui/models/codex_llm.py).
+        from biomni_ui.models.codex_llm import ChatCodex
 
         return ChatCodex(
             model=None if model in (None, "", "default") else model,

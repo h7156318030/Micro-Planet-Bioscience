@@ -5,10 +5,11 @@ from types import SimpleNamespace
 
 from langchain_core.messages import AIMessage
 
-from biomni_ui import chatgpt_api, llm_calls
-from biomni_ui.catalog import Catalog, normalize
-from biomni_ui.llm_guard import StopGuardLLM
-from biomni_ui.models import ModelStore
+from biomni_ui.models import chatgpt_api
+from biomni_ui.agent import llm_calls
+from biomni_ui.models.catalog import Catalog, normalize
+from biomni_ui.agent.llm_guard import StopGuardLLM
+from biomni_ui.models.models import ModelStore
 
 RAW = [
     {"id": "acme/free-small:free", "name": "Acme Free Small", "context_length": 8000, "pricing": {"prompt": "0", "completion": "0"},
@@ -74,7 +75,7 @@ class CatalogTests(unittest.TestCase):
 
 class ModelDeleteTests(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
+        self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
         self.m = ModelStore(Path(self.tmp.name) / "m.json")
 

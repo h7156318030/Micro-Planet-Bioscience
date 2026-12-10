@@ -1,0 +1,550 @@
+"use client";
+
+import { useEffect, useMemo, useRef, useState } from "react";
+import { ExportMenu } from "@/components/results/export-menu";
+import { Markdown } from "@/components/ui/markdown";
+import { defaultUrlTransform } from "react-markdown";
+import { fileUrl, savePapersBatch, type AnswerChecks, type Artifact, type RefMeta } from "@/lib/api";
+import { CheckCard } from "@/components/conversation/check-card";
+import { RunSettings } from "@/components/conversation/run-settings";
+import { answerProblems, splitAnswerNotes } from "@/lib/checks";
+import { FileActions } from "@/components/results/file-actions";
+import { numberCitations, type Reference, type Source } from "@/lib/citations";
+import { untraceable } from "@/lib/trace";
+import { useRefMeta } from "@/lib/use-ref-meta";
+import { useI18n } from "@/lib/i18n";
+import { usePreview } from "@/components/results/file-preview";
+import { SaveLinkButton } from "@/components/library/save-to-library";
+
+/** Markdown drops addresses it does not know, which includes a Windows file path ("F:/…/chart.png"); those are kept, everything else is
+ *  filtered as before (javascript: and similar stay blocked). The page only turns them into links to its own files endpoint. */
+function localPathOk(url: string): string {
+  return /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url);
+}
+
+function AnswerImage({ url, alt }: { url: string; alt: string }) {
+  const { t } = useI18n();
+  const [failed, setFailed] = useState(false);
+  if (failed)
+    return (
+      <span className="my-1 inline-block text-xs text-soft">{alt ? t("(image cannot be displayed: {alt})", { alt }) : t("(image cannot be displayed)")}</span>
+    );
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={url} alt={alt} onError={() => setFailed(true)} className="my-2 max-h-[28rem] max-w-full rounded-md border border-line bg-white" />;
+}
+
+const VIDEO = /\.(mp4|webm|mov)(\?|#|$)/i;
+
+/** The pictures and videos the task made, under the answer in one even grid: every picture is the same size (fit inside a 4:3 frame), with its
+ *  name under it; a click opens it in the preview. A picture already shown inside the answer text is not repeated here. */
+function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: string }) {
+  const { t } = useI18n();
+  const open = usePreview();
+  const shown = items.filter((a) => !inMarkdown.includes(a.name));
+  if (shown.length === 0) return null;
+  return (
+    <section className="mt-4" aria-label={t("Figures")}>
+      <h4 className="mb-2 text-xs font-medium text-soft">{t("Figures ({n})", { n: shown.length })}</h4>
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3">
+        {shown.map((a) => (
+          <figure key={a.path} className="min-w-0">
+            {a.kind === "video" ? (
+              <video src={fileUrl(a.path)} controls preload="metadata" className="aspect-[4/3] w-full rounded-md border border-line bg-white object-contain" />
+            ) : (
+              <button
+                type="button"
+                onClick={() => (open ? open(a) : window.open(fileUrl(a.path), "_blank", "noopener"))}
+                className="block w-full overflow-hidden rounded-md border border-line bg-white hover:border-accent"
+              >
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img src={fileUrl(a.path)} alt={a.name} loading="lazy" className="aspect-[4/3] w-full object-contain" />
+              </button>
+            )}
+            <figcaption className="mt-1 truncate text-xs text-soft" title={a.name}>
+              {a.name}
+            </figcaption>
+          </figure>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+/** A picture or video the answer points at: web addresses as they are, a file on this machine through the files endpoint. */
+function mediaUrl(src: string): string {
+  if (/^(https?:|data:|blob:)/i.test(src)) return src;
+  return fileUrl(src);
+}
+
+const KIND_LABEL = { paper: "Paper", db: "Database", web: "Web" } as const;
+
+/** "https://www.example.org/a/b/c" -> "example.org/a/b/c", cut to `max` characters like the inline chips. */
+export function shortUrl(href: string | undefined, max = 24): string {
+  if (!href) return "";
+  const s = href.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "");
+  return s.length > max ? `${s.slice(0, max)}…` : s;
+}
+
+/** What the inline chip says: a short, recognisable name for the source (not a truncated host name). */
+function chipLabel(href: string, ref?: Reference): string {
+  if (ref?.key.startsWith("pmid:")) return `PubMed ${ref.key.slice(5)}`;
+  if (ref?.key.startsWith("doi:")) {
+    const doi = ref.key.slice(4);
+    return `DOI ${doi.length > 22 ? `${doi.slice(0, 22)}…` : doi}`;
+  }
+  if (ref?.kind === "db") return ref.label;
+  return shortUrl(href, 26);
+}
+
+/** The places a source can be opened, each a link of its own with its own name: a paper is PubMed and DOI, a database entry or page is just itself. */
+function sourceLinks(ref: Reference | undefined, href: string, metaDoi?: string): { label: string; href: string }[] {
+  const out: { label: string; href: string }[] = [];
+  if (ref?.key.startsWith("pmid:")) out.push({ label: "PubMed", href: `https://pubmed.ncbi.nlm.nih.gov/${ref.key.slice(5)}/` });
+  const doi = ref?.key.startsWith("doi:") ? ref.key.slice(4) : ref?.doi || metaDoi;
+  if (doi) out.push({ label: "DOI", href: `https://doi.org/${doi}` });
+  if (!out.length) out.push({ label: shortUrl(href, 40), href });
+  return out;
+}
+
+function Favicon({ href }: { href?: string }) {
+  // A neutral dot instead of fetching icons from a third-party service for every cited site.
+  return <span aria-hidden="true" className="inline-block h-3.5 w-3.5 rounded-full bg-accent-soft align-[-2px]" title={href ? new URL(href, "http://x").hostname : ""} />;
+}
+
+/** Inline citation: a small rounded chip with the shortened address, right after the claim it supports. */
+function CitationChip({ href, refItem, meta }: { href: string; refItem?: Reference; meta?: RefMeta }) {
+  const { t } = useI18n();
+  const title = meta?.title || refItem?.title || refItem?.label || href;
+  const byline = [meta?.authors, meta?.journal, meta?.year].filter(Boolean).join(" · ");
+  return (
+    <span className="group/cite relative mx-0.5 inline-block align-baseline">
+      <a
+        href={href}
+        target="_blank"
+        rel="noreferrer"
+        className="inline-block max-w-[16rem] truncate rounded-full border border-line bg-card px-2 py-px align-middle text-xs leading-[1.35] text-soft no-underline hover:border-accent hover:text-ink"
+      >
+        {chipLabel(href, refItem)}
+      </a>
+      <span className="pointer-events-none invisible absolute bottom-full left-0 z-30 w-80 max-w-[80vw] rounded-lg border border-line bg-card p-3 pb-3 text-left text-xs font-normal leading-snug text-ink opacity-0 shadow-xl transition-opacity before:absolute before:inset-x-0 before:-bottom-2 before:h-2 before:content-[''] group-hover/cite:pointer-events-auto group-hover/cite:visible group-hover/cite:opacity-100 mb-1">
+        <span className="mb-1 block text-xs text-soft">
+          {t("Source")}
+          {refItem?.weak ? t(" · not in this run's tool output") : ""}
+        </span>
+        <span className="flex gap-2">
+          <Favicon href={href} />
+          <span className="min-w-0">
+            <span className="block text-sm font-medium leading-snug">
+              {refItem ? `${refItem.n}. ` : ""}
+              {title}
+            </span>
+            {byline && <span className="mt-0.5 block text-soft">{byline}</span>}
+            <span className="mt-1.5 flex flex-wrap items-center gap-x-3 gap-y-0.5">
+              {sourceLinks(refItem, href, meta?.doi).map((l) => (
+                <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="text-accent underline-offset-2 hover:underline">
+                  {l.label} ↗
+                </a>
+              ))}
+            </span>
+          </span>
+        </span>
+      </span>
+    </span>
+  );
+}
+
+/** The project the person is working in (the workspace keeps it here): papers saved from an answer are linked to it, so the project's own list of papers has them. "" for none. */
+function workingProject(): string {
+  try {
+    const p = localStorage.getItem("project") ?? "";
+    return p === "quick" || p === "all" ? "" : p;
+  } catch {
+    return "";
+  }
+}
+
+function References({ refs, meta }: { refs: Reference[]; meta: Record<string, RefMeta> }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState<string | null>(null);
+  const [one, setOne] = useState<Record<string, string>>({});
+  if (!refs.length) return null;
+  const bad = refs.filter((r) => !r.verified && !r.weak).length;
+  // The papers this answer cites that have a PMID or DOI (and were found in the tool output or confirmed to exist).
+  const savable = (r: Reference) => (r.key.startsWith("pmid:") || r.key.startsWith("doi:")) && (r.verified || r.weak);
+  const importable = refs.filter(savable);
+  /** One paper into the library, when the user presses its button. Its line then says whether it was added or already there. */
+  const saveOne = (r: Reference) => {
+    setOne((s) => ({ ...s, [r.key]: t("Saving…") }));
+    savePapersBatch(r.key.slice(r.key.indexOf(":") + 1), "", workingProject())
+      .then((res) => {
+        const item = res.results[0];
+        const text = !item || item.status === "error" ? item?.error || t("Could not save this paper.") : item.status === "existed" ? t("Already in the library") : t("Saved to the library");
+        setOne((s) => ({ ...s, [r.key]: text }));
+      })
+      .catch((e) => setOne((s) => ({ ...s, [r.key]: e instanceof Error ? e.message : String(e) })));
+  };
+  const addToLibrary = () => {
+    const text = importable.map((r) => r.key.slice(r.key.indexOf(":") + 1)).join("\n");
+    setSaving(true);
+    savePapersBatch(text, "", workingProject())
+      .then((r) => setSaved(t("{n} added to the paper library.", { n: r.added })))
+      .catch((e) => setSaved(e instanceof Error ? e.message : String(e)))
+      .finally(() => setSaving(false));
+  };
+  return (
+    <div className="mt-3">
+      <button
+        type="button"
+        onClick={() => setOpen((o) => !o)}
+        className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1 text-sm hover:border-accent"
+        aria-expanded={open}
+      >
+        {t("References")} <span className="text-soft">({refs.length})</span>
+        <span className={`text-xs text-soft transition-transform ${open ? "rotate-180" : ""}`}>⌃</span>
+      </button>
+      {bad > 0 && <span className="ml-2 text-xs text-warn">{t("{n} could not be verified", { n: bad })}</span>}
+      {importable.length > 0 && (
+        <button
+          type="button"
+          onClick={addToLibrary}
+          disabled={saving}
+          className="ml-2 rounded-full border border-line px-3 py-1 text-sm text-soft hover:border-accent hover:text-ink disabled:opacity-40"
+        >
+          {saving ? t("Adding…") : t("Add these to the paper library")}
+        </button>
+      )}
+      {saved && <span className="ml-2 text-xs text-soft">{saved}</span>}
+      {open && (
+        <ol className="mt-4 space-y-4 text-lead">
+          {refs.map((r) => {
+            const m = meta[r.key];
+            const ok = r.verified || r.weak;
+            const title = m?.title || r.title || r.label;
+            const byline = [m?.authors, m?.journal, m?.year].filter(Boolean).join(" · ");
+            return (
+              <li key={r.n} className="flex gap-2">
+                <span className={`w-6 shrink-0 text-right ${ok ? "text-soft" : "text-warn"}`}>{r.n}.</span>
+                <div className="min-w-0 flex-1">
+                  {ok ? (
+                    <a href={r.href} target="_blank" rel="noreferrer" className="break-words leading-snug text-ink hover:text-accent">
+                      {title}
+                    </a>
+                  ) : (
+                    <span className="break-words text-warn">
+              {`${r.label}${t("(could not be verified: not found in tool output, PubMed, Crossref or the web; do not rely on it)")}`}
+                    </span>
+                  )}
+                  {ok && byline && <div className="mt-0.5 text-xs text-soft">{byline}</div>}
+                  {ok && (
+                    <div className="mt-0.5 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-xs">
+                      {sourceLinks(r, r.href ?? "", m?.doi).map((l) => (
+                        <a key={l.href} href={l.href} target="_blank" rel="noreferrer" className="text-accent underline-offset-2 hover:underline">
+                          {l.label} ↗
+                        </a>
+                      ))}
+                      <span className="rounded bg-codebg px-1.5 text-soft">{t(KIND_LABEL[r.kind])}</span>
+                      {r.weak && <span className="rounded bg-codebg px-1.5 text-soft">{t("not in this run's tool output, but confirmed to exist")}</span>}
+                    </div>
+                  )}
+                  {/* A page or a regulation (anything without a PMID or DOI) is saved by its address. */}
+                  {ok && !savable(r) && r.href && (
+                    <div className="mt-1 text-xs">
+                      <SaveLinkButton url={r.href} title={m?.title || r.title || ""} className="rounded-md border border-line px-2 py-0.5 text-soft hover:border-accent hover:text-ink" />
+                    </div>
+                  )}
+                  {savable(r) && (
+                    <div className="mt-1 text-xs">
+                      {one[r.key] ? (
+                        <span className="text-soft">{one[r.key]}</span>
+                      ) : (
+                        <button type="button" onClick={() => saveOne(r)} className="rounded-md border border-line px-2 py-0.5 text-soft hover:border-accent hover:text-ink">
+                          {t("Save to the library")}
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+              </li>
+            );
+          })}
+        </ol>
+      )}
+    </div>
+  );
+}
+
+function IconButton({ label, onClick, active, disabled, children }: { label: string; onClick?: () => void; active?: boolean; disabled?: boolean; children: React.ReactNode }) {
+  return (
+    <button
+      type="button"
+      title={label}
+      aria-label={label}
+      onClick={onClick}
+      disabled={disabled}
+      className={`rounded-md px-1.5 py-1 text-soft hover:bg-card hover:text-ink disabled:opacity-40 ${active ? "text-accent" : ""}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+/**
+ * The user's 1-5 score and an optional comment for this answer. The score and comment teach the app (see learning.py); the comment about
+ * a weak answer becomes a note for the project, so the same complaint is not repeated.
+ */
+function RatingBar({ rating, onRate }: { rating: { score: number | null; comment: string } | null; onRate: (score: number | null, comment: string) => void }) {
+  const { t } = useI18n();
+  const [open, setOpen] = useState(false);
+  const [score, setScore] = useState<number | null>(rating?.score ?? null);
+  const [comment, setComment] = useState(rating?.comment ?? "");
+  useEffect(() => {
+    setScore(rating?.score ?? null);
+    setComment(rating?.comment ?? "");
+  }, [rating?.score, rating?.comment]);
+  const saved = rating?.score != null || !!rating?.comment;
+  return (
+    <div className={`flex flex-wrap items-center gap-1 text-sm ${open ? "mt-2 w-full" : ""}`}>
+      {!open ? (
+        <button type="button" onClick={() => setOpen(true)} className="rounded-md px-2 py-1 text-soft hover:bg-card hover:text-ink">
+          ★ {saved ? t("Rated {n}/5", { n: rating?.score ?? "–" }) : t("Rate this answer")}
+        </button>
+      ) : (
+        <div className="flex w-full flex-col gap-2 rounded-md border border-line bg-card p-3">
+          <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={t("Score")}>
+            <span className="mr-1 text-soft">{t("Score")}</span>
+            {[1, 2, 3, 4, 5].map((n) => (
+              <button
+                key={n}
+                type="button"
+                role="radio"
+                aria-checked={score === n}
+                onClick={() => setScore(n)}
+                className={`h-8 w-8 rounded-md border text-sm ${score === n ? "border-accent bg-accent text-white" : "border-line text-soft hover:text-ink"}`}
+              >
+                {n}
+              </button>
+            ))}
+          </div>
+          <textarea
+            value={comment}
+            onChange={(e) => setComment(e.target.value)}
+            maxLength={1000}
+            rows={2}
+            placeholder={t("What was wrong or what would help next time? (optional)")}
+            className="w-full rounded-md border border-line bg-paper p-2 text-sm"
+          />
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              disabled={score == null && !comment.trim()}
+              onClick={() => {
+                onRate(score, comment.trim());
+                setOpen(false);
+              }}
+              className="rounded-md bg-accent px-3 py-1 text-sm text-white disabled:opacity-50"
+            >
+              {t("Save rating")}
+            </button>
+            <button type="button" onClick={() => setOpen(false)} className="rounded-md px-2 py-1 text-soft hover:text-ink">
+              {t("Cancel")}
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+/** The assistant's answer as plain text on the page (no card), with the action row and the References pill under it. */
+export function AnswerCard({
+  turnId,
+  text,
+  checks,
+  fallback,
+  quick,
+  ledger,
+  sourceText = [],
+  onReview,
+  reviewing,
+  hasReview,
+  onFork,
+  vote = null,
+  onVote,
+  rating = null,
+  onRate,
+  callInfo = "",
+  callDetail = "",
+  media = [],
+}: {
+  turnId: string;
+  text: string;
+  /** What is still wrong after the one correction round, as data. When present, the notes the server appended to the text are shown as a list instead. */
+  checks?: AnswerChecks;
+  fallback?: boolean;
+  quick?: boolean;
+  ledger: Source[];
+  sourceText?: string[];
+  onReview?: () => void;
+  reviewing?: boolean;
+  hasReview?: boolean;
+  onFork?: (text: string) => void;
+  vote?: "up" | "down" | null;
+  onVote?: (v: "up" | "down" | null) => void;
+  rating?: { score: number | null; comment: string } | null;
+  onRate?: (score: number | null, comment: string) => void;
+  callInfo?: string;
+  /** The full detail of the model calls, shown when the short line is hovered. */
+  callDetail?: string;
+  media?: Artifact[];
+}) {
+  const { t } = useI18n();
+  // The check notes at the end of the text are shown as a list when the structured problems came with it; the rest of the text is the answer.
+  const body = useMemo(() => (checks ? splitAnswerNotes(text).body : text), [text, checks]);
+  const problems = useMemo(() => answerProblems(checks), [checks]);
+  const first = useMemo(() => numberCitations(body, ledger), [body, ledger]);
+  const meta = useRefMeta(first.refs);
+  const withTitles = useMemo(
+    () => ledger.map((s) => (meta[s.key]?.title ? { ...s, title: meta[s.key].title } : s)),
+    [ledger, meta],
+  );
+  const cited = useMemo(() => numberCitations(body, withTitles, meta), [body, withTitles, meta]);
+  // The background number check: the answer's figures against what the tools returned in this task (lib/trace.ts). Nothing is checked when no tool ran.
+  const checked = useMemo(() => (sourceText.length ? untraceable(body, sourceText) : { checked: 0, missing: [] as string[] }), [body, sourceText]);
+
+  const components = useMemo(
+    () => ({
+      img: ({ src, alt }: { src?: string | Blob; alt?: string }) => {
+        const url = typeof src === "string" ? mediaUrl(src) : "";
+        return url ? <AnswerImage url={url} alt={alt ?? ""} /> : null;
+      },
+      a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
+        if (href && VIDEO.test(href)) {
+          return <video src={mediaUrl(href)} controls preload="metadata" className="my-2 max-h-[28rem] max-w-full rounded-md border border-line" />;
+        }
+        if (href === "#unverified") {
+          return (
+            <span className="font-medium text-warn" title={t("Could not verify: this source is not in the tool output")}>
+              {children}
+            </span>
+          );
+        }
+        // a link to a file the agent made (a deck, a table): served by the files endpoint, opens as a download
+        if (href && (/^[a-z]:[\\/]/i.test(href) || /^[^:#?\s]+\.(pptx|xlsx|docx|csv|tsv|pdf|png|jpe?g|gif|html|md|txt|zip)$/i.test(href))) {
+          return (
+            <span className="inline-flex flex-wrap items-baseline gap-x-3">
+              <a href={fileUrl(href)} target="_blank" rel="noreferrer">
+                {children}
+              </a>
+              <FileActions path={href} compact />
+            </span>
+          );
+        }
+        const label = Array.isArray(children) ? children.join("") : String(children ?? "");
+        const m = /^\[(\d+)\]$/.exec(label);
+        if (!m || !href) {
+          return (
+            <a href={href} target="_blank" rel="noreferrer">
+              {children}
+            </a>
+          );
+        }
+        const refItem = cited.refs[Number(m[1]) - 1];
+        return <CitationChip href={href} refItem={refItem} meta={refItem ? meta[refItem.key] : undefined} />;
+      },
+    }),
+    [cited.refs, meta, t],
+  );
+
+  const [copied, setCopied] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const section = useRef<HTMLElement>(null);
+  const choose = (v: "up" | "down") => onVote?.(vote === v ? null : v);
+
+  return (
+    <section ref={section} data-answer>
+      {fallback && <p className="mb-1 text-xs text-soft">{t("(no formal answer marker was received; the model's raw output follows)")}</p>}
+      {quick && (
+        <p className="mb-1 text-xs text-soft">
+          {t(
+            "Quick answer: from the model's own knowledge, with no search and no tools run. If you need it checked, say in your question that literature or data should be looked up.",
+          )}
+        </p>
+      )}
+      <div className="md">
+        <Markdown components={components} urlTransform={localPathOk}>
+          {cited.markdown}
+        </Markdown>
+      </div>
+      <FigureGallery items={media} inMarkdown={cited.markdown} />
+      <CheckCard title={t("Problems still open after the correction")} problems={problems} hint={t("The task was sent back once to correct these. Do not rely on the parts they name.")} />
+      {checked.checked > 0 && checked.missing.length > 0 && (
+        <p className="mt-2 text-xs text-warn">
+          {t("Not found in this task's tool output: {list}", { list: checked.missing.join(", ") })}
+        </p>
+      )}
+      <References refs={cited.refs} meta={meta} />
+      <div className="mt-3 flex flex-wrap items-center gap-1 text-sm">
+        <IconButton label={t("Helpful")} onClick={() => choose("up")} active={vote === "up"}>
+          👍
+        </IconButton>
+        <IconButton label={t("Not helpful")} onClick={() => choose("down")} active={vote === "down"}>
+          👎
+        </IconButton>
+        <IconButton
+          label={t("Copy answer")}
+          onClick={async () => {
+            await navigator.clipboard.writeText(text);
+            setCopied(true);
+            setTimeout(() => setCopied(false), 1200);
+          }}
+        >
+          {copied ? "✓" : "⧉"}
+        </IconButton>
+        <details className="group relative">
+          <summary aria-label={t("More actions")} className="cursor-pointer list-none rounded-md px-2 py-1 text-soft hover:bg-card hover:text-ink">
+            ···
+          </summary>
+          <div className="absolute left-0 z-20 mt-1 flex min-w-48 flex-col gap-0.5 rounded-lg border border-line bg-card p-1.5 shadow-lg">
+            {onReview && (
+              <button
+                type="button"
+                onClick={onReview}
+                disabled={reviewing || hasReview}
+                className="rounded-md px-2 py-1 text-left text-soft hover:bg-codebg hover:text-ink disabled:opacity-50"
+              >
+                ☑ {reviewing ? t("Reviewing…") : hasReview ? t("Reviewed") : t("Review")}
+              </button>
+            )}
+            <ExportMenu markdown={cited.markdown} refs={cited.refs} meta={meta} target={section} />
+            <button
+              type="button"
+              onClick={() => setShowSettings((v) => !v)}
+              aria-expanded={showSettings}
+              className={`rounded-md px-2 py-1 text-left hover:bg-codebg hover:text-ink ${showSettings ? "text-accent" : "text-soft"}`}
+            >
+              ⚙ {t("Settings used")}
+            </button>
+            {onFork && (
+              <button type="button" onClick={() => onFork(text)} className="rounded-md px-2 py-1 text-left text-soft hover:bg-codebg hover:text-ink">
+                {t("⑂ Start a new task from here")}
+              </button>
+            )}
+          </div>
+        </details>
+        {onRate && <RatingBar rating={rating} onRate={onRate} />}
+        {callInfo && (
+          <span className="ml-auto truncate text-xs text-soft" title={callDetail || t("What the model calls in this task actually used (reported by the server)")}>
+            {callInfo}
+          </span>
+        )}
+      </div>
+      {showSettings && (
+        <div className="mt-2 rounded-lg border border-line bg-card p-3">
+          <RunSettings taskId={turnId} />
+        </div>
+      )}
+    </section>
+  );
+}

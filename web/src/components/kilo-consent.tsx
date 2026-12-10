@@ -12,7 +12,7 @@ export function KiloConsent({ onAnswered }: { onAnswered: () => void }) {
 
   useEffect(() => {
     listProviders()
-      .then((r) => setKilo(r.providers.find((p) => p.id === "kilo" && p.keyless && !p.consent) ?? null))
+      .then((r) => setKilo(r.providers.find((p) => p.id === "kilo" && p.keyless && p.consent === "") ?? null))
       .catch(() => setKilo(null));
   }, []);
 
@@ -30,7 +30,7 @@ export function KiloConsent({ onAnswered }: { onAnswered: () => void }) {
   }
 
   return (
-    <div className="mb-3 rounded-xl border border-line bg-card p-3 text-sm">
+    <div className="mx-auto mb-3 max-w-3xl rounded-xl border border-line bg-card p-3 text-sm">
       <div className="font-medium">{t("Use free models from Kilo?")}</div>
       <p className="mt-1 text-soft">
         {t("Kilo Gateway gives free models with no account. What you type is sent to Kilo and to the model's maker. Use it for everyday questions, not for unpublished research or patient data. You can change this later in Settings, Models.")}

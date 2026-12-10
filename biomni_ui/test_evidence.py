@@ -1,6 +1,6 @@
 import unittest
 
-from biomni_ui import audit, native_agent
+from biomni_ui.agent import audit, native_agent
 
 
 class EvidenceFromEvents(unittest.TestCase):

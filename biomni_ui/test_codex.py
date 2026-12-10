@@ -1,6 +1,6 @@
 import unittest
 
-from biomni_ui.codex_llm import explain_failure, truncate_at_stop
+from biomni_ui.models.codex_llm import explain_failure, truncate_at_stop
 
 LIMIT = (
     "user\nreply with the single word: ok\n\n"
@@ -38,31 +38,58 @@ if __name__ == "__main__":
     unittest.main()
 
 
-class ModelPolicy(unittest.TestCase):
-    def test_only_luna(self):
-        from biomni_ui.codex_llm import GPT_MODEL, resolve_model
+MEMBERSHIP_SLUGS = [
+    {"slug": "gpt-6-luna", "name": "GPT-6-Luna", "description": "", "efforts": [], "default_effort": "medium", "context_window": None, "priority": 6},
+    {"slug": "gpt-5.6-terra", "name": "GPT-5.6-Terra", "description": "", "efforts": [], "default_effort": "medium", "context_window": None, "priority": 8},
+]
 
+
+class ModelPolicy(unittest.TestCase):
+    def setUp(self):
+        from unittest import mock
+
+        p = mock.patch("biomni_ui.models.chatgpt_api.membership_models", return_value=MEMBERSHIP_SLUGS)
+        p.start()
+        self.addCleanup(p.stop)
+
+    def test_the_membership_models_are_allowed_and_the_default_is_luna(self):
+        from biomni_ui.models.codex_llm import GPT_MODEL, resolve_model
+
+        self.assertEqual(GPT_MODEL, "gpt-6-luna")
         self.assertEqual(resolve_model(None), GPT_MODEL)
         self.assertEqual(resolve_model("default"), GPT_MODEL)
-        self.assertEqual(resolve_model("gpt-6-luna"), "gpt-6-luna")
-        for bad in ("gpt-5.6-terra", "gpt-5", "o3"):
-            with self.assertRaises(ValueError):
+        self.assertEqual(resolve_model("gpt-5.6-terra"), "gpt-5.6-terra")  # offered by this membership
+
+    def test_a_model_the_membership_does_not_offer_is_refused(self):
+        from biomni_ui.models.codex_llm import resolve_model
+
+        for bad in ("gpt-4o", "gpt-5", "o3", "gpt-9-unknown"):
+            with self.assertRaises(ValueError, msg=bad):
                 resolve_model(bad)
 
-    def test_settings_store_luna_for_codex(self):
-        from biomni_ui import settings
+    def test_without_a_readable_list_the_known_models_are_used(self):
+        from unittest import mock
+
+        from biomni_ui.models.codex_llm import FALLBACK_MODELS, allowed_models
+
+        with mock.patch("biomni_ui.models.chatgpt_api.membership_models", side_effect=RuntimeError("not signed in")):
+            self.assertEqual(allowed_models(), FALLBACK_MODELS)
+
+    def test_settings_store_a_codex_model_only_if_the_membership_offers_it(self):
+        from biomni_ui.core import settings
 
         self.assertEqual(settings.check_codex_model("Codex", "default"), "gpt-6-luna")
         self.assertEqual(settings.check_codex_model("Custom", "deepseek/x"), "deepseek/x")
+        self.assertEqual(settings.check_codex_model("Codex", "gpt-5.6-terra"), "gpt-5.6-terra")
         with self.assertRaises(ValueError):
-            settings.check_codex_model("Codex", "gpt-5.6-terra")
+            settings.check_codex_model("Codex", "gpt-4o")
 
 
 class Preamble(unittest.TestCase):
     def test_prompt_forbids_the_cli_own_tools(self):
         from langchain_core.messages import HumanMessage, SystemMessage
 
-        from biomni_ui.codex_llm import render_prompt
+        from biomni_ui.models.codex_llm import render_prompt
 
         text = render_prompt([SystemMessage(content="SYS"), HumanMessage(content="问题")])
         for must in ("NO tools", "do not search the web", "MCP", "Never write <solution> before"):
@@ -77,7 +104,7 @@ class ToolUseGuard(unittest.TestCase):
         # These tests cover the `codex exec` path, so pretend nobody is signed in to the ChatGPT backend.
         from unittest import mock
 
-        p = mock.patch("biomni_ui.chatgpt_api.is_logged_in", return_value=False)
+        p = mock.patch("biomni_ui.models.chatgpt_api.is_logged_in", return_value=False)
         p.start()
         self.addCleanup(p.stop)
 
@@ -85,7 +112,7 @@ class ToolUseGuard(unittest.TestCase):
     JSON_TEXT = '{"type":"item.completed","item":{"type":"agent_message","text":"ok"}}\n'
 
     def test_detects_cli_tools(self):
-        from biomni_ui.codex_llm import cli_tool_uses
+        from biomni_ui.models.codex_llm import cli_tool_uses
 
         self.assertEqual(cli_tool_uses(self.JSON_TOOL), ["command_execution"])
         self.assertEqual(cli_tool_uses(self.JSON_TEXT), [])
@@ -97,7 +124,7 @@ class ToolUseGuard(unittest.TestCase):
         from pathlib import Path
         from unittest import mock
 
-        from biomni_ui.codex_llm import ChatCodex
+        from biomni_ui.models.codex_llm import ChatCodex
 
         prompts = []
 
@@ -106,7 +133,7 @@ class ToolUseGuard(unittest.TestCase):
             Path(cmd[cmd.index("-o") + 1]).write_text("<execute>print(1)</execute>", encoding="utf-8")
             return mock.Mock(returncode=0, stderr="", stdout=outputs[len(prompts) - 1])
 
-        with mock.patch("biomni_ui.codex_llm.subprocess.run", fake), mock.patch("biomni_ui.codex_llm._log_violation") as log:
+        with mock.patch("biomni_ui.models.codex_llm.subprocess.run", fake), mock.patch("biomni_ui.models.codex_llm._log_violation") as log:
             reply = ChatCodex(codex_bin="codex").invoke([("human", "q")])
         return reply, prompts, log
 
@@ -139,7 +166,7 @@ class Activity(unittest.TestCase):
     }
 
     def test_web_search_is_normalised(self):
-        from biomni_ui.codex_llm import normalize_item
+        from biomni_ui.models.codex_llm import normalize_item
 
         n = normalize_item(self.WEB)
         self.assertEqual(n["tool"], "web_search")
@@ -149,7 +176,7 @@ class Activity(unittest.TestCase):
         self.assertEqual(len(n["results"][0]["snippet"]), 400)
 
     def test_mcp_and_shell_items(self):
-        from biomni_ui.codex_llm import normalize_item
+        from biomni_ui.models.codex_llm import normalize_item
 
         m = normalize_item({"type": "mcp_tool_call", "server": "pubmed", "tool": "search_articles",
                             "arguments": {"query": "TP53"}, "result": [{"type": "text", "text": "PMID 1"}]})
@@ -164,7 +191,7 @@ class Activity(unittest.TestCase):
     def test_record_and_drain(self):
         import json
 
-        from biomni_ui.codex_llm import drain_activity, record_activity
+        from biomni_ui.models.codex_llm import drain_activity, record_activity
 
         drain_activity()
         record_activity(json.dumps({"type": "item.completed", "item": self.WEB}) + "\n" + "garbage")
