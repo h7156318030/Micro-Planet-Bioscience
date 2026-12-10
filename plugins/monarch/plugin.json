@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "monarch",
+  "kind": "database",
+  "title": "Monarch knowledge graph",
+  "order": 20,
+  "tools": [
+    {
+      "name": "monarch_search",
+      "function": "biomni_ui.dbtools:monarch_search",
+      "direct": true,
+      "keywords": [
+        "monarch",
+        "phenotype",
+        "表型",
+        "疾病基因",
+        "rare disease",
+        "罕见病"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "monarch_search",
+    "args": {
+      "query": "cystic fibrosis",
+      "max_results": 2
+    }
+  }
+}

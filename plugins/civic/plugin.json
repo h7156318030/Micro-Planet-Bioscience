@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "civic",
+  "kind": "database",
+  "title": "CIViC tumour variants",
+  "order": 12,
+  "tools": [
+    {
+      "name": "civic_gene_variants",
+      "function": "biomni_ui.civic:civic_gene_variants",
+      "direct": true,
+      "keywords": [
+        "civic",
+        "肿瘤变异",
+        "somatic",
+        "体细胞",
+        "cancer variant"
+      ]
+    }
+  ],
+  "probe": {
+    "tool": "civic_gene_variants",
+    "args": {
+      "gene": "EGFR",
+      "max_results": 3
+    }
+  }
+}

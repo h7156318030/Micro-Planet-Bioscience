@@ -1,0 +1,14 @@
+{
+  "schema": 1,
+  "id": "office",
+  "kind": "capability",
+  "title": "办公文档 · Office",
+  "version": "2.0.0",
+  "order": 41,
+  "description": "Word, Excel, PDF, PowerPoint, calendar and table files: make and read documents, fill templates, pull tables out of PDFs, merge and split PDFs, convert tables and documents (Pandoc), and add sections to a Word file.",
+  "code": "tools.py",
+  "skill": "SKILL.md",
+  "settings": [
+    {"key": "dpi", "label": "PDF 页面图片的分辨率（DPI）", "type": "int", "default": 110, "min": 50, "max": 300}
+  ]
+}

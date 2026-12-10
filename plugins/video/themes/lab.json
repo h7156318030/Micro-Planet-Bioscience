@@ -1,0 +1,11 @@
+{
+  "name": "lab",
+  "description": "The app's own palette: warm paper, ink text, one green accent",
+  "paper": "#f4f2ec",
+  "ink": "#1e1c17",
+  "soft": "#6a6555",
+  "accent": "#2b6b5a",
+  "line": "#e6e2d8",
+  "card": "#ffffff",
+  "warn": "#b4552b"
+}

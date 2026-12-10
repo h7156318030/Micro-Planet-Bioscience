@@ -2,6 +2,13 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.4] - 2026-12-10
+
+### Added
+- **Bundled 34 Official Plugins (`plugins/`):** Added all 34 database, knowledge, and capability plugin manifests (including `plugins/office/tools.py`, `plugins/video/`, and 32 scientific database/knowledge descriptors) to both the source repository and desktop installers.
+- **Dynamic Local Port Assignment:** Both the Electron desktop shell and Python launcher now automatically pick free localhost ports when default ports (`18765` / `13001`) are occupied, injecting the active API URL via `/runtime-config.js`.
+- **Automated macOS `.dmg` Builds (Apple Silicon & Intel):** Added a GitHub Actions workflow (`.github/workflows/release-macos.yml`) and portable macOS packaging scripts (`scripts/macos/`) that build, ad-hoc sign, smoke-test, and attach `arm64` and `x64` `.dmg` installers to each release.
+
 ## [v0.1.3] - 2026-12-10
 
 ### Added

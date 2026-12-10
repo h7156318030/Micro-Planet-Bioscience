@@ -41,6 +41,7 @@ workspace/
 web/node_modules/
 web/.next/
 web/out/
+dist-macos-*/
 .ruff_cache/
 
 # OS

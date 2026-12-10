@@ -1,0 +1,58 @@
+{
+  "schema": 1,
+  "id": "literature",
+  "kind": "database",
+  "title": "PubMed and Europe PMC literature",
+  "order": 11,
+  "tools": [
+    {
+      "name": "pubmed_search",
+      "function": "biomni_ui.lit:pubmed_search",
+      "direct": true,
+      "keywords": [
+        "pubmed",
+        "文献",
+        "论文",
+        "综述",
+        "review",
+        "paper",
+        "pmid",
+        "发表"
+      ]
+    },
+    {
+      "name": "europepmc_search",
+      "function": "biomni_ui.lit:europepmc_search",
+      "direct": true,
+      "keywords": [
+        "europe pmc",
+        "europepmc",
+        "preprint",
+        "预印本",
+        "文献",
+        "论文",
+        "综述"
+      ]
+    },
+    {
+      "name": "paper_abstracts",
+      "function": "biomni_ui.lit:paper_abstracts",
+      "direct": true,
+      "keywords": [
+        "摘要",
+        "abstract",
+        "pmid",
+        "doi",
+        "论文",
+        "文献"
+      ]
+    }
+  ],
+  "probe": {
+    "tool": "pubmed_search",
+    "args": {
+      "query": "TP53 cancer",
+      "max_results": 2
+    }
+  }
+}

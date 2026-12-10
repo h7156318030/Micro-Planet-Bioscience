@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "uniprot",
+  "kind": "database",
+  "title": "UniProt proteins",
+  "order": 6,
+  "tools": [
+    {
+      "name": "uniprot_lookup",
+      "function": "biomni_ui.dbtools:uniprot_lookup",
+      "direct": true,
+      "keywords": [
+        "uniprot",
+        "蛋白",
+        "protein",
+        "功能域",
+        "亚细胞"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "uniprot_lookup",
+    "args": {
+      "query": "P01732",
+      "max_results": 2
+    }
+  }
+}

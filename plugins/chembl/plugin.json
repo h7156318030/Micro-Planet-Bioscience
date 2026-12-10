@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "chembl",
+  "kind": "database",
+  "title": "ChEMBL compound activity",
+  "order": 4,
+  "tools": [
+    {
+      "name": "chembl_target_compounds",
+      "function": "biomni_ui.dbtools:chembl_target_compounds",
+      "direct": true,
+      "keywords": [
+        "chembl",
+        "化合物",
+        "compound",
+        "ic50",
+        "活性",
+        "抑制剂"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "chembl_target_compounds",
+    "args": {
+      "target": "EGFR",
+      "max_results": 3
+    }
+  }
+}

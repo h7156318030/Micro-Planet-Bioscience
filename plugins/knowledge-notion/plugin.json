@@ -1,0 +1,10 @@
+{
+  "schema": 1,
+  "id": "knowledge-notion",
+  "kind": "knowledge",
+  "title": "Notion pages",
+  "order": 303,
+  "description": "Notion pages you shared with the integration. Read only when you press Sync; the token stays on this computer.",
+  "kb_kind": "page",
+  "requires": "notion_token"
+}

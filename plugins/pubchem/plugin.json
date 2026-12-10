@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "pubchem",
+  "kind": "database",
+  "title": "PubChem compounds",
+  "order": 15,
+  "tools": [
+    {
+      "name": "pubchem_compound",
+      "function": "biomni_ui.dbtools:pubchem_compound",
+      "direct": true,
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "pubchem_compound",
+    "args": {
+      "name": "aspirin"
+    }
+  }
+}

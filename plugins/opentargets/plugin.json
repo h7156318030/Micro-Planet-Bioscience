@@ -1,0 +1,42 @@
+{
+  "schema": 1,
+  "id": "opentargets",
+  "kind": "database",
+  "title": "Open Targets associations and druggability",
+  "order": 5,
+  "tools": [
+    {
+      "name": "open_targets",
+      "function": "biomni_ui.dbtools:open_targets",
+      "direct": true,
+      "keywords": [
+        "open targets",
+        "opentargets",
+        "靶点",
+        "疾病关联",
+        "关联疾病",
+        "target-disease"
+      ],
+      "cached": true
+    },
+    {
+      "name": "target_tractability",
+      "function": "biomni_ui.dbtools:target_tractability",
+      "direct": true,
+      "keywords": [
+        "成药",
+        "tractab",
+        "druggab",
+        "可成药"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "open_targets",
+    "args": {
+      "query": "B-cell acute lymphoblastic leukemia",
+      "top": 3
+    }
+  }
+}

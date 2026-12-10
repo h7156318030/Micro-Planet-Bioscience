@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "jaspar",
+  "kind": "database",
+  "title": "JASPAR transcription-factor profiles",
+  "order": 27,
+  "tools": [
+    {
+      "name": "jaspar_matrices",
+      "function": "biomni_ui.dbtools:jaspar_matrices",
+      "direct": true,
+      "keywords": [
+        "jaspar",
+        "motif",
+        "结合位点",
+        "binding motif",
+        "结合谱"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "jaspar_matrices",
+    "args": {
+      "tf": "TP53",
+      "max_results": 2
+    }
+  }
+}

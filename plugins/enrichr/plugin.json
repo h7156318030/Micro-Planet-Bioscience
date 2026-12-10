@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "enrichr",
+  "kind": "database",
+  "title": "Enrichr gene-set enrichment",
+  "order": 18,
+  "tools": [
+    {
+      "name": "enrichr_enrichment",
+      "function": "biomni_ui.dbtools:enrichr_enrichment",
+      "direct": true,
+      "keywords": [
+        "enrich",
+        "富集",
+        "gene set",
+        "基因集",
+        "go term",
+        "over-representation",
+        "富集分析"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "enrichr_enrichment",
+    "args": {
+      "genes": "TP53, BRCA1, EGFR, KRAS, MYC"
+    }
+  }
+}

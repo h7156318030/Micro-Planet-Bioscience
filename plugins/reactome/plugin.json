@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "id": "reactome",
+  "kind": "database",
+  "title": "Reactome pathways",
+  "order": 10,
+  "tools": [
+    {
+      "name": "reactome_pathways",
+      "function": "biomni_ui.dbtools:reactome_pathways",
+      "direct": true,
+      "keywords": [
+        "reactome",
+        "通路",
+        "pathway"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "reactome_pathways",
+    "args": {
+      "gene_or_term": "TP53",
+      "max_results": 3
+    }
+  }
+}

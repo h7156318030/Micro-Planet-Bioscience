@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "gnomad",
+  "kind": "database",
+  "title": "gnomAD gene constraint",
+  "order": 1,
+  "tools": [
+    {
+      "name": "gnomad_constraint",
+      "function": "biomni_ui.dbtools:gnomad_constraint",
+      "direct": true,
+      "keywords": [
+        "gnomad",
+        "pli",
+        "loeuf",
+        "约束",
+        "constraint",
+        "missense",
+        "lof"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "gnomad_constraint",
+    "args": {
+      "gene": "TP53"
+    }
+  }
+}

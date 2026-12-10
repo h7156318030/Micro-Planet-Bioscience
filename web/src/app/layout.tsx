@@ -21,6 +21,8 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex h-full" suppressHydrationWarning>
         {/* S5-5: the look is set before the first paint, from the cached setting and the system (no flash of the wrong theme) */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />
+        {/* Desktop launcher injects window.__MPB_API__ here when dynamic local ports are used */}
+        <script src="/runtime-config.js" />
         <I18nProvider>
           <ThemeSync />
           <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col">

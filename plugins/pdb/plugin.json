@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "pdb",
+  "kind": "database",
+  "title": "PDB structures and AlphaFold DB predictions",
+  "order": 14,
+  "tools": [
+    {
+      "name": "pdb_structures",
+      "function": "biomni_ui.dbtools:pdb_structures",
+      "direct": true,
+      "cached": true
+    },
+    {
+      "name": "alphafold_structure",
+      "function": "biomni_ui.dbtools:alphafold_structure",
+      "direct": true,
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "pdb_structures",
+    "args": {
+      "query": "TP53",
+      "max_results": 2
+    }
+  }
+}

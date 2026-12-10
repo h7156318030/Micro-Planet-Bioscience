@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "geo",
+  "kind": "database",
+  "title": "GEO dataset search",
+  "order": 8,
+  "tools": [
+    {
+      "name": "geo_search",
+      "function": "biomni_ui.dbtools:geo_search",
+      "direct": true,
+      "keywords": [
+        "geo",
+        "表达数据集",
+        "gds",
+        "数据集检索"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "geo_search",
+    "args": {
+      "query": "CAR-T",
+      "max_results": 2
+    }
+  }
+}

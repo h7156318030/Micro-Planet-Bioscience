@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "dgidb",
+  "kind": "database",
+  "title": "DGIdb drug-gene interactions",
+  "order": 17,
+  "tools": [
+    {
+      "name": "dgidb_interactions",
+      "function": "biomni_ui.dbtools:dgidb_interactions",
+      "direct": true,
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "dgidb_interactions",
+    "args": {
+      "gene": "EGFR",
+      "max_results": 3
+    }
+  }
+}

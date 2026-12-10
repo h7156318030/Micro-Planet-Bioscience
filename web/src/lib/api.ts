@@ -3,6 +3,10 @@ import { tr } from "@/lib/i18n";
 /** Where the backend is. On this computer it is 127.0.0.1; when the page was opened from another device (remote access, Settings → Connections),
  *  the backend is on the same address the page came from, on port 8765. NEXT_PUBLIC_API overrides both. */
 export function apiBase(): string {
+  if (typeof window !== "undefined") {
+    const runtimeApi = (window as unknown as { __MPB_API__?: string }).__MPB_API__;
+    if (runtimeApi) return runtimeApi;
+  }
   if (process.env.NEXT_PUBLIC_API) return process.env.NEXT_PUBLIC_API;
   if (typeof window === "undefined") return "http://127.0.0.1:8765";
   const h = window.location.hostname;

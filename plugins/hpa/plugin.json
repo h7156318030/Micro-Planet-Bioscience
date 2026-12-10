@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "hpa",
+  "kind": "database",
+  "title": "Human Protein Atlas tissue expression",
+  "order": 22,
+  "tools": [
+    {
+      "name": "hpa_expression",
+      "function": "biomni_ui.dbtools:hpa_expression",
+      "direct": true,
+      "keywords": [
+        "human protein atlas",
+        "protein atlas",
+        "hpa",
+        "组织表达",
+        "组织特异",
+        "tissue expression"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "hpa_expression",
+    "args": {
+      "gene": "TP53"
+    }
+  }
+}

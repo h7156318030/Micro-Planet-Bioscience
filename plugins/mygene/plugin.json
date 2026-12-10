@@ -1,0 +1,33 @@
+{
+  "schema": 1,
+  "id": "mygene",
+  "kind": "database",
+  "title": "MyGene.info gene identifiers",
+  "order": 21,
+  "tools": [
+    {
+      "name": "mygene_lookup",
+      "function": "biomni_ui.dbtools:mygene_lookup",
+      "direct": true,
+      "keywords": [
+        "mygene",
+        "entrez",
+        "基因 id",
+        "基因id",
+        "gene id",
+        "ensembl id",
+        "标识符",
+        "id 转换",
+        "identifier"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "mygene_lookup",
+    "args": {
+      "query": "TP53",
+      "max_results": 2
+    }
+  }
+}

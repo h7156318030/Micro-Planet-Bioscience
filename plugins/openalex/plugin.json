@@ -1,0 +1,22 @@
+{
+  "schema": 1,
+  "id": "openalex",
+  "kind": "database",
+  "title": "OpenAlex scholarly works",
+  "order": 16,
+  "tools": [
+    {
+      "name": "openalex_works",
+      "function": "biomni_ui.dbtools:openalex_works",
+      "direct": true,
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "openalex_works",
+    "args": {
+      "query": "TP53",
+      "max_results": 2
+    }
+  }
+}

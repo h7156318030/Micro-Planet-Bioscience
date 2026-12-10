@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "cbioportal",
+  "kind": "database",
+  "title": "cBioPortal cancer genomics studies",
+  "order": 23,
+  "tools": [
+    {
+      "name": "cbioportal_studies",
+      "function": "biomni_ui.dbtools:cbioportal_studies",
+      "direct": true,
+      "keywords": [
+        "cbioportal",
+        "tcga",
+        "癌症基因组",
+        "cancer genomics",
+        "队列",
+        "cohort"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "cbioportal_studies",
+    "args": {
+      "keyword": "breast",
+      "max_results": 2
+    }
+  }
+}

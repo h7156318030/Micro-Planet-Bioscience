@@ -1,0 +1,29 @@
+{
+  "schema": 1,
+  "id": "string",
+  "kind": "database",
+  "title": "STRING protein interactions",
+  "order": 9,
+  "tools": [
+    {
+      "name": "string_interactions",
+      "function": "biomni_ui.dbtools:string_interactions",
+      "direct": true,
+      "keywords": [
+        "string",
+        "相互作用",
+        "互作",
+        "interaction",
+        "partner"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "string_interactions",
+    "args": {
+      "gene": "TP53",
+      "limit": 3
+    }
+  }
+}

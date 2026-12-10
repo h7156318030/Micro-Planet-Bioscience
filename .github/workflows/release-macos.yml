@@ -1,0 +1,73 @@
+name: Build macOS DMG
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the macOS DMG files to (e.g. v0.1.4)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-15
+            arch: arm64
+          - runner: macos-15-intel
+            arch: x64
+
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag || github.ref }}
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Resolve release version
+        id: ver
+        run: |
+          TAG="${{ inputs.tag || github.ref_name }}"
+          VERSION="${TAG#v}"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and smoke-test macOS DMG (${{ matrix.arch }})
+        run: |
+          chmod +x scripts/macos/build-macos.sh
+          bash scripts/macos/build-macos.sh "${{ steps.ver.outputs.version }}" "${{ matrix.arch }}"
+
+      - name: Upload DMG to GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          TAG="${{ steps.ver.outputs.tag }}"
+          VER="${{ steps.ver.outputs.version }}"
+          DMG="dist-macos-${{ matrix.arch }}/MicroPlanetBioscience-${VER}-macOS-${{ matrix.arch }}.dmg"
+          SHA="${DMG}.sha256"
+          # Ensure release exists (wait briefly if tag push and local release creation race)
+          for i in 1 2 3 4 5; do
+            if gh release view "${TAG}" >/dev/null 2>&1; then
+              break
+            fi
+            sleep 10
+          done
+          if ! gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release create "${TAG}" --title "Micro-Planet Bioscience ${TAG}" --generate-notes
+          fi
+          gh release upload "${TAG}" "${DMG}" "${SHA}" --clobber

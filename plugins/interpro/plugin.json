@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "interpro",
+  "kind": "database",
+  "title": "InterPro protein domains",
+  "order": 25,
+  "tools": [
+    {
+      "name": "interpro_domains",
+      "function": "biomni_ui.dbtools:interpro_domains",
+      "direct": true,
+      "keywords": [
+        "interpro",
+        "domain",
+        "结构域",
+        "家族",
+        "protein family",
+        "功能域"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "interpro_domains",
+    "args": {
+      "uniprot": "P04637",
+      "max_results": 3
+    }
+  }
+}

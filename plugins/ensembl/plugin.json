@@ -1,0 +1,21 @@
+{
+  "schema": 1,
+  "id": "ensembl",
+  "kind": "database",
+  "title": "Ensembl human gene records",
+  "order": 13,
+  "tools": [
+    {
+      "name": "ensembl_gene",
+      "function": "biomni_ui.dbtools:ensembl_gene",
+      "direct": true,
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "ensembl_gene",
+    "args": {
+      "gene": "TP53"
+    }
+  }
+}

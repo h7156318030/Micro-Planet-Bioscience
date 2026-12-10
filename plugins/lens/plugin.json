@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "lens",
+  "kind": "database",
+  "title": "Lens.org patents",
+  "order": 28,
+  "tools": [
+    {
+      "name": "lens_patent_search",
+      "function": "biomni_ui.dbtools:lens_patent_search",
+      "direct": true,
+      "keywords": [
+        "patent",
+        "专利",
+        "lens",
+        "发明",
+        "专利检索",
+        "invention"
+      ]
+    }
+  ],
+  "probe": {
+    "tool": "lens_patent_search",
+    "args": {
+      "query": "CRISPR base editing",
+      "max_results": 2
+    }
+  },
+  "requires": "lens_token"
+}

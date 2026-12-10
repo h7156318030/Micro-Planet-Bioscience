@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "knowledge-files",
+  "kind": "knowledge",
+  "title": "Local folders (your library)",
+  "order": 302,
+  "description": "The folders on this computer that you added to your library: documents, notes and data files, indexed so the agent can search and read them. Switch it off to keep them out of answers without removing the folders.",
+  "kb_kind": "file"
+}

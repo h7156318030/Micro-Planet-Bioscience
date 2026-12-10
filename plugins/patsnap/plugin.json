@@ -1,0 +1,11 @@
+{
+  "schema": 1,
+  "id": "patsnap",
+  "kind": "mcp",
+  "title": "PatSnap patent search (智慧芽)",
+  "order": 101,
+  "url": "",
+  "header": "Authorization",
+  "key_param": "apikey",
+  "note": "PatSnap gives each MCP server its own address. In your PatSnap account (open.patsnap.com, MCP servers, the server's Connect panel), copy the address and paste it here, with your key in the Key field. The key is sent as the apikey parameter, as PatSnap asks. Uses your PatSnap quota."
+}

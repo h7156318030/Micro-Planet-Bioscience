@@ -1,0 +1,28 @@
+{
+  "schema": 1,
+  "id": "gtex",
+  "kind": "database",
+  "title": "GTEx tissue expression",
+  "order": 7,
+  "tools": [
+    {
+      "name": "gtex_expression",
+      "function": "biomni_ui.dbtools:gtex_expression",
+      "direct": true,
+      "keywords": [
+        "gtex",
+        "表达",
+        "expression",
+        "组织表达"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "gtex_expression",
+    "args": {
+      "gene": "TP53",
+      "top": 3
+    }
+  }
+}

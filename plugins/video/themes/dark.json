@@ -1,0 +1,11 @@
+{
+  "name": "dark",
+  "description": "Dark background for a projected talk in a dark room",
+  "paper": "#131310",
+  "ink": "#eeeadf",
+  "soft": "#a8a290",
+  "accent": "#79c5aa",
+  "line": "#333229",
+  "card": "#21211b",
+  "warn": "#e6935f"
+}

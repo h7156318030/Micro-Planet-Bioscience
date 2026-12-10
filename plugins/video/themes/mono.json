@@ -1,0 +1,11 @@
+{
+  "name": "mono",
+  "description": "Black and white, for a printed handout or a journal's own style",
+  "paper": "#ffffff",
+  "ink": "#111111",
+  "soft": "#555555",
+  "accent": "#111111",
+  "line": "#dddddd",
+  "card": "#f2f2f2",
+  "warn": "#aa3300"
+}

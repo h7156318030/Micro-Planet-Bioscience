@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "openfda",
+  "kind": "database",
+  "title": "openFDA adverse events and labels",
+  "order": 3,
+  "tools": [
+    {
+      "name": "fda_adverse_events",
+      "function": "biomni_ui.dbtools:fda_adverse_events",
+      "direct": true,
+      "keywords": [
+        "不良反应",
+        "不良事件",
+        "adverse",
+        "faers",
+        "openfda",
+        "药物安全"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "fda_adverse_events",
+    "args": {
+      "drug": "aspirin",
+      "top": 3
+    }
+  }
+}

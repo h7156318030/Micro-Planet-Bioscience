@@ -1,0 +1,9 @@
+{
+  "schema": 1,
+  "id": "knowledge-papers",
+  "kind": "knowledge",
+  "title": "Paper library",
+  "order": 301,
+  "description": "The papers you saved, with their key-facts cards and full text when you have them.",
+  "kb_kind": "paper"
+}

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "encode",
+  "kind": "database",
+  "title": "ENCODE functional genomics experiments",
+  "order": 24,
+  "tools": [
+    {
+      "name": "encode_experiments",
+      "function": "biomni_ui.dbtools:encode_experiments",
+      "direct": true,
+      "keywords": [
+        "encode",
+        "chip-seq",
+        "atac",
+        "调控元件",
+        "增强子",
+        "enhancer",
+        "转录因子",
+        "transcription factor"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "encode_experiments",
+    "args": {
+      "query": "CTCF",
+      "max_results": 2
+    }
+  }
+}

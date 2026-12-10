@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "id": "ols",
+  "kind": "database",
+  "title": "EBI Ontology Lookup Service",
+  "order": 19,
+  "tools": [
+    {
+      "name": "ols_search",
+      "function": "biomni_ui.dbtools:ols_search",
+      "direct": true,
+      "keywords": [
+        "ontology",
+        "本体",
+        "ols",
+        "标准术语",
+        "标准 id",
+        "mondo",
+        "uberon",
+        "efo"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "ols_search",
+    "args": {
+      "query": "diabetes",
+      "max_results": 2
+    }
+  }
+}

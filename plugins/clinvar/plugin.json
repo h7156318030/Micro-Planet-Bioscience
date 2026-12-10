@@ -1,0 +1,30 @@
+{
+  "schema": 1,
+  "id": "clinvar",
+  "kind": "database",
+  "title": "ClinVar variant classifications",
+  "order": 26,
+  "tools": [
+    {
+      "name": "clinvar_variants",
+      "function": "biomni_ui.dbtools:clinvar_variants",
+      "direct": true,
+      "keywords": [
+        "clinvar",
+        "致病",
+        "pathogenic",
+        "变异分类",
+        "variant classification",
+        "临床意义"
+      ],
+      "cached": true
+    }
+  ],
+  "probe": {
+    "tool": "clinvar_variants",
+    "args": {
+      "gene": "BRCA1",
+      "max_results": 2
+    }
+  }
+}
