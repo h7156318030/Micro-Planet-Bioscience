@@ -102,13 +102,13 @@ Micro-Planet Bioscience builds on Stanford SNAP Lab's [Biomni](https://github.co
 
 ## Quick Start
 
-### Windows (Recommended — One-Click Installer)
+### Windows & macOS (Recommended — Desktop Installers)
 
-1. Download **`MicroPlanetBioscience-Setup-*.exe`** from the [**Latest Release**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) (Windows 10 / 11; per-user install, no administrator rights needed).
-2. Launch **Micro-Planet Bioscience** from the Start menu.
-3. Choose whether to enable free Kilo Gateway models on first run, or add your own provider / local Ollama in **Settings → Models**.
+- **Windows (10 / 11):** Download **`MicroPlanetBioscience-Setup-*.exe`** from the [**Latest Release**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) (per-user install, no administrator rights needed).
+- **macOS (Apple Silicon & Intel):** Download **`MicroPlanetBioscience-*-macOS-arm64.dmg`** (M-series) or **`MicroPlanetBioscience-*-macOS-x64.dmg`** (Intel), open it, and drag **Micro-Planet Bioscience** into **Applications**.
+- Launch **Micro-Planet Bioscience**, choose whether to enable free Kilo Gateway models on first run (or add your own provider / local Ollama in **Settings → Models**), and optionally install scientific extension packs (`analysis`, `genomics`, `office-extra`) right inside the app.
 
-*(The installer is currently unsigned; if Windows SmartScreen prompts, choose **More info → Run anyway**.)*
+*(Installers are currently self-signed / unsigned; on Windows SmartScreen choose **More info → Run anyway**, and on macOS right-click → **Open** on first launch.)*
 
 ### From Source (Windows, macOS, or Linux)
 

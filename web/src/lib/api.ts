@@ -2311,7 +2311,22 @@ export const setPipelineProfile = (profile: string) => send<{ profile: string }>
 export type OptionalPython = { id: string; pip: string; title: string; why: string; note: string; installed: boolean; version: string };
 export type OptionalUnavailable = { id: string; title: string; why: string; reason: string; way: string };
 export type OptionalCli = { id: string; exe: string; title: string; why: string; page: string; windows: string; found: string };
+export type OptionalPack = {
+  id: string;
+  title: string;
+  why: string;
+  download_mb: number;
+  packages: string[];
+  installed_packages: string[];
+  missing_packages: string[];
+  installed: boolean;
+  partial: boolean;
+};
+export type OptionalMirror = { id: string; label: string; url: string };
 export type OptionalListing = {
+  packs?: OptionalPack[];
+  mirrors?: OptionalMirror[];
+  packages_dir?: string;
   python: OptionalPython[];
   unavailable: OptionalUnavailable[];
   cli: OptionalCli[];
@@ -2320,8 +2335,9 @@ export type OptionalListing = {
   bin_folder: string;
 };
 export const getOptional = () => get<OptionalListing>("/api/optional");
-export const previewOptional = (ids: string[]) => send<{ ok: boolean; would_install: string[]; output: string }>("POST", "/api/optional/preview", { ids, confirm: false });
-export const installOptional = (ids: string[]) => send<{ state: string; log: string[] }>("POST", "/api/optional/install", { ids, confirm: true });
+export const previewOptional = (ids: string[], mirror = "official") => send<{ ok: boolean; would_install: string[]; output: string }>("POST", "/api/optional/preview", { ids, confirm: false, mirror });
+export const installOptional = (ids: string[], mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/install", { ids, confirm: true, mirror });
+export const installOptionalPack = (pack_id: string, mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/packs/install", { pack_id, confirm: true, mirror });
 export const mountOptionalFolder = (path: string, add: boolean) => send<{ folders: string[] }>("POST", "/api/optional/folders", { path, add });
 
 /** A component the app downloads or deploys on request (biomni_ui/store/components.py). */

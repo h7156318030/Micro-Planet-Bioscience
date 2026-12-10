@@ -94,5 +94,40 @@ class MountedFolders(unittest.TestCase):
             self.assertTrue((tools / "plink2.exe").exists())
 
 
+class ExtensionPacks(unittest.TestCase):
+    def setUp(self):
+        op._jobs.clear()
+
+    def test_packs_report_missing_partial_and_installed_states(self):
+        with mock.patch.object(op, "installed_version", side_effect=lambda n: "1.0" if n in ("matplotlib", "scipy") else ""):
+            got = op.listing()
+        by = {p["id"]: p for p in got["packs"]}
+        self.assertTrue(by["analysis"]["partial"])
+        self.assertFalse(by["analysis"]["installed"])
+        self.assertEqual(by["analysis"]["installed_packages"], ["matplotlib", "scipy"])
+        self.assertIn("lifelines", by["analysis"]["missing_packages"])
+        self.assertFalse(by["genomics"]["partial"])
+        self.assertFalse(by["genomics"]["installed"])
+        self.assertTrue(any(m["id"] == "tuna" for m in got["mirrors"]))
+
+    def test_pack_install_requires_confirmation_and_uses_mirror_and_target(self):
+        seen = []
+
+        def fake_pip(args, timeout):
+            seen.append(args)
+            return 0, "Successfully installed matplotlib"
+
+        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp, mock.patch.object(op, "PACKAGES_DIR", Path(tmp) / "packages"), mock.patch.object(op, "installed_version", return_value=""):
+            with self.assertRaises(ValueError):
+                op.install_pack("analysis", confirmed=False, pip=fake_pip)
+            with self.assertRaises(ValueError):
+                op.install_pack("does-not-exist", confirmed=True, pip=fake_pip)
+            st = op.install_pack("analysis", confirmed=True, mirror="tuna", pip=fake_pip, wait=True)
+        self.assertEqual(st["state"], "done")
+        self.assertIn("--target", seen[0])
+        self.assertIn("https://pypi.tuna.tsinghua.edu.cn/simple", seen[0])
+        self.assertIn("matplotlib", seen[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -2,6 +2,13 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.5] - 2026-12-10
+
+### Added
+- **In-App Scientific Extension Pack Installer:** One-click installation from Settings / Resource Center for three curated scientific bundles (`analysis`: matplotlib/scipy/scikit-learn/statsmodels/lifelines; `genomics`: scanpy/pydeseq2/gseapy/rdkit/primer3-py; `office-extra`: python-pptx/XlsxWriter/pymupdf/tooluniverse) without bloating the base desktop installer.
+- **Persistent User Package Storage (`ui_data/packages/`):** Installed extension packs are saved inside the local user data folder and automatically loaded on startup (`biomni_ui/__init__.py` and Windows/macOS launchers), surviving app upgrades and reinstalls.
+- **Selectable PyPI Mirrors:** Built-in download source selector supporting Official PyPI, Tsinghua Mirror, and Aliyun Mirror for fast, reliable downloads worldwide and in mainland China, with full English / 中文 UI support.
+
 ## [v0.1.4] - 2026-12-10
 
 ### Added

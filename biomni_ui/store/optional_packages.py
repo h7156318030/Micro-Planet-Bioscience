@@ -13,6 +13,7 @@ The package list was checked against PyPI on 2026-11-24 (a wheel for Python 3.12
 
 from __future__ import annotations
 
+import importlib
 import importlib.metadata
 import json
 import os
@@ -28,6 +29,37 @@ from typing import Any, Callable
 ROOT = Path(__file__).resolve().parent.parent.parent
 STORE = ROOT / "ui_data" / "optional_tools.json"
 BIN = ROOT / "ui_data" / "tools_bin"
+PACKAGES_DIR = ROOT / "ui_data" / "packages"
+
+MIRRORS: list[dict[str, str]] = [
+    {"id": "official", "label": "Official PyPI (pypi.org)", "url": ""},
+    {"id": "tuna", "label": "Tsinghua Mirror (China, fast)", "url": "https://pypi.tuna.tsinghua.edu.cn/simple"},
+    {"id": "aliyun", "label": "Aliyun Mirror (China, fast)", "url": "https://mirrors.aliyun.com/pypi/simple/"},
+]
+
+PACKS: list[dict[str, Any]] = [
+    {
+        "id": "analysis",
+        "title": "Analysis & Plotting Pack",
+        "why": "Charts, volcano and Kaplan-Meier survival plots, statistical tests, meta-analysis, and machine learning.",
+        "download_mb": 120,
+        "packages": ["matplotlib", "scipy", "scikit-learn", "statsmodels", "lifelines"],
+    },
+    {
+        "id": "genomics",
+        "title": "Genomics, Single-Cell & Cheminformatics Pack",
+        "why": "Single-cell RNA-seq (Scanpy), bulk RNA-seq DESeq2 (PyDESeq2), pathway enrichment (GSEApy), molecular chemistry (RDKit), and PCR primer design.",
+        "download_mb": 180,
+        "packages": ["scanpy", "pydeseq2", "gseapy", "rdkit", "primer3-py"],
+    },
+    {
+        "id": "office-extra",
+        "title": "Extended Office, PDF Annotation & ToolUniverse Pack",
+        "why": "Editable PowerPoint slide decks (python-pptx), Excel charts (XlsxWriter), in-app PDF highlighting and rendering (PyMuPDF), and 2,700+ ToolUniverse scientific tools.",
+        "download_mb": 150,
+        "packages": ["python-pptx", "XlsxWriter", "pymupdf", "tooluniverse"],
+    },
+]
 
 PYTHON: list[dict[str, str]] = [
     {"id": "lazyslide", "pip": "lazyslide", "title": "LazySlide", "why": "Whole-slide pathology images with scverse-style analysis (in the open-source Biomni library list).", "note": ""},
@@ -86,7 +118,14 @@ def installed_version(pip_name: str) -> str:
     try:
         return importlib.metadata.version(pip_name)
     except importlib.metadata.PackageNotFoundError:
-        return ""
+        pass
+    if PACKAGES_DIR.is_dir():
+        want = _norm(pip_name)
+        for dist in importlib.metadata.distributions(path=[str(PACKAGES_DIR)]):
+            name = dist.metadata.get("Name") or ""
+            if _norm(name) == want:
+                return dist.version or "installed"
+    return ""
 
 
 def _read() -> dict[str, Any]:
@@ -128,6 +167,21 @@ def _which(exe: str) -> str:
     return shutil.which(exe, path=path) or ""
 
 
+def _pack_views() -> list[dict[str, Any]]:
+    out = []
+    for p in PACKS:
+        installed_pkgs = [pkg for pkg in p["packages"] if installed_version(pkg)]
+        missing_pkgs = [pkg for pkg in p["packages"] if pkg not in installed_pkgs]
+        out.append({
+            **p,
+            "installed_packages": installed_pkgs,
+            "missing_packages": missing_pkgs,
+            "installed": len(missing_pkgs) == 0,
+            "partial": len(installed_pkgs) > 0 and len(missing_pkgs) > 0,
+        })
+    return out
+
+
 def listing() -> dict[str, Any]:
     py = []
     for e in PYTHON:
@@ -139,7 +193,17 @@ def listing() -> dict[str, Any]:
         cli.append({**e, "found": found})
     with _lock:
         jobs = {k: {"state": v["state"], "log": list(v["log"])} for k, v in _jobs.items()}
-    return {"python": py, "unavailable": UNAVAILABLE, "cli": cli, "folders": folders(), "jobs": jobs, "bin_folder": str(BIN)}
+    return {
+        "packs": _pack_views(),
+        "mirrors": MIRRORS,
+        "packages_dir": str(PACKAGES_DIR),
+        "python": py,
+        "unavailable": UNAVAILABLE,
+        "cli": cli,
+        "folders": folders(),
+        "jobs": jobs,
+        "bin_folder": str(BIN),
+    }
 
 
 def _pip(args: list[str], timeout: int) -> tuple[int, str]:
@@ -157,15 +221,33 @@ def _names(ids: list[str]) -> list[str]:
     return [known[i] for i in ids]
 
 
-def preview(ids: list[str], pip: Callable[[list[str], int], tuple[int, str]] | None = None) -> dict[str, Any]:
+def _mirror_args(mirror: str) -> list[str]:
+    entry = next((m for m in MIRRORS if m["id"] == (mirror or "official")), None)
+    if entry and entry["url"]:
+        return ["-i", entry["url"], "--timeout", "60"]
+    return []
+
+
+def _activate_packages_dir() -> None:
+    if PACKAGES_DIR.is_dir():
+        p = str(PACKAGES_DIR)
+        if p not in sys.path:
+            sys.path.insert(0, p)
+        cur = os.environ.get("PYTHONPATH", "")
+        if p not in cur.split(os.pathsep):
+            os.environ["PYTHONPATH"] = f"{p}{os.pathsep}{cur}" if cur else p
+        importlib.invalidate_caches()
+
+
+def preview(ids: list[str], pip: Callable[[list[str], int], tuple[int, str]] | None = None, mirror: str = "official") -> dict[str, Any]:
     """What pip would install for these, without installing anything (`pip install --dry-run`): the packages with versions."""
     names = _names(ids)
-    code, out = (pip or _pip)(["install", "--dry-run", "--no-input", "--disable-pip-version-check", *names], 240)
+    code, out = (pip or _pip)(["install", "--dry-run", "--no-input", "--disable-pip-version-check", *_mirror_args(mirror), *names], 240)
     would = re.search(r"Would install (.+)", out)
     return {"ok": code == 0, "would_install": would.group(1).split() if would else [], "output": out[-1500:] if code != 0 else ""}
 
 
-def install(ids: list[str], confirmed: bool, pip: Callable[[list[str], int], tuple[int, str]] | None = None, wait: bool = False) -> dict[str, Any]:
+def install(ids: list[str], confirmed: bool, pip: Callable[[list[str], int], tuple[int, str]] | None = None, wait: bool = False, mirror: str = "official") -> dict[str, Any]:
     """Install the chosen packages in the background. Raises ValueError with a readable reason when not confirmed or already running."""
     names = _names(ids)
     if not confirmed:
@@ -177,7 +259,7 @@ def install(ids: list[str], confirmed: bool, pip: Callable[[list[str], int], tup
 
     def work() -> None:
         try:
-            code, out = (pip or _pip)(["install", "--no-input", "--disable-pip-version-check", *names], 1800)
+            code, out = (pip or _pip)(["install", "--no-input", "--disable-pip-version-check", *_mirror_args(mirror), *names], 1800)
             with _lock:
                 _jobs["python"]["log"].extend(line for line in out.splitlines()[-25:] if line.strip())
                 _jobs["python"]["state"] = "done" if code == 0 else "failed"
@@ -188,6 +270,63 @@ def install(ids: list[str], confirmed: bool, pip: Callable[[list[str], int], tup
                 _jobs["python"]["log"].append(f"{type(e).__name__}: {str(e)[:200]}")
 
     t = threading.Thread(target=work, daemon=True, name="optional-pip")
+    t.start()
+    if wait:
+        t.join(30)
+    with _lock:
+        j = _jobs["python"]
+        return {"state": j["state"], "log": list(j["log"])}
+
+
+def install_pack(pack_id: str, confirmed: bool, mirror: str = "official", pip: Callable[[list[str], int], tuple[int, str]] | None = None, wait: bool = False) -> dict[str, Any]:
+    """Install a curated scientific extension pack into ui_data/packages (persisted across app upgrades)."""
+    pack = next((p for p in PACKS if p["id"] == pack_id), None)
+    if pack is None:
+        raise ValueError(f"Unknown pack: {pack_id}")
+    if not confirmed:
+        raise ValueError("Confirm the install first.")
+    missing = [pkg for pkg in pack["packages"] if not installed_version(pkg)]
+    if not missing:
+        return {"state": "done", "log": [f"Pack '{pack['title']}' is already installed."]}
+    with _lock:
+        if _jobs.get("python", {}).get("state") == "running":
+            raise ValueError("An install is already running.")
+        _jobs["python"] = {
+            "state": "running",
+            "log": [f"Installing pack '{pack['title']}' into {PACKAGES_DIR}", f"$ pip install {' '.join(missing)}"],
+            "started": time.time(),
+        }
+
+    def work() -> None:
+        try:
+            PACKAGES_DIR.mkdir(parents=True, exist_ok=True)
+            args = [
+                "install",
+                "--no-input",
+                "--disable-pip-version-check",
+                "--upgrade",
+                "--target",
+                str(PACKAGES_DIR),
+                *_mirror_args(mirror),
+                *missing,
+            ]
+            code, out = (pip or _pip)(args, 1800)
+            if code == 0:
+                _activate_packages_dir()
+            with _lock:
+                _jobs["python"]["log"].extend(line for line in out.splitlines()[-25:] if line.strip())
+                _jobs["python"]["state"] = "done" if code == 0 else "failed"
+                _jobs["python"]["log"].append(
+                    "Done. Packages are saved in your data folder and stay installed across upgrades."
+                    if code == 0
+                    else f"pip failed (exit code {code}); nothing else was changed."
+                )
+        except Exception as e:  # noqa: BLE001
+            with _lock:
+                _jobs["python"]["state"] = "failed"
+                _jobs["python"]["log"].append(f"{type(e).__name__}: {str(e)[:200]}")
+
+    t = threading.Thread(target=work, daemon=True, name="optional-pack-pip")
     t.start()
     if wait:
         t.join(30)

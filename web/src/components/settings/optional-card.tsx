@@ -1,21 +1,22 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getOptional, installOptional, mountOptionalFolder, previewOptional, type OptionalListing } from "@/lib/api";
+import { getOptional, installOptional, installOptionalPack, mountOptionalFolder, previewOptional, type OptionalListing, type OptionalPack } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { btnSecondary, inputCls } from "@/components/settings/ui";
+import { btnPrimary, btnSecondary, inputCls } from "@/components/settings/ui";
 
 const NL = String.fromCharCode(10);
 
 /** The packages and programs of the open-source Biomni that this Windows version does not ship, as a list to choose from: tick, preview what would be installed, confirm. */
 export function OptionalCard() {
-  const { t } = useI18n();
+  const { lang, t } = useI18n();
   const [data, setData] = useState<OptionalListing | null>(null);
   const [error, setError] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
   const [preview, setPreview] = useState<string>("");
   const [busy, setBusy] = useState(false);
   const [folder, setFolder] = useState("");
+  const [mirror, setMirror] = useState<string>(() => (lang === "zh" ? "tuna" : "official"));
 
   const load = useCallback(() => {
     getOptional()
@@ -44,7 +45,7 @@ export function OptionalCard() {
   const doPreview = () => {
     setBusy(true);
     setPreview("");
-    previewOptional(picked)
+    previewOptional(picked, mirror)
       .then((r) => setPreview(r.ok ? `${t("pip would add")}: ${r.would_install.join(", ") || t("nothing new")}` : r.output))
       .catch((e) => setPreview(e instanceof Error ? e.message : String(e)))
       .finally(() => setBusy(false));
@@ -52,12 +53,25 @@ export function OptionalCard() {
   const doInstall = () => {
     const names = data?.python.filter((p) => picked.includes(p.id)).map((p) => `pip install ${p.pip}`) ?? [];
     if (!window.confirm([t("Install these packages into this app's own Python environment?"), "", ...names].join(NL))) return;
-    installOptional(picked)
+    installOptional(picked, mirror)
       .then(() => {
         setPicked([]);
         setPreview("");
         load();
       })
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  const doInstallPack = (pack: OptionalPack) => {
+    const missing = pack.missing_packages.join(", ");
+    const msg = [
+      t("Install scientific pack “{title}” (~{mb} MB)?", { title: t(pack.title), mb: pack.download_mb }),
+      "",
+      `${t("Packages to install")}: ${missing}`,
+      t("Saved in your local data folder so they stay installed across app upgrades."),
+    ].join(NL);
+    if (!window.confirm(msg)) return;
+    installOptionalPack(pack.id, mirror)
+      .then(() => load())
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
   const mount = (add: boolean, path: string) => {
@@ -72,7 +86,78 @@ export function OptionalCard() {
   if (error) return <p className="text-sm text-warn">{error}</p>;
   if (!data) return <p className="text-sm text-soft">{t("Loading…")}</p>;
   return (
-    <div className="space-y-4 text-sm">
+    <div className="space-y-5 text-sm">
+      {data.packs && data.packs.length > 0 && (
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-medium text-ink">{t("Recommended scientific extension packs")}</p>
+              <p className="text-xs text-soft">
+                {t("Install on demand into your data folder. Installed packs stay ready across app upgrades.")}
+              </p>
+            </div>
+            {data.mirrors && data.mirrors.length > 0 && (
+              <label className="flex items-center gap-1.5 text-xs text-soft">
+                <span>{t("Download source")}</span>
+                <select value={mirror} onChange={(e) => setMirror(e.target.value)} className={`${inputCls} !w-auto py-1 text-xs`}>
+                  {data.mirrors.map((m) => (
+                    <option key={m.id} value={m.id}>{t(m.label)}</option>
+                  ))}
+                </select>
+              </label>
+            )}
+          </div>
+          <ul className="grid gap-2.5 md:grid-cols-3">
+            {data.packs.map((pack) => (
+              <li key={pack.id} className="flex flex-col justify-between rounded-xl border border-line bg-card p-3">
+                <div>
+                  <div className="flex items-start justify-between gap-2">
+                    <span className="font-medium leading-snug">{t(pack.title)}</span>
+                    {pack.installed ? (
+                      <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-[11px] font-medium text-accent">{t("Installed")}</span>
+                    ) : pack.partial ? (
+                      <span className="shrink-0 rounded bg-codebg px-1.5 py-0.5 text-[11px] text-soft">
+                        {pack.installed_packages.length}/{pack.packages.length}
+                      </span>
+                    ) : (
+                      <span className="shrink-0 rounded bg-codebg px-1.5 py-0.5 text-[11px] text-soft">~{pack.download_mb} MB</span>
+                    )}
+                  </div>
+                  <p className="mt-1 text-xs text-soft">{t(pack.why)}</p>
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {pack.packages.map((pkg) => {
+                      const has = pack.installed_packages.includes(pkg);
+                      return (
+                        <span key={pkg} className={`rounded px-1.5 py-0.5 text-[11px] ${has ? "bg-accent-soft text-accent" : "bg-codebg text-soft"}`}>
+                          {has ? "✓ " : ""}{pkg}
+                        </span>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="mt-3">
+                  <button
+                    type="button"
+                    className={pack.installed ? btnSecondary : btnPrimary}
+                    disabled={running || pack.installed}
+                    onClick={() => doInstallPack(pack)}
+                  >
+                    {pack.installed
+                      ? t("Ready")
+                      : running
+                        ? t("Installing…")
+                        : pack.partial
+                          ? t("Install remaining ({n})", { n: pack.missing_packages.length })
+                          : t("Install pack")}
+                  </button>
+                </div>
+              </li>
+            ))}
+          </ul>
+          {job && <pre className={`max-h-48 overflow-auto rounded bg-codebg p-2 text-[11px] ${job.state === "failed" ? "text-warn" : ""}`}>{job.log.join(NL)}</pre>}
+        </div>
+      )}
+
       <p className="text-xs text-soft">
         {t("The open-source Biomni installs these with conda and shell scripts. Tick what you want, press Preview to see exactly what pip would add (nothing is installed by a preview), then Install.")}
       </p>

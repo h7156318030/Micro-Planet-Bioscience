@@ -4083,6 +4083,13 @@ def run_pipeline_setup(action_id: str, body: PipelineSetupIn):
 class OptionalIds(BaseModel):
     ids: list[str] = Field(default_factory=list, max_length=40)
     confirm: bool = False
+    mirror: str = Field(default="official", max_length=30)
+
+
+class OptionalPackIn(BaseModel):
+    pack_id: str = Field(max_length=40)
+    confirm: bool = False
+    mirror: str = Field(default="official", max_length=30)
 
 
 class OptionalFolder(BaseModel):
@@ -4103,7 +4110,7 @@ def optional_preview(body: OptionalIds):
     from biomni_ui.store import optional_packages
 
     try:
-        return optional_packages.preview(body.ids)
+        return optional_packages.preview(body.ids, mirror=body.mirror)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -4113,7 +4120,17 @@ def optional_install(body: OptionalIds):
     from biomni_ui.store import optional_packages
 
     try:
-        return optional_packages.install(body.ids, body.confirm)
+        return optional_packages.install(body.ids, body.confirm, mirror=body.mirror)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/optional/packs/install")
+def optional_pack_install(body: OptionalPackIn):
+    from biomni_ui.store import optional_packages
+
+    try:
+        return optional_packages.install_pack(body.pack_id, body.confirm, mirror=body.mirror)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
