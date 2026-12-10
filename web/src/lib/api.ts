@@ -2346,3 +2346,98 @@ export const listComponents = () => get<{ components: AppComponent[] }>("/api/co
 export const runComponentAction = (method: string, url: string) => send<unknown>(method as "POST", url);
 export const exportComponent = (id: string, folder: string) => send<{ path: string; size_bytes: number }>("POST", `/api/components/${id}/export`, { folder });
 export const importComponent = (id: string, path: string) => send<{ imported: number; path: string }>("POST", `/api/components/${id}/import`, { path });
+
+/** Project-level Research World Model (biomni_ui/store/world_model.py). */
+export type WorldModelHypothesis = {
+  id: string;
+  statement: string;
+  status: "untested" | "supported" | "weakened" | "refuted";
+  confidence: "low" | "medium" | "high";
+  supporting_evidence: string[];
+  counter_evidence: string[];
+  next_test: string;
+  updated_at?: number;
+};
+export type WorldModelFinding = {
+  id: string;
+  claim: string;
+  sources: string[];
+  task_id: string;
+  verified: boolean;
+  created_at?: number;
+};
+export type WorldModelAsset = {
+  id: string;
+  path: string;
+  kind: "figure" | "table" | "script" | "dataset" | "report" | "other";
+  summary: string;
+  task_id: string;
+  created_at?: number;
+};
+export type WorldModelQuestion = {
+  id: string;
+  question: string;
+  priority: "low" | "medium" | "high";
+  status: "open" | "resolved";
+  created_at?: number;
+};
+export type WorldModelHistoryEntry = {
+  version: number;
+  saved_at: number;
+  note: string;
+};
+export type ResearchWorldModel = {
+  project_id: string;
+  version: number;
+  updated_at: number;
+  objective: string;
+  hypotheses: WorldModelHypothesis[];
+  findings: WorldModelFinding[];
+  assets: WorldModelAsset[];
+  open_questions: WorldModelQuestion[];
+  history: WorldModelHistoryEntry[];
+};
+export type WorldModelDelta = {
+  objective?: string;
+  hypotheses?: Partial<WorldModelHypothesis>[];
+  findings?: Partial<WorldModelFinding>[];
+  assets?: Partial<WorldModelAsset>[];
+  open_questions?: Partial<WorldModelQuestion>[];
+  note?: string;
+  citations_found?: string[];
+};
+export const getWorldModel = (projectId: string) => get<ResearchWorldModel>(`/api/projects/${encodeURIComponent(projectId)}/world-model`);
+export const saveWorldModel = (projectId: string, body: WorldModelDelta) =>
+  send<ResearchWorldModel>("PUT", `/api/projects/${encodeURIComponent(projectId)}/world-model`, body);
+export const applyWorldModel = (projectId: string, body: WorldModelDelta) =>
+  send<ResearchWorldModel>("POST", `/api/projects/${encodeURIComponent(projectId)}/world-model/apply`, body);
+export const extractWorldModel = (projectId: string, body: { conversation_id?: string; task_id?: string; text?: string; question?: string; files?: string[] } = {}) =>
+  send<WorldModelDelta>("POST", `/api/projects/${encodeURIComponent(projectId)}/world-model/extract`, body);
+export const rollbackWorldModel = (projectId: string, version?: number) =>
+  send<ResearchWorldModel>("POST", `/api/projects/${encodeURIComponent(projectId)}/world-model/rollback`, version == null ? {} : { version });
+
+/** Hermes-style closed-loop self-improving skills (biomni_ui/skills/evolution.py). */
+export type SkillSuggestion = {
+  should_suggest: boolean;
+  reasons: string[];
+  action: "create" | "revise";
+  target_skill_id: string | null;
+  target_skill_title: string | null;
+  stats: { steps: number; recovered_errors: number; steers: number };
+};
+export type SkillEvolutionDraft = {
+  action: "create" | "revise";
+  target_skill_id: string | null;
+  title: string;
+  description: string;
+  category: string;
+  when_to_use: string;
+  avoid: string;
+  body: string;
+  diff: string;
+  reasons: string[];
+};
+export const getTaskSkillSuggestion = (taskId: string) =>
+  get<SkillSuggestion>(`/api/tasks/${encodeURIComponent(taskId)}/skill-suggestion`);
+export const draftTaskSkillEvolution = (taskId: string) =>
+  send<SkillEvolutionDraft>("POST", `/api/tasks/${encodeURIComponent(taskId)}/skill-suggestion/draft`, {});

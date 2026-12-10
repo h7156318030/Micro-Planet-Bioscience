@@ -377,6 +377,7 @@ export function AnswerCard({
   callInfo = "",
   callDetail = "",
   media = [],
+  onSaveWorldModel,
 }: {
   turnId: string;
   text: string;
@@ -390,6 +391,7 @@ export function AnswerCard({
   reviewing?: boolean;
   hasReview?: boolean;
   onFork?: (text: string) => void;
+  onSaveWorldModel?: (text: string) => Promise<string | void>;
   vote?: "up" | "down" | null;
   onVote?: (v: "up" | "down" | null) => void;
   rating?: { score: number | null; comment: string } | null;
@@ -459,6 +461,8 @@ export function AnswerCard({
 
   const [copied, setCopied] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [wmState, setWmState] = useState<"idle" | "saving" | "saved">("idle");
+  const [wmMsg, setWmMsg] = useState("");
   const section = useRef<HTMLElement>(null);
   const choose = (v: "up" | "down") => onVote?.(vote === v ? null : v);
 
@@ -502,6 +506,32 @@ export function AnswerCard({
         >
           {copied ? "✓" : "⧉"}
         </IconButton>
+        {onSaveWorldModel && (
+          <button
+            type="button"
+            disabled={wmState === "saving"}
+            onClick={async () => {
+              setWmState("saving");
+              setWmMsg("");
+              try {
+                const msg = await onSaveWorldModel(body);
+                setWmState("saved");
+                if (msg) setWmMsg(msg);
+                setTimeout(() => setWmState("idle"), 3000);
+              } catch {
+                setWmState("idle");
+              }
+            }}
+            className="rounded-md border border-line px-2 py-0.5 text-xs text-soft hover:bg-card hover:text-ink disabled:opacity-50"
+            title={t("Extract findings and hypotheses into this project's Research Model")}
+          >
+            {wmState === "saving"
+              ? t("Saving…")
+              : wmState === "saved"
+                ? `✓ ${wmMsg || t("Saved to Research Model")}`
+                : `+ ${t("Add to Research Model")}`}
+          </button>
+        )}
         <details className="group relative">
           <summary aria-label={t("More actions")} className="cursor-pointer list-none rounded-md px-2 py-1 text-soft hover:bg-card hover:text-ink">
             ···

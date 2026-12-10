@@ -267,6 +267,7 @@ export function EventView({
   sourceText = [],
   turnId = "",
   onFork,
+  onSaveWorldModel,
   vote,
   onVote,
   rating,
@@ -284,6 +285,7 @@ export function EventView({
   hasReview?: boolean;
   turnId?: string;
   onFork?: (text: string) => void;
+  onSaveWorldModel?: (text: string) => Promise<string | void>;
   vote?: "up" | "down" | null;
   onVote?: (v: "up" | "down" | null) => void;
   rating?: { score: number | null; comment: string } | null;
@@ -391,6 +393,7 @@ export function EventView({
         <AnswerCard
           turnId={turnId}
           onFork={onFork}
+          onSaveWorldModel={onSaveWorldModel}
           vote={vote}
           onVote={onVote}
           rating={rating}

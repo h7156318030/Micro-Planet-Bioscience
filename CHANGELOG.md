@@ -2,6 +2,16 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.6] - 2026-12-10
+
+### Added
+- **Project-Level Research World Model:** Structured, persistent research state per project (`objective`, `hypotheses` with status/supporting/counter evidence, citation-grounded `findings` where uncited claims are automatically flagged `unverified`, key data `assets`, and `open_questions`), with 20-version snapshot history, one-click rollback, automatic prompt brief injection for new tasks in the same project, a **Research Model** tab on every project page, and a one-click **Add to Research Model** button under task answers.
+- **Closed-Loop Self-Improving Skills:** Zero-extra-token post-task detector (`biomni_ui/skills/evolution.py`) that surfaces a lightweight suggestion banner after error recovery, mid-run user steering, or multi-step workflows, drafting either a new skill or a unified-diff revision to an existing user skill with mandatory user review before saving.
+- **Adversarial Hypothesis Red-Team Debate Mode (`/debate`):** Structured anti-confirmation-bias research protocol (`/debate` / `/假设对抗`) that generates 3–5 competing mechanistic hypotheses, runs skeptical peer-reviewer counter-evidence checks across biomedical databases, produces a ranked hypothesis scorecard with minimal decisive falsification experiments, and imports directly into the Project Research World Model.
+
+### Changed
+- **Full EN / 中文 Coverage:** Added complete English and Chinese translations across all Research World Model, self-improving skill diff, and `/debate` UI views.
+
 ## [v0.1.5] - 2026-12-10
 
 ### Added

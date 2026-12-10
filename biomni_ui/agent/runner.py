@@ -1084,6 +1084,9 @@ class Manager:
         from biomni_ui.agent import fast_path  # T12: a short fact question gets one sentence that sends it straight to the database
         if not direct and fast_path.enabled() and fast_path.is_simple(task.prompt):
             instructions += "\n\n" + fast_path.HINT
+        from biomni_ui.agent import hypothesis_debate as _debate
+        if _debate.is_debate_prompt(task.prompt):
+            instructions += "\n\n" + _debate.build_debate_instructions(task.prompt)
         if not direct:  # the track record of what the agent uses (store/capabilities.py): only when something it tends to use fails often here
             from biomni_ui.store import capabilities as _record
 
@@ -1530,8 +1533,11 @@ class Manager:
 
         failures = ""  # other sessions' failed tasks are not shown to a task: each conversation keeps to its own context
         from biomni_ui.core import profile as user_profile  # the CV the user kept (profile page), if any
+        from biomni_ui.store import world_model as project_wm
 
-        return "\n\n".join(x for x in (user_notes.profile_block(profile), user_profile.cv_block(task.prompt), user_notes.format_block(chosen), failures) if x)
+        wm_block = project_wm.render_prompt_brief(project_id) if (memory_on and project_id) else ""
+
+        return "\n\n".join(x for x in (user_notes.profile_block(profile), user_profile.cv_block(task.prompt), wm_block, user_notes.format_block(chosen), failures) if x)
 
     def _learn_later(self, question: str, answer: str, project_id: str | None, llm: Any, task_id: str | None = None) -> None:
         """Suggest lasting facts from a finished answer for the user's memory, in the background. Suggestions wait for approval in

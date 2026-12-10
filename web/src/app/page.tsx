@@ -8,6 +8,7 @@ import { MessageRail } from "@/components/conversation/message-rail";
 import { nextDelay, visibleTurns } from "@/lib/replay";
 import { LiveDraft, StepCards } from "@/components/conversation/steps";
 import { SkillDraftDialog } from "@/components/conversation/skill-draft";
+import { SkillSuggestionBar } from "@/components/conversation/skill-suggestion-bar";
 import { RightColumn } from "@/components/shell/right-column";
 import { TaskNotifier } from "@/components/shell/task-notifier";
 import { Composer } from "@/components/conversation/composer";
@@ -97,6 +98,8 @@ import {
   type TaskRecord,
   auditExportUrl,
   replayFileUrl,
+  extractWorldModel,
+  applyWorldModel,
 } from "@/lib/api";
 
 import {
@@ -147,6 +150,7 @@ export default function Home() {
   const [liveDraft, setLiveDraft] = useState("");
   const [checking, setChecking] = useState(false); // the source check sent the answer back to the model: the old draft stays up until the revision streams in
   const [skillFor, setSkillFor] = useState<string | null>(null);  // the finished task whose method is being saved as a skill
+  const [skillDraftMode, setSkillDraftMode] = useState<"classic" | "evolve">("classic");
   const [skillNote, setSkillNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Mention[]>([]);
@@ -1078,7 +1082,10 @@ export default function Home() {
     setPrompt("");
     setSlashIndex(0);
     if (c.id === "plan") togglePlanMode();
-    else if (c.id === "new") newChat();
+    else if (c.id === "debate") {
+      setPrompt("/debate ");
+      input.current?.focus();
+    } else if (c.id === "new") newChat();
     else if (c.id === "layout") toggleRight();
     else if (c.id === "help") setHelp(true);
     else if (c.id === "review") {
@@ -1405,6 +1412,7 @@ export default function Home() {
             {turns.length === 0 && homeMode === "project" && (
               <div className="pt-4">
                 <ProjectPage
+                  projectId={projectId}
                   name={projects.find((p) => p.id === projectId)?.name ?? t("Quick task")}
                   count={projects.find((p) => p.id === projectId)?.count ?? 0}
                   sessions={convs.filter((c) => (c.project_id ?? "quick") === projectId)}
@@ -1555,6 +1563,20 @@ export default function Home() {
                         sourceText={turnSources}
                         turnId={turn.id}
                         onFork={forkFrom}
+                        onSaveWorldModel={
+                          ev.type === "answer" && !live
+                            ? async (answerText: string) => {
+                                const pid = projectId || "quick";
+                                const delta = await extractWorldModel(pid, {
+                                  task_id: turn.id,
+                                  text: answerText,
+                                  question: turn.prompt,
+                                });
+                                const saved = await applyWorldModel(pid, { ...delta, note: `from_task_${turn.id}` });
+                                return t("Saved to Research Model (v{v})", { v: saved.version });
+                              }
+                            : undefined
+                        }
                         vote={voteOf(turn)}
                         onVote={(v) => vote(turn.id, v)}
                         rating={ratingOf(turn)}
@@ -1574,12 +1596,26 @@ export default function Home() {
                       items
                     );
                   })}
+                  {!live && isLast && !skillFor && !skillNote?.startsWith(`${turn.id}:`) && turn.events.some((e) => e.type === "answer") && (
+                    <SkillSuggestionBar
+                      taskId={turn.id}
+                      onOpenDraft={() => {
+                        setSkillDraftMode("evolve");
+                        setSkillFor(turn.id);
+                      }}
+                    />
+                  )}
                   {skillFor === turn.id && (
                     <SkillDraftDialog
                       taskId={turn.id}
-                      onClose={() => setSkillFor(null)}
+                      mode={skillDraftMode}
+                      onClose={() => {
+                        setSkillFor(null);
+                        setSkillDraftMode("classic");
+                      }}
                       onSaved={(id) => {
                         setSkillFor(null);
+                        setSkillDraftMode("classic");
                         setSkillNote(`${turn.id}:${id}`);
                       }}
                     />

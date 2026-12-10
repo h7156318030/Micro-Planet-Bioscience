@@ -1500,6 +1500,98 @@ def delete_project_retro(project_id: str, retro_id: str):
     return _plan_answer(project_id, lambda plans: plans.delete_retro(project_id, retro_id))
 
 
+class WorldModelIn(BaseModel):
+    objective: str = ""
+    hypotheses: list[dict[str, Any]] = Field(default_factory=list)
+    findings: list[dict[str, Any]] = Field(default_factory=list)
+    assets: list[dict[str, Any]] = Field(default_factory=list)
+    open_questions: list[dict[str, Any]] = Field(default_factory=list)
+    note: str = "manual_update"
+
+
+class WorldModelExtractIn(BaseModel):
+    conversation_id: str | None = None
+    task_id: str | None = None
+    text: str = ""
+    question: str = ""
+    files: list[str] = Field(default_factory=list)
+
+
+class WorldModelRollbackIn(BaseModel):
+    version: int | None = None
+
+
+@app.get("/api/projects/{project_id}/world-model")
+def get_project_world_model(project_id: str):
+    from biomni_ui.store import world_model as wm
+
+    return wm.load(project_id)
+
+
+@app.put("/api/projects/{project_id}/world-model")
+def put_project_world_model(project_id: str, body: WorldModelIn):
+    from biomni_ui.store import world_model as wm
+
+    data = body.model_dump()
+    note = data.pop("note", "manual_update")
+    return wm.save(project_id, data, note=note)
+
+
+@app.post("/api/projects/{project_id}/world-model/apply")
+def post_project_world_model_apply(project_id: str, body: WorldModelIn):
+    from biomni_ui.store import world_model as wm
+
+    data = body.model_dump()
+    note = data.pop("note", "apply_delta")
+    return wm.apply_delta(project_id, data, note=note)
+
+
+@app.post("/api/projects/{project_id}/world-model/extract")
+def post_project_world_model_extract(project_id: str, body: WorldModelExtractIn):
+    from biomni_ui.store import world_model as wm
+
+    text = body.text or ""
+    question = body.question or ""
+    files = list(body.files or [])
+    task_id = body.task_id or ""
+
+    if not text and body.conversation_id:
+        conv = store.get_conversation(body.conversation_id)
+        if conv:
+            for turn in reversed(conv.get("tasks") or []):
+                if turn.get("answer"):
+                    text = str(turn.get("answer") or "")
+                    question = question or str(turn.get("prompt") or "")
+                    task_id = task_id or str(turn.get("id") or "")
+                    break
+    if not text:
+        # Fallback to latest answered task in this project
+        for conv in store.list_conversations(project_id=project_id)[:10]:
+            full = store.get_conversation(conv["id"])
+            if not full:
+                continue
+            for turn in reversed(full.get("tasks") or []):
+                if turn.get("answer"):
+                    text = str(turn.get("answer") or "")
+                    question = question or str(turn.get("prompt") or "")
+                    task_id = task_id or str(turn.get("id") or "")
+                    break
+            if text:
+                break
+
+    return wm.extract_proposal_from_text(text, task_id=task_id, files=files, question=question)
+
+
+@app.post("/api/projects/{project_id}/world-model/rollback")
+def post_project_world_model_rollback(project_id: str, body: WorldModelRollbackIn):
+    from biomni_ui.store import world_model as wm
+
+    try:
+        return wm.rollback(project_id, target_version=body.version)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
 @app.delete("/api/projects/{project_id}")
 def delete_project(project_id: str, mode: str = "keep"):
     """mode "keep" (the default) moves the project's sessions to the quick-task area; mode "cascade" deletes the sessions, their
@@ -3802,6 +3894,38 @@ def skill_draft(task_id: str):
         raise HTTPException(status_code=422, detail=str(e)) from e
     except Exception as e:
         raise HTTPException(status_code=502, detail=f"Drafting the skill failed: {type(e).__name__}: {e}") from e
+
+
+@app.get("/api/tasks/{task_id}/skill-suggestion")
+def get_task_skill_suggestion(task_id: str):
+    """Zero-token rule check for whether a finished task contains reusable lessons worth saving as a skill."""
+    from biomni_ui.skills import evolution
+
+    task, events, _ = _finished_task(task_id)
+    return evolution.analyze_task_for_skill(task["prompt"], events, skills.list())
+
+
+@app.post("/api/tasks/{task_id}/skill-suggestion/draft")
+def post_task_skill_evolution_draft(task_id: str):
+    """Draft a new skill or diffed revision to an existing user skill. Never writes to disk until user confirms."""
+    from biomni_ui.skills import evolution
+
+    task, events, _ = _finished_task(task_id)
+    all_skills = skills.list()
+    analysis = evolution.analyze_task_for_skill(task["prompt"], events, all_skills)
+    existing = skills.get(analysis["target_skill_id"]) if analysis.get("target_skill_id") else None
+    llm = None
+    try:
+        llm = _llm()
+    except Exception:
+        llm = None
+    return evolution.build_skill_evolution_draft(
+        task["prompt"],
+        events,
+        existing_skill=existing,
+        llm=llm,
+        analysis=analysis,
+    )
 
 
 @app.post("/api/tasks/{task_id}/suggest")
@@ -6192,17 +6316,6 @@ async def feishu_event(request: Request):
         raise HTTPException(status_code=403, detail="The verify token does not match") from e
 
 
-
-
-@app.post("/api/brief/compose")
-def compose_brief_now():
-    """Write today's brief now, if there is anything to put in it (normally it is written at the time set in your profile)."""
-    from biomni_ui.automation import brief
-
-    item = brief.compose()
-    return {"item": item}
-
-
 @app.post("/api/inbox/{item_id}/feedback")
 def inbox_feedback(item_id: str, body: FeedbackIn):
     """Say whether an item (or the brief) was useful, not useful, or too many. The next briefs change accordingly."""
@@ -6750,8 +6863,6 @@ def search_tooluniverse(q: str = Query(default="", max_length=200), limit: int =
     from biomni_ui.tools import tooluniverse_gateway
 
     return {"text": tooluniverse_gateway.tooluniverse_search(q, limit)}
-
-
 
 
 class Rating(BaseModel):
