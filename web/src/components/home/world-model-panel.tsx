@@ -3,8 +3,11 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   applyWorldModel,
+  exportProjectPack,
   extractWorldModel,
   getWorldModel,
+  importProjectPack,
+  reproducibilityBundleUrl,
   rollbackWorldModel,
   saveWorldModel,
   type ResearchWorldModel,
@@ -133,6 +136,48 @@ export function WorldModelPanel({ projectId }: { projectId: string }) {
     }
   };
 
+  const handleExportPack = async () => {
+    setBusy(true);
+    setNotice(null);
+    try {
+      const pack = await exportProjectPack(projectId);
+      const blob = new Blob([JSON.stringify(pack, null, 2)], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${projectId}.mpbpack.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      setNotice(t("Exported shareable project pack (.mpbpack)."));
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleImportPackFile = async (file: File | null) => {
+    if (!file) return;
+    setBusy(true);
+    setNotice(null);
+    try {
+      const parsed = JSON.parse(await file.text()) as Record<string, unknown>;
+      const res = await importProjectPack(projectId, parsed);
+      await load();
+      setNotice(
+        t("Imported project pack: {h} hypotheses, {f} findings, {s} new skills.", {
+          h: res.hypotheses_count,
+          f: res.findings_count,
+          s: res.imported_skills.length,
+        }),
+      );
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
   if (loading || !model) {
     return <p className="py-6 text-center text-sm text-soft">{t("Loading research model…")}</p>;
   }
@@ -166,6 +211,33 @@ export function WorldModelPanel({ projectId }: { projectId: string }) {
               {t("Rollback")}
             </button>
           )}
+          <a
+            href={reproducibilityBundleUrl(projectId)}
+            download
+            className="rounded-lg border border-line px-2.5 py-1 text-xs text-soft hover:bg-paper-2 hover:text-ink"
+          >
+            {t("Reproducibility Bundle (.zip)")}
+          </a>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={() => void handleExportPack()}
+            className="rounded-lg border border-line px-2.5 py-1 text-xs text-soft hover:bg-paper-2 hover:text-ink disabled:opacity-50"
+          >
+            {t("Export Pack (.mpbpack)")}
+          </button>
+          <label className="cursor-pointer rounded-lg border border-line px-2.5 py-1 text-xs text-soft hover:bg-paper-2 hover:text-ink">
+            {t("Import Pack")}
+            <input
+              type="file"
+              accept=".json,.mpbpack"
+              className="hidden"
+              onChange={(e) => {
+                void handleImportPackFile(e.target.files?.[0] ?? null);
+                e.target.value = "";
+              }}
+            />
+          </label>
         </div>
       </div>
 

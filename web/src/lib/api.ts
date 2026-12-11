@@ -2441,3 +2441,110 @@ export const getTaskSkillSuggestion = (taskId: string) =>
   get<SkillSuggestion>(`/api/tasks/${encodeURIComponent(taskId)}/skill-suggestion`);
 export const draftTaskSkillEvolution = (taskId: string) =>
   send<SkillEvolutionDraft>("POST", `/api/tasks/${encodeURIComponent(taskId)}/skill-suggestion/draft`, {});
+
+/** Deterministic Scientific Recipes (biomni_ui/agent/recipes.py). */
+export type RecipeParam = { name: string; label: string; placeholder: string; default: string; required: boolean };
+export type RecipePackStatus = { id: string; title: string; download_mb: number; installed: boolean; missing_packages: string[] };
+export type ScientificRecipe = {
+  id: string;
+  title: string;
+  description: string;
+  category: string;
+  required_packs: string[];
+  params: RecipeParam[];
+  ready: boolean;
+  missing_packs: RecipePackStatus[];
+};
+export const listScientificRecipes = () => get<{ recipes: ScientificRecipe[] }>("/api/scientific-recipes");
+export const prepareScientificRecipe = (recipeId: string, params: Record<string, string>) =>
+  send<{ recipe_id: string; title: string; params: Record<string, string>; ready: boolean; missing_packs: RecipePackStatus[]; prompt: string }>(
+    "POST",
+    `/api/scientific-recipes/${encodeURIComponent(recipeId)}/prepare`,
+    { params },
+  );
+
+/** Missing optional package auto-detection. */
+export type MissingPackMatch = { module: string; pack_id: string; title: string; download_mb: number; packages: string[] };
+export const detectMissingPack = (text: string) =>
+  send<{ match: MissingPackMatch | null }>("POST", "/api/optional/detect-missing", { text });
+
+/** Batch Structured Literature Dataset Extractor (biomni_ui/papers/extractor.py). */
+export type ExtractorColumn = { key: string; label: string; hint: string };
+export type ExtractorPreset = { id: string; title: string; description: string; columns: ExtractorColumn[] };
+export type ExtractedCell = { value: string; quote: string; source_id: string };
+export type ExtractedRow = { source_id: string; title: string; year: string; cells: Record<string, ExtractedCell> };
+export const getExtractorPresets = () => get<{ presets: ExtractorPreset[] }>("/api/extractor/presets");
+export const runLiteratureExtractor = (body: {
+  paper_ids?: string[];
+  documents?: { source_id?: string; title?: string; year?: string; text: string }[];
+  columns: ExtractorColumn[];
+  use_llm?: boolean;
+}) => send<{ columns: ExtractorColumn[]; rows: ExtractedRow[]; count: number }>("POST", "/api/extractor/run", body);
+export async function downloadExtractedDataset(format: "csv" | "xlsx", columns: ExtractorColumn[], rows: ExtractedRow[]): Promise<void> {
+  const res = await http(`${apiBase()}/api/extractor/export`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ format, columns, rows }),
+  });
+  if (!res.ok) throw new Error(`Export failed (HTTP ${res.status})`);
+  const blob = await res.blob();
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = format === "csv" ? "extracted_literature_dataset.csv" : "extracted_literature_dataset.xlsx";
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+/** Institutional Literature Access (EZproxy / OpenURL). */
+export type InstitutionalConfig = { institution_name: string; ezproxy_prefix: string; openurl_base: string };
+export const getInstitutionalAccess = () => get<InstitutionalConfig>("/api/institutional-access");
+export const saveInstitutionalAccess = (body: InstitutionalConfig) => send<InstitutionalConfig>("PUT", "/api/institutional-access", body);
+export const resolveInstitutionalAccess = (params: { doi?: string; pmid?: string; url?: string }) => {
+  const q = new URLSearchParams();
+  if (params.doi) q.set("doi", params.doi);
+  if (params.pmid) q.set("pmid", params.pmid);
+  if (params.url) q.set("url", params.url);
+  return get<{ configured: boolean; institution_name: string; target_url: string; ezproxy_url: string; openurl_link: string }>(
+    `/api/institutional-access/resolve?${q.toString()}`,
+  );
+};
+
+/** Reproducibility Bundle (.zip) & Shareable Project Pack (.mpbpack). */
+export const reproducibilityBundleUrl = (projectId: string) => withToken(`${apiBase()}/api/projects/${encodeURIComponent(projectId)}/reproducibility-bundle`);
+export const exportProjectPack = (projectId: string) => get<Record<string, unknown>>(`/api/projects/${encodeURIComponent(projectId)}/pack`);
+export const importProjectPack = (projectId: string, pack: Record<string, unknown>) =>
+  send<{ world_model_version: number; hypotheses_count: number; findings_count: number; imported_skills: string[]; skipped_skills: string[] }>(
+    "POST",
+    `/api/projects/${encodeURIComponent(projectId)}/pack/import`,
+    { pack },
+  );
+
+/** Built-in Biomedical EvalBench Lite (biomni_ui/eval/evalbench_lite.py). */
+export type EvalBenchItem = { id: string; category: string; title: string; prompt: string; is_hallucination_trap: boolean };
+export type EvalBenchItemResult = {
+  id: string;
+  category: string;
+  title: string;
+  passed: boolean;
+  accuracy_pass: boolean;
+  hallucination_safe: boolean;
+  latency_ms: number;
+  excerpt: string;
+  error?: string;
+};
+export type EvalBenchRun = {
+  run_id: string;
+  timestamp: string;
+  model: string;
+  total: number;
+  passed: number;
+  accuracy_pct: number;
+  hallucination_safe_pct: number;
+  avg_latency_ms: number;
+  results: EvalBenchItemResult[];
+};
+export const getEvalBenchSuite = () => get<{ suite: EvalBenchItem[] }>("/api/evalbench/suite");
+export const getEvalBenchRuns = () => get<{ runs: EvalBenchRun[] }>("/api/evalbench/runs");
+export const runEvalBench = (itemIds?: string[]) =>
+  send<EvalBenchRun>("POST", "/api/evalbench/run", { item_ids: itemIds ?? [] });

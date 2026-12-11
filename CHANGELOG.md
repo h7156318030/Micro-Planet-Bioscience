@@ -2,6 +2,20 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.7] - 2026-12-11
+
+### Added
+- **Deterministic Scientific Recipes Engine (`/recipe`):** Parameterized, preflight-checked pipelines (`biomni_ui/agent/recipes.py`) for batch literature curation, Bulk RNA-seq (`PyDESeq2` + `GSEApy`), Single-Cell QC (`Scanpy`), and Word manuscript review with inline missing-pack detection and one-click launch.
+- **Missing-Package Auto-Detect & One-Click Install:** Automatically detects `ModuleNotFoundError` during task runs and surfaces an inline banner with mirror selection (`Official PyPI`, `Tsinghua`, `Aliyun`) to install the matching scientific extension pack and retry the task.
+- **Batch Structured Literature Dataset Extractor:** Extract custom or preset tabular schemas (`Drug & Target`, `Clinical Trial`, `Biomarker`) across library papers or pasted abstracts with verbatim provenance quotes, one-click Excel (`.xlsx`) / CSV export, and direct import into the Project Research World Model.
+- **Institutional Literature Access (EZproxy / OpenURL):** Locally stored university/hospital EZproxy prefix and OpenURL resolver settings (`Settings → Credentials`) for direct access via institutional subscriptions.
+- **Upgraded Offline 3D Molecular & Protein Workbench:** Enhanced `StructureView` (bundled offline `3Dmol.js`) with representation switching (`Cartoon` / `Stick` / `Sphere` / `Surface`), color schemes (`Chain Spectrum`, `AlphaFold pLDDT / B-factor`, `Secondary Structure`, `Element CPK`), ligand highlighting, spin/reset/theme controls, chain/atom/ligand statistics, and PNG export.
+- **Reproducibility Bundle (`.zip`) & Shareable Project Packs (`.mpbpack`):** Export submission-ready project archives (`world_model.md`, `citations_audit.json`, `requirements.lock.txt`, privacy-scrubbed transcripts & scripts) and export/import portable `.mpbpack` research templates + custom skills.
+- **Built-in Biomedical Model Benchmark (`EvalBench Lite`):** Curated 6-item biomedical reasoning and fabricated-PMID anti-hallucination test suite under `Settings → Models → Benchmark` with persistent side-by-side model comparison history.
+
+### Changed
+- **Full EN / 中文 Coverage:** Added complete English and Chinese translations for all 123 new strings across recipes, extractor, EZproxy, 3D viewer, reproducibility export, and EvalBench Lite.
+
 ## [v0.1.6] - 2026-12-10
 
 ### Added

@@ -2,10 +2,11 @@
 
 import { useI18n } from "@/lib/i18n";
 
-export type SlashCommand = { id: "plan" | "new" | "review" | "debate" | "help" | "layout"; label: string; hint: string; aliases: string[] };
+export type SlashCommand = { id: "plan" | "new" | "review" | "debate" | "recipe" | "help" | "layout"; label: string; hint: string; aliases: string[] };
 
 // Labels are the English command words; the Chinese aliases still match when typed.
 export const COMMANDS: SlashCommand[] = [
+  { id: "recipe", label: "/recipe", hint: "Launch a deterministic scientific workflow recipe", aliases: ["配方", "模板", "流程"] },
   { id: "debate", label: "/debate", hint: "Adversarial red-team hypothesis debate & scorecard", aliases: ["假设对抗", "辩论", "假设"] },
   { id: "plan", label: "/plan", hint: "Toggle: confirm the plan with me before it runs", aliases: ["计划"] },
   { id: "new", label: "/new", hint: "Start a new conversation", aliases: ["新任务"] },

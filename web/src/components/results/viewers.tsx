@@ -149,8 +149,46 @@ export function AlignmentView({ file }: { file: Artifact }) {
   );
 }
 
-type Viewer = { addModel: (data: string, format: string) => unknown; setStyle: (sel: object, style: object) => void; zoomTo: () => void; render: () => void; spin: (on: boolean) => void };
-type ThreeDmol = { createViewer: (el: HTMLElement, opts: object) => Viewer };
+type ThreeDmolViewer = {
+  addModel: (data: string, format: string) => void;
+  setStyle: (sel: Record<string, unknown>, style: Record<string, unknown>) => void;
+  addStyle?: (sel: Record<string, unknown>, style: Record<string, unknown>) => void;
+  addSurface?: (type: unknown, style: Record<string, unknown>, sel?: Record<string, unknown>) => void;
+  removeAllSurfaces?: () => void;
+  setBackgroundColor?: (color: string) => void;
+  spin?: (axis?: string | boolean) => void;
+  pngURI?: () => string;
+  zoomTo: () => void;
+  render: () => void;
+};
+type ThreeDmol = {
+  createViewer: (el: HTMLElement, cfg?: Record<string, unknown>) => ThreeDmolViewer;
+  SurfaceType?: { VDW?: unknown; SAS?: unknown };
+};
+
+/** Parse lightweight structural summary (chains, residues, ligands) directly from PDB/CIF/SDF text. */
+function summarizeStructure(text: string, ext: string): { chains: number; atoms: number; hetGroups: number } {
+  const lines = text.split(/\r?\n/);
+  if (ext === "pdb") {
+    const chains = new Set<string>();
+    const hets = new Set<string>();
+    let atoms = 0;
+    for (const l of lines) {
+      if (l.startsWith("ATOM  ")) {
+        atoms++;
+        const ch = l.slice(21, 22).trim();
+        if (ch) chains.add(ch);
+      } else if (l.startsWith("HETATM")) {
+        atoms++;
+        const res = l.slice(17, 20).trim();
+        if (res && res !== "HOH") hets.add(res);
+      }
+    }
+    return { chains: chains.size, atoms, hetGroups: hets.size };
+  }
+  const atoms = lines.filter((l) => l.startsWith("ATOM ") || l.startsWith("HETATM ")).length;
+  return { chains: 0, atoms, hetGroups: 0 };
+}
 
 /** The 3Dmol.js build shipped with the app (web/public/vendor, BSD-3). Loaded once, when a structure is first shown. */
 let loading: Promise<ThreeDmol> | null = null;
@@ -168,13 +206,55 @@ function load3Dmol(): Promise<ThreeDmol> {
   return loading;
 }
 
-/** A molecule or protein structure, drawn in 3D: proteins as cartoons coloured along the chain, small molecules as sticks. Drag to rotate. */
+type MolStyle = "cartoon" | "stick" | "sphere" | "surface";
+type MolColor = "spectrum" | "plddt" | "ss" | "element";
+
+/** Interactive offline 3D protein & small-molecule workbench (cartoon/stick/sphere/surface, pLDDT/spectrum/CPK coloring, ligand highlight, PNG export). */
 export function StructureView({ file }: { file: Artifact }) {
   const { t } = useI18n();
   const got = useFileText(file.path);
   const box = useRef<HTMLDivElement>(null);
+  const viewerRef = useRef<ThreeDmolViewer | null>(null);
+  const molRef = useRef<ThreeDmol | null>(null);
   const [error, setError] = useState<string | null>(null);
   const ext = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
+  const isProtein = ["pdb", "cif", "mmcif"].includes(ext);
+
+  const [rep, setRep] = useState<MolStyle>(isProtein ? "cartoon" : "stick");
+  const [colorBy, setColorBy] = useState<MolColor>(isProtein ? "spectrum" : "element");
+  const [showLigand, setShowLigand] = useState(true);
+  const [spinning, setSpinning] = useState(false);
+  const [darkBg, setDarkBg] = useState(false);
+
+  const applyStyling = (viewer: ThreeDmolViewer, mol: ThreeDmol, style: MolStyle, color: MolColor, ligand: boolean, dark: boolean) => {
+    viewer.setBackgroundColor?.(dark ? "#0f172a" : "#ffffff");
+    viewer.removeAllSurfaces?.();
+    const colorSpec: Record<string, unknown> =
+      color === "spectrum"
+        ? { color: "spectrum" }
+        : color === "plddt"
+          ? { colorscheme: { prop: "b", gradient: "rwb", min: 50, max: 95 } }
+          : color === "ss"
+            ? { colorscheme: "ssJmol" }
+            : { colorscheme: "Jmol" };
+
+    if (style === "cartoon") {
+      viewer.setStyle({}, { cartoon: colorSpec });
+    } else if (style === "stick") {
+      viewer.setStyle({}, { stick: { radius: 0.18, ...colorSpec } });
+    } else if (style === "sphere") {
+      viewer.setStyle({}, { sphere: { scale: 0.45, ...colorSpec } });
+    } else {
+      viewer.setStyle({}, isProtein ? { cartoon: { ...colorSpec, opacity: 0.85 } } : { stick: colorSpec });
+      viewer.addSurface?.(mol.SurfaceType?.VDW ?? 1, { opacity: 0.72, ...colorSpec }, {});
+    }
+
+    if (isProtein && ligand) {
+      viewer.addStyle?.({ hetflag: true, not: { resn: "HOH" } }, { stick: { colorscheme: "greenCarbon", radius: 0.22 }, sphere: { scale: 0.25, colorscheme: "greenCarbon" } });
+    }
+    viewer.render();
+  };
+
   useEffect(() => {
     if (!got || got.error || !box.current) return;
     let alive = true;
@@ -183,10 +263,11 @@ export function StructureView({ file }: { file: Artifact }) {
       .then((mol) => {
         if (!alive || !box.current) return;
         box.current.innerHTML = "";
-        const viewer = mol.createViewer(box.current, { backgroundColor: "white" });
+        const viewer = mol.createViewer(box.current, { backgroundColor: darkBg ? "#0f172a" : "#ffffff" });
         viewer.addModel(got.text ?? "", format);
-        const protein = ["pdb", "cif", "mmcif"].includes(ext);
-        viewer.setStyle({}, protein ? { cartoon: { color: "spectrum" } } : { stick: {}, sphere: { scale: 0.25 } });
+        viewerRef.current = viewer;
+        molRef.current = mol;
+        applyStyling(viewer, mol, rep, colorBy, showLigand, darkBg);
         viewer.zoomTo();
         viewer.render();
       })
@@ -194,13 +275,108 @@ export function StructureView({ file }: { file: Artifact }) {
     return () => {
       alive = false;
     };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [got, ext]);
+
+  useEffect(() => {
+    if (viewerRef.current && molRef.current) {
+      applyStyling(viewerRef.current, molRef.current, rep, colorBy, showLigand, darkBg);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rep, colorBy, showLigand, darkBg]);
+
+  useEffect(() => {
+    viewerRef.current?.spin?.(spinning ? "y" : false);
+  }, [spinning]);
+
   if (!got) return <p className="p-4 text-sm text-soft">{t("Loading…")}</p>;
   if (got.error || error) return <p className="p-4 text-sm text-warn">{got.error || error}</p>;
+
+  const stats = summarizeStructure(got.text ?? "", ext);
+  const exportPng = () => {
+    const uri = viewerRef.current?.pngURI?.();
+    if (!uri) return;
+    const a = document.createElement("a");
+    a.href = uri;
+    a.download = `${file.name.replace(/\.[^.]+$/, "")}_3d.png`;
+    a.click();
+  };
+
   return (
     <div className="flex h-full min-h-[60vh] flex-col">
-      <div ref={box} className="relative min-h-[60vh] flex-1" />
-      <p className="px-4 py-2 text-xs text-soft">{t("Drag to rotate.")}</p>
+      <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2 text-xs">
+        <div className="flex items-center gap-1">
+          {(["cartoon", "stick", "sphere", "surface"] as MolStyle[]).map((s) => (
+            <button
+              key={s}
+              type="button"
+              onClick={() => setRep(s)}
+              className={`rounded-md px-2 py-1 capitalize ${rep === s ? "bg-accent text-white dark:text-black" : "border border-line bg-card text-soft hover:text-ink"}`}
+            >
+              {t(s === "cartoon" ? "Cartoon" : s === "stick" ? "Stick" : s === "sphere" ? "Sphere" : "Surface")}
+            </button>
+          ))}
+        </div>
+        <select
+          aria-label={t("Color scheme")}
+          value={colorBy}
+          onChange={(e) => setColorBy(e.target.value as MolColor)}
+          className="rounded-md border border-line bg-card px-2 py-1 text-xs"
+        >
+          <option value="spectrum">{t("Spectrum (Chain)")}</option>
+          <option value="plddt">{t("pLDDT / B-factor")}</option>
+          <option value="ss">{t("Secondary structure")}</option>
+          <option value="element">{t("Element (CPK)")}</option>
+        </select>
+        {isProtein && (
+          <label className="flex cursor-pointer items-center gap-1 text-soft">
+            <input type="checkbox" checked={showLigand} onChange={(e) => setShowLigand(e.target.checked)} />
+            {t("Ligands")}
+          </label>
+        )}
+        <button
+          type="button"
+          onClick={() => setSpinning((v) => !v)}
+          className={`rounded-md border border-line px-2 py-1 ${spinning ? "bg-accent-soft text-accent" : "bg-card text-soft hover:text-ink"}`}
+        >
+          {spinning ? t("Stop spin") : t("Spin")}
+        </button>
+        <button
+          type="button"
+          onClick={() => setDarkBg((v) => !v)}
+          className="rounded-md border border-line bg-card px-2 py-1 text-soft hover:text-ink"
+        >
+          {darkBg ? t("Light bg") : t("Dark bg")}
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            viewerRef.current?.zoomTo();
+            viewerRef.current?.render();
+          }}
+          className="rounded-md border border-line bg-card px-2 py-1 text-soft hover:text-ink"
+        >
+          {t("Reset view")}
+        </button>
+        <button
+          type="button"
+          onClick={exportPng}
+          className="ml-auto rounded-md border border-line bg-card px-2 py-1 font-medium text-ink hover:bg-paper-2"
+        >
+          {t("Export PNG")}
+        </button>
+      </div>
+      <div ref={box} className="relative min-h-[55vh] flex-1" />
+      <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-soft">
+        <span>{t("Drag to rotate, scroll to zoom.")}</span>
+        {stats.atoms > 0 && (
+          <span className="font-mono">
+            {stats.chains > 0 ? `${stats.chains} ${t("chains")} · ` : ""}
+            {stats.atoms.toLocaleString()} {t("atoms")}
+            {stats.hetGroups > 0 ? ` · ${stats.hetGroups} ${t("ligands")}` : ""}
+          </span>
+        )}
+      </div>
     </div>
   );
 }

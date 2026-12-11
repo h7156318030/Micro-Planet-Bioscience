@@ -61,6 +61,52 @@ PACKS: list[dict[str, Any]] = [
     },
 ]
 
+_MODULE_TO_PACK: dict[str, str] = {
+    "matplotlib": "analysis",
+    "pylab": "analysis",
+    "scipy": "analysis",
+    "sklearn": "analysis",
+    "scikit-learn": "analysis",
+    "statsmodels": "analysis",
+    "lifelines": "analysis",
+    "seaborn": "analysis",
+    "scanpy": "genomics",
+    "anndata": "genomics",
+    "pydeseq2": "genomics",
+    "gseapy": "genomics",
+    "rdkit": "genomics",
+    "primer3": "genomics",
+    "primer3-py": "genomics",
+    "pptx": "office-extra",
+    "python-pptx": "office-extra",
+    "xlsxwriter": "office-extra",
+    "fitz": "office-extra",
+    "pymupdf": "office-extra",
+    "tooluniverse": "office-extra",
+}
+_MISSING_MOD_RE = re.compile(r"No module named ['\"]([A-Za-z0-9_.-]+)['\"]")
+
+
+def detect_missing_pack(text: str) -> dict[str, Any] | None:
+    """Inspect an error/traceback string and return the matching scientific extension pack, if any."""
+    m = _MISSING_MOD_RE.search(text or "")
+    if not m:
+        return None
+    root_mod = m.group(1).split(".", 1)[0].strip().lower()
+    pack_id = _MODULE_TO_PACK.get(root_mod) or _MODULE_TO_PACK.get(_norm(root_mod))
+    if not pack_id:
+        return None
+    pack = next((p for p in PACKS if p["id"] == pack_id), None)
+    if not pack:
+        return None
+    return {
+        "module": root_mod,
+        "pack_id": pack["id"],
+        "title": pack["title"],
+        "download_mb": pack["download_mb"],
+        "packages": list(pack["packages"]),
+    }
+
 PYTHON: list[dict[str, str]] = [
     {"id": "lazyslide", "pip": "lazyslide", "title": "LazySlide", "why": "Whole-slide pathology images with scverse-style analysis (in the open-source Biomni library list).", "note": ""},
     {"id": "cellxgene-census", "pip": "cellxgene-census", "title": "CELLxGENE Census", "why": "Query the CELLxGENE single-cell atlas by tissue, disease or cell type.", "note": "Pulls tiledbsoma, a large binary wheel."},

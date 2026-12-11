@@ -29,6 +29,7 @@ import { TemplatesView } from "@/components/library/templates-view";
 import { TrashView } from "@/components/library/trash-view";
 import { SitesPanel } from "@/components/library/sites-panel";
 import { LibraryHome } from "@/components/library/library-home";
+import { LiteratureExtractor } from "@/components/library/literature-extractor";
 
 const PROJECT_KEY = "project"; // the workspace keeps the project the person is working in here
 
@@ -42,6 +43,7 @@ type Section =
   | { kind: "citations" }
   | { kind: "templates" }
   | { kind: "sites" }
+  | { kind: "extractor" }
   | { kind: "home" }
   | { kind: "trash" };
 
@@ -223,7 +225,7 @@ export default function LibraryPage() {
 
   const collectionName = openCollection ? (collections.find((c) => c.id === openCollection)?.name ?? t("Collection")) : "";
   const title = !papersIsOpen && category ? categoryLabel(category, t) : collectionName ? collectionName : inLiterature ? t("Literature") : (
-    { home: t("Library home"), sites: t("Important websites"), inbox: t("Inbox"), duplicates: t("Duplicates"), journals: t("Journals"), collections: t("Collections"), citations: t("Citation styles"), templates: t("Research templates"), trash: t("Trash"), papers: t("Literature") } as const
+    { home: t("Library home"), sites: t("Important websites"), extractor: t("Data extraction"), inbox: t("Inbox"), duplicates: t("Duplicates"), journals: t("Journals"), collections: t("Collections"), citations: t("Citation styles"), templates: t("Research templates"), trash: t("Trash"), papers: t("Literature") } as const
   )[section.kind];
   const subtitle = !papersIsOpen
     ? t("Folders on this computer, in this category. The agent can search and read their files; nothing leaves this computer.")
@@ -452,6 +454,9 @@ export default function LibraryPage() {
           <button type="button" className={row(at("templates"))} onClick={() => open({ kind: "templates" })}>
             {t("Research templates")}
           </button>
+          <button type="button" className={row(at("extractor"))} onClick={() => open({ kind: "extractor" })}>
+            {t("Data extraction")}
+          </button>
           <button type="button" onClick={rebuild} disabled={rebuilding} className="w-full px-3 py-1.5 text-left text-xs text-soft hover:text-ink disabled:opacity-40">
             {t("Rebuild the index")}
           </button>
@@ -488,6 +493,7 @@ export default function LibraryPage() {
             {section.kind === "collections" && <CollectionsView />}
             {section.kind === "citations" && <CitationStyles />}
             {section.kind === "templates" && <TemplatesView />}
+            {section.kind === "extractor" && <LiteratureExtractor projectId={currentProject || "quick"} />}
             {section.kind === "trash" && <TrashView onChanged={loadCounts} />}
             {section.kind === "sites" && <SitesPanel key={`${scope}:${currentProject}`} project={currentProject && projectName ? { id: currentProject, name: projectName } : null} scope={scope} />}
             {section.kind === "home" && <LibraryHome onPapers={() => open(literatureHome)} onCategory={(id) => openCategory(id, "master")} onSites={() => open({ kind: "sites" })} onTemplates={() => open({ kind: "templates" })} />}

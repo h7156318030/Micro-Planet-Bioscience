@@ -4,6 +4,7 @@ import { useI18n } from "@/lib/i18n";
 import { useUrlTab, Tabs } from "@/components/settings/ui";
 import { ModelsSection } from "@/components/settings/models-section";
 import { ModelRolesSection } from "@/components/settings/model-roles-section";
+import { EvalBenchCard } from "@/components/settings/evalbench-card";
 import { AgentSection, ClearConversationsCard, DataSection, DatasetLicenceCard, LocalPathsCard, UsageSection } from "@/components/settings/other-sections";
 import { MemorySettingsSection } from "@/components/settings/memory-settings";
 import { ActionTierCard, AutomaticReviewCard } from "@/components/settings/prefs-sections";
@@ -25,7 +26,7 @@ import { ToolCatalogCard } from "@/components/settings/tool-catalog-card";
 /** Models, in the order a person sets them up: where they come from, add the ones wanted, the installed ones, then the helper models. */
 export function ModelsPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["add", "installed", "scene"] as const, "installed");
+  const [tab, setTab] = useUrlTab(["add", "installed", "scene", "benchmark"] as const, "installed");
   return (
     <div className="space-y-4">
       <Tabs
@@ -36,9 +37,12 @@ export function ModelsPage() {
           { id: "add", label: t("Add models") },
           { id: "installed", label: t("Model selection") },
           { id: "scene", label: t("Auxiliary model selection") },
+          { id: "benchmark", label: t("Benchmark") },
         ]}
       />
-      {tab === "scene" ? (
+      {tab === "benchmark" ? (
+        <EvalBenchCard />
+      ) : tab === "scene" ? (
         <ModelRolesSection />
       ) : tab === "add" ? (
         <>

@@ -1566,7 +1566,7 @@ def post_project_world_model_extract(project_id: str, body: WorldModelExtractIn)
                     break
     if not text:
         # Fallback to latest answered task in this project
-        for conv in store.list_conversations(project_id=project_id)[:10]:
+        for conv in [c for c in store.list_conversations() if (c.get("project_id") or "quick") == project_id][:10]:
             full = store.get_conversation(conv["id"])
             if not full:
                 continue
@@ -6950,6 +6950,245 @@ async def task_events(request: Request, task_id: str, start: int = Query(0, alia
 
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)
+
+
+# ---- v0.1.7: Scientific Recipes, Missing-Pack Detection, Literature Extractor, Institutional Access, Reproducibility Bundles, EvalBench Lite ----
+
+class RecipePrepareIn(BaseModel):
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class DetectMissingIn(BaseModel):
+    text: str = Field(default="", max_length=20000)
+
+
+class ExtractorRunIn(BaseModel):
+    paper_ids: list[str] = Field(default_factory=list, max_length=100)
+    documents: list[dict[str, Any]] = Field(default_factory=list, max_length=100)
+    columns: list[dict[str, str]] = Field(default_factory=list, max_length=25)
+    use_llm: bool = False
+
+
+class ExtractorExportIn(BaseModel):
+    format: str = Field(default="xlsx", pattern="^(csv|xlsx)$")
+    columns: list[dict[str, str]] = Field(default_factory=list)
+    rows: list[dict[str, Any]] = Field(default_factory=list)
+
+
+class InstitutionalIn(BaseModel):
+    institution_name: str = Field(default="", max_length=160)
+    ezproxy_prefix: str = Field(default="", max_length=400)
+    openurl_base: str = Field(default="", max_length=400)
+
+
+class PackImportIn(BaseModel):
+    pack: dict[str, Any] = Field(default_factory=dict)
+
+
+class EvalBenchRunIn(BaseModel):
+    item_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+@app.get("/api/scientific-recipes")
+def list_scientific_recipes_api():
+    from biomni_ui.agent import recipes
+
+    return {"recipes": recipes.list_recipes()}
+
+
+@app.post("/api/scientific-recipes/{recipe_id}/prepare")
+def prepare_scientific_recipe_api(recipe_id: str, body: RecipePrepareIn):
+    from biomni_ui.agent import recipes
+
+    try:
+        return recipes.prepare_recipe(recipe_id, body.params)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/optional/detect-missing")
+def detect_missing_pack_api(body: DetectMissingIn):
+    from biomni_ui.store import optional_packages
+
+    return {"match": optional_packages.detect_missing_pack(body.text)}
+
+
+@app.get("/api/extractor/presets")
+def get_extractor_presets():
+    from biomni_ui.papers import extractor
+
+    return {"presets": extractor.PRESETS}
+
+
+@app.post("/api/extractor/run")
+def run_extractor_api(body: ExtractorRunIn):
+    from biomni_ui.papers import extractor
+
+    docs: list[dict[str, Any]] = list(body.documents or [])
+    if body.paper_ids:
+        from biomni_ui.papers import papers as paper_store
+
+        for pid in body.paper_ids:
+            try:
+                p = paper_store.get(pid)
+            except Exception:
+                p = None
+            if not p:
+                continue
+            text = str(p.get("full_text") or p.get("abstract") or p.get("notes") or "")
+            docs.append(
+                {
+                    "source_id": p.get("pmid") or p.get("doi") or p.get("id") or pid,
+                    "title": p.get("title") or pid,
+                    "year": str(p.get("year") or ""),
+                    "text": text,
+                }
+            )
+    if not docs:
+        raise HTTPException(status_code=400, detail="Select at least one paper or paste source text.")
+    llm = None
+    if body.use_llm:
+        try:
+            llm = _llm()
+        except Exception:
+            llm = None
+    try:
+        return extractor.extract_dataset(docs, body.columns, llm=llm)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/extractor/export")
+def export_extractor_api(body: ExtractorExportIn):
+    from biomni_ui.papers import extractor
+
+    if body.format == "csv":
+        data = extractor.export_csv_bytes(body.columns, body.rows)
+        return Response(
+            content=data,
+            media_type="text/csv; charset=utf-8",
+            headers={"Content-Disposition": 'attachment; filename="extracted_literature_dataset.csv"'},
+        )
+    data = extractor.export_xlsx_bytes(body.columns, body.rows)
+    return Response(
+        content=data,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="extracted_literature_dataset.xlsx"'},
+    )
+
+
+@app.get("/api/institutional-access")
+def get_institutional_access():
+    from biomni_ui.papers import institutional
+
+    return institutional.load()
+
+
+@app.put("/api/institutional-access")
+def put_institutional_access(body: InstitutionalIn):
+    from biomni_ui.papers import institutional
+
+    try:
+        return institutional.save(body.model_dump())
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/institutional-access/resolve")
+def resolve_institutional_access(doi: str = "", pmid: str = "", url: str = ""):
+    from biomni_ui.papers import institutional
+
+    return institutional.resolve_links(doi=doi, pmid=pmid, url=url)
+
+
+@app.get("/api/projects/{project_id}/reproducibility-bundle")
+def download_reproducibility_bundle(project_id: str):
+    from biomni_ui.store import repro_bundle
+
+    proj = next((p for p in store.list_projects() if p["id"] == project_id), None)
+    proj_name = proj["name"] if proj else project_id
+    convs = []
+    for summary in [c for c in store.list_conversations() if (c.get("project_id") or "quick") == project_id][:50]:
+        full = store.get_conversation(summary["id"])
+        if full:
+            convs.append(full)
+    blob = repro_bundle.build_reproducibility_bundle(
+        project_id,
+        project_name=proj_name,
+        app_version=_versioning.app_version(),
+        sessions=convs,
+    )
+    import re as _re
+
+    safe_name = _re.sub(r"[^A-Za-z0-9._-]+", "_", project_id) or "project"
+    return Response(
+        content=blob,
+        media_type="application/zip",
+        headers={"Content-Disposition": f'attachment; filename="{safe_name}_reproducibility_bundle.zip"'},
+    )
+
+
+@app.get("/api/projects/{project_id}/pack")
+def export_project_pack_api(project_id: str):
+    from biomni_ui.store import repro_bundle
+
+    proj = next((p for p in store.list_projects() if p["id"] == project_id), None)
+    proj_name = proj["name"] if proj else project_id
+    pack = repro_bundle.export_project_pack(
+        project_id,
+        name=proj_name,
+        skills=skills.list(),
+    )
+    return pack
+
+
+@app.post("/api/projects/{project_id}/pack/import")
+def import_project_pack_api(project_id: str, body: PackImportIn):
+    from biomni_ui.store import repro_bundle
+
+    try:
+        res = repro_bundle.import_project_pack(project_id, body.pack, skill_store=skills)
+        if res.get("imported_skills"):
+            _resync_skills()
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.get("/api/evalbench/suite")
+def get_evalbench_suite():
+    from biomni_ui.eval import evalbench_lite
+
+    return {"suite": evalbench_lite.SUITE}
+
+
+@app.get("/api/evalbench/runs")
+def get_evalbench_runs():
+    from biomni_ui.eval import evalbench_lite
+
+    return {"runs": evalbench_lite.load_runs()}
+
+
+@app.post("/api/evalbench/run")
+def run_evalbench_api(body: EvalBenchRunIn):
+    from biomni_ui.eval import evalbench_lite
+
+    entry = _active_entry() or {}
+    model_label = str(entry.get("name") or entry.get("model") or "active-model")
+    try:
+        llm = _llm()
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"No ready model: {e}") from e
+    try:
+        return evalbench_lite.run_benchmark(
+            llm,
+            model_label=model_label,
+            item_ids=body.item_ids or None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
 
 
 if __name__ == "__main__":

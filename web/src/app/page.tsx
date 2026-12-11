@@ -9,6 +9,8 @@ import { nextDelay, visibleTurns } from "@/lib/replay";
 import { LiveDraft, StepCards } from "@/components/conversation/steps";
 import { SkillDraftDialog } from "@/components/conversation/skill-draft";
 import { SkillSuggestionBar } from "@/components/conversation/skill-suggestion-bar";
+import { RecipesDialog } from "@/components/conversation/recipes-dialog";
+import { MissingPackBanner } from "@/components/conversation/missing-pack-banner";
 import { RightColumn } from "@/components/shell/right-column";
 import { TaskNotifier } from "@/components/shell/task-notifier";
 import { Composer } from "@/components/conversation/composer";
@@ -151,6 +153,7 @@ export default function Home() {
   const [checking, setChecking] = useState(false); // the source check sent the answer back to the model: the old draft stays up until the revision streams in
   const [skillFor, setSkillFor] = useState<string | null>(null);  // the finished task whose method is being saved as a skill
   const [skillDraftMode, setSkillDraftMode] = useState<"classic" | "evolve">("classic");
+  const [recipesOpen, setRecipesOpen] = useState(false);
   const [skillNote, setSkillNote] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [picked, setPicked] = useState<Mention[]>([]);
@@ -1082,6 +1085,7 @@ export default function Home() {
     setPrompt("");
     setSlashIndex(0);
     if (c.id === "plan") togglePlanMode();
+    else if (c.id === "recipe") setRecipesOpen(true);
     else if (c.id === "debate") {
       setPrompt("/debate ");
       input.current?.focus();
@@ -1430,6 +1434,25 @@ export default function Home() {
                 </svg>
                 <h2 className="font-serif text-3xl font-semibold tracking-tight">{t("{greeting}, what would you like to research today?", { greeting: t(hello) })}</h2>
                 <p className="mx-auto mt-2 max-w-md text-sm text-soft">{t("The agent first lists a plan, then queries databases and runs code step by step, and finally gives an answer with sources.")}</p>
+                <div className="mt-4 flex flex-wrap justify-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setRecipesOpen(true)}
+                    className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink hover:border-accent"
+                  >
+                    ✦ {t("Deterministic Scientific Recipes")} (/recipe)
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPrompt("/debate ");
+                      input.current?.focus();
+                    }}
+                    className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink hover:border-accent"
+                  >
+                    ⚖ {t("Adversarial red-team hypothesis debate & scorecard")} (/debate)
+                  </button>
+                </div>
 
                 <SavedPrompts
                   items={saved.items}
@@ -1596,6 +1619,12 @@ export default function Home() {
                       items
                     );
                   })}
+                  {!live && isLast && (
+                    <MissingPackBanner
+                      events={turn.events}
+                      onRetry={() => startTask(turn.prompt)}
+                    />
+                  )}
                   {!live && isLast && !skillFor && !skillNote?.startsWith(`${turn.id}:`) && turn.events.some((e) => e.type === "answer") && (
                     <SkillSuggestionBar
                       taskId={turn.id}
@@ -1776,6 +1805,7 @@ export default function Home() {
     </div>
     </div>
     </div>
+    {recipesOpen && <RecipesDialog onClose={() => setRecipesOpen(false)} onRunPrompt={(p) => startTask(p)} />}
     </PreviewContext.Provider>
   );
 }

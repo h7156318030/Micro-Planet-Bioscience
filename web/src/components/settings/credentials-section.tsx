@@ -3,11 +3,17 @@
 import { useEffect, useState } from "react";
 import { getLiteratureAccess, saveLiteratureAccess, type LiteratureAccess } from "@/lib/api";
 import { Card, alertError } from "@/components/settings/ui";
+import { InstitutionalAccessCard } from "@/components/settings/institutional-card";
 import { useI18n } from "@/lib/i18n";
 
-/** Credentials: the contact email and the NCBI key the literature services use. Model providers and their keys are under Models → Add models (one list, with the connection test and the protocol). */
+/** Credentials: the contact email, NCBI key, and institutional library access (EZproxy / OpenURL). */
 export function CredentialsSection() {
-  return <LiteratureAccessCard />;
+  return (
+    <div className="space-y-4">
+      <LiteratureAccessCard />
+      <InstitutionalAccessCard />
+    </div>
+  );
 }
 
 /** The contact email and the optional NCBI key for the literature services. Saved encrypted on this computer. */
