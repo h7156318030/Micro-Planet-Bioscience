@@ -11,19 +11,31 @@ import re
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from biomni_ui import lit
 
 TIMEOUT = 25
 
 
+def _make_session(trust_env: bool = True) -> requests.Session:
+    s = requests.Session()
+    s.trust_env = trust_env
+    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    return s
+
+
+_SESSION = _make_session(True)
+_DIRECT_SESSION = _make_session(False)
+
+
 def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
     try:
-        r = requests.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
+        r = _SESSION.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
     except requests.RequestException:
-        with requests.Session() as s:
-            s.trust_env = False
-            r = s.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
+        r = _DIRECT_SESSION.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
 

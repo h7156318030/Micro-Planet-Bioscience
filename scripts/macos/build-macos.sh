@@ -69,6 +69,30 @@ rsync -a --exclude='__pycache__' --exclude='*.pyc' --exclude='test_*.py' --exclu
 rsync -a --exclude='__pycache__' --exclude='*.pyc' "${REPO_ROOT}/plugins/" "${RES_DIR}/app/plugins/"
 mkdir -p "${RES_DIR}/app/skills"
 
+# 3b. Bundle Rust ripgrep (rg) for sub-15ms workspace search
+echo "== Bundling Rust ripgrep (${ARCH}) =="
+mkdir -p "${RES_DIR}/tools"
+RG_VER="16.0.0"
+if [[ "${ARCH}" == "arm64" ]]; then
+  RG_TARGET="aarch64-apple-darwin"
+else
+  RG_TARGET="x86_64-apple-darwin"
+fi
+RG_TAR="${BUILD_DIR}/ripgrep.tar.gz"
+if curl -fsSL "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VER}/ripgrep-${RG_VER}-${RG_TARGET}.tar.gz" -o "${RG_TAR}"; then
+  tar -xzf "${RG_TAR}" -C "${BUILD_DIR}"
+  cp "${BUILD_DIR}/ripgrep-${RG_VER}-${RG_TARGET}/rg" "${RES_DIR}/tools/rg"
+  chmod +x "${RES_DIR}/tools/rg"
+  rm -rf "${RG_TAR}" "${BUILD_DIR}/ripgrep-${RG_VER}-${RG_TARGET}"
+  echo "Bundled rg: $("${RES_DIR}/tools/rg" --version | head -n 1)"
+elif command -v rg >/dev/null 2>&1; then
+  cp "$(command -v rg)" "${RES_DIR}/tools/rg"
+  chmod +x "${RES_DIR}/tools/rg"
+  echo "Copied system rg: $("${RES_DIR}/tools/rg" --version | head -n 1)"
+else
+  echo "Warning: ripgrep not bundled; app will fall back to Python search."
+fi
+
 # 4. Build web frontend static export
 echo "== Building Next.js static export =="
 WEB_BUILD="${BUILD_DIR}/web-build"
@@ -132,6 +156,7 @@ if [[ "${SMOKE_OK}" != "1" ]]; then
   echo "Smoke test failed!" >&2
   exit 1
 fi
+curl -fsS http://127.0.0.1:18777/api/perf | grep -q '"code_mode_sdk":true'
 curl -fsS http://127.0.0.1:13017/runtime-config.js | grep -q '18777'
 curl -fsS http://127.0.0.1:13017/settings | grep -qi '<html'
 kill "${LAUNCH_PID}" 2>/dev/null || true

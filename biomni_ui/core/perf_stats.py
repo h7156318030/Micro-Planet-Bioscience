@@ -1,0 +1,105 @@
+"""Lightweight runtime performance & prompt-cache telemetry for the harness."""
+
+from __future__ import annotations
+
+import threading
+import time
+from typing import Any
+
+_LOCK = threading.Lock()
+_STATE: dict[str, Any] = {
+    "started_at": time.time(),
+    "llm_calls": 0,
+    "ttft_samples_ms": [],
+    "input_tokens": 0,
+    "cache_read_tokens": 0,
+    "cache_creation_tokens": 0,
+    "warm_kernel_hits": 0,
+    "cold_kernel_boots": 0,
+    "rg_searches": 0,
+    "python_searches": 0,
+    "mpb_parallel_calls": 0,
+    "mpb_parallel_tasks": 0,
+}
+_MAX_SAMPLES = 100
+
+
+def record_llm(
+    *,
+    ttft_ms: float | None = None,
+    input_tokens: int | None = None,
+    cache_read_tokens: int | None = None,
+    cache_creation_tokens: int | None = None,
+) -> None:
+    with _LOCK:
+        _STATE["llm_calls"] += 1
+        if ttft_ms is not None and ttft_ms >= 0:
+            samples = _STATE["ttft_samples_ms"]
+            samples.append(round(float(ttft_ms), 1))
+            if len(samples) > _MAX_SAMPLES:
+                del samples[:-_MAX_SAMPLES]
+        if input_tokens:
+            _STATE["input_tokens"] += int(input_tokens)
+        if cache_read_tokens:
+            _STATE["cache_read_tokens"] += int(cache_read_tokens)
+        if cache_creation_tokens:
+            _STATE["cache_creation_tokens"] += int(cache_creation_tokens)
+
+
+def record_kernel(*, warm_hit: bool) -> None:
+    with _LOCK:
+        if warm_hit:
+            _STATE["warm_kernel_hits"] += 1
+        else:
+            _STATE["cold_kernel_boots"] += 1
+
+
+def record_search(*, used_rg: bool) -> None:
+    with _LOCK:
+        if used_rg:
+            _STATE["rg_searches"] += 1
+        else:
+            _STATE["python_searches"] += 1
+
+
+def record_parallel(task_count: int) -> None:
+    with _LOCK:
+        _STATE["mpb_parallel_calls"] += 1
+        _STATE["mpb_parallel_tasks"] += max(0, int(task_count))
+
+
+def snapshot() -> dict[str, Any]:
+    from biomni_ui.core import fast_json
+    from biomni_ui.agent import file_tools
+    from biomni_ui.store import optional_packages
+
+    with _LOCK:
+        samples = list(_STATE["ttft_samples_ms"])
+        avg_ttft = round(sum(samples) / len(samples), 1) if samples else None
+        total_in = _STATE["input_tokens"] + _STATE["cache_read_tokens"]
+        cache_hit_pct = round(100.0 * _STATE["cache_read_tokens"] / total_in, 1) if total_in > 0 else 0.0
+        warm_total = _STATE["warm_kernel_hits"] + _STATE["cold_kernel_boots"]
+        warm_hit_pct = round(100.0 * _STATE["warm_kernel_hits"] / warm_total, 1) if warm_total > 0 else 0.0
+        return {
+            "llm_calls": _STATE["llm_calls"],
+            "avg_ttft_ms": avg_ttft,
+            "input_tokens": _STATE["input_tokens"],
+            "cache_read_tokens": _STATE["cache_read_tokens"],
+            "cache_creation_tokens": _STATE["cache_creation_tokens"],
+            "cache_hit_pct": cache_hit_pct,
+            "warm_kernel_hits": _STATE["warm_kernel_hits"],
+            "cold_kernel_boots": _STATE["cold_kernel_boots"],
+            "warm_kernel_hit_pct": warm_hit_pct,
+            "rg_searches": _STATE["rg_searches"],
+            "python_searches": _STATE["python_searches"],
+            "mpb_parallel_calls": _STATE["mpb_parallel_calls"],
+            "mpb_parallel_tasks": _STATE["mpb_parallel_tasks"],
+            "engines": {
+                "json": fast_json.BACKEND,
+                "ripgrep": bool(getattr(file_tools, "rg_path", lambda: None)()),
+                "uv": bool(getattr(optional_packages, "uv_path", lambda: None)()),
+                "code_mode_sdk": True,
+                "prompt_caching": True,
+                "http_pooling": True,
+            },
+        }

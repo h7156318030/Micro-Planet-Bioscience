@@ -11,11 +11,45 @@ Not tested against the live API in this repository (it needs a key); the mapping
 
 from __future__ import annotations
 
+import atexit
+import importlib.util
 import json
+import threading
 import time
+from contextlib import nullcontext
 from typing import Any, Callable
 
 import httpx
+
+_H2_OK = importlib.util.find_spec("h2") is not None
+_POOL_LOCK = threading.Lock()
+_CLIENTS: dict[int, httpx.Client] = {}
+
+
+def _get_client(timeout: int) -> httpx.Client:
+    with _POOL_LOCK:
+        client = _CLIENTS.get(timeout)
+        if client is None or client.is_closed:
+            client = httpx.Client(
+                timeout=httpx.Timeout(timeout, connect=30),
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=120.0),
+                http2=_H2_OK,
+            )
+            _CLIENTS[timeout] = client
+        return client
+
+
+def _close_clients() -> None:
+    with _POOL_LOCK:
+        for c in _CLIENTS.values():
+            try:
+                c.close()
+            except Exception:
+                pass
+        _CLIENTS.clear()
+
+
+atexit.register(_close_clients)
 
 from biomni_ui.agent.chat_api import ToolsUnsupported, _NO_TOOLS, _explain, _text
 
@@ -63,8 +97,10 @@ def call_responses(base_url: str, api_key: str, model: str, instructions: str, i
         done: list[dict[str, Any]] = []
         streamed = ""
         usage: dict[str, Any] = {}
+        ttft_ms: float | None = None
         try:
-            with (client_factory() if client_factory else httpx.Client(timeout=httpx.Timeout(timeout, connect=30))) as client:
+            ctx = client_factory() if client_factory else nullcontext(_get_client(timeout))
+            with ctx as client:
                 with client.stream("POST", url, json=body, headers=headers) as resp:
                     if resp.status_code != 200:
                         resp.read()
@@ -86,10 +122,14 @@ def call_responses(base_url: str, api_key: str, model: str, instructions: str, i
                             continue
                         kind = event.get("type")
                         if kind == "response.output_text.delta":
+                            if ttft_ms is None:
+                                ttft_ms = round((time.time() - t0) * 1000.0, 1)
                             streamed += event.get("delta", "")
                             if on_text:
                                 on_text(streamed)
                         elif kind == "response.output_item.done":
+                            if ttft_ms is None:
+                                ttft_ms = round((time.time() - t0) * 1000.0, 1)
                             done.append(event.get("item") or {})
                         elif kind in ("response.completed", "response.incomplete"):
                             usage = ((event.get("response") or {}).get("usage")) or {}
@@ -105,8 +145,17 @@ def call_responses(base_url: str, api_key: str, model: str, instructions: str, i
                 elif it.get("type") == "function_call" and it.get("name"):
                     out.append({"type": "function_call", "name": it["name"], "call_id": it.get("call_id") or f"call_{len(out)}_{int(t0)}", "arguments": it.get("arguments") or "{}"})
             detail = usage.get("output_tokens_details") or {}
-            return out, {"seconds": round(time.time() - t0, 1), "usage": {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
-                                                                           "output_tokens_details": {"reasoning_tokens": detail.get("reasoning_tokens")}}}
+            in_details = usage.get("input_tokens_details") or {}
+            cached = in_details.get("cached_tokens") or 0
+            try:
+                from biomni_ui.core import perf_stats
+
+                perf_stats.record_llm(ttft_ms=ttft_ms, input_tokens=usage.get("input_tokens"), cache_read_tokens=cached)
+            except Exception:
+                pass
+            return out, {"seconds": round(time.time() - t0, 1), "ttft_ms": ttft_ms, "usage": {"input_tokens": usage.get("input_tokens"), "output_tokens": usage.get("output_tokens"),
+                                                                                              "cache_read_input_tokens": cached,
+                                                                                              "output_tokens_details": {"reasoning_tokens": detail.get("reasoning_tokens")}}}
         except (httpx.TransportError, ConnectionError) as e:
             last = e
             time.sleep(2 * (attempt + 1))

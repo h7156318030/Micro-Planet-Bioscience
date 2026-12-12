@@ -14,8 +14,20 @@ import xml.etree.ElementTree as ET
 from typing import Any
 
 import requests
+from requests.adapters import HTTPAdapter
 
 from biomni_ui.core import literature_access as _access
+
+def _make_session(trust_env: bool = True) -> requests.Session:
+    s = requests.Session()
+    s.trust_env = trust_env
+    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
+    s.mount("https://", adapter)
+    s.mount("http://", adapter)
+    return s
+
+_SESSION = _make_session(True)
+_DIRECT_SESSION = _make_session(False)
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 OPENALEX = "https://api.openalex.org/"
@@ -44,11 +56,9 @@ def _get(url: str, **kw: Any) -> requests.Response:
     r = None
     for attempt in range(2):
         try:
-            r = requests.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
+            r = _SESSION.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
         except requests.RequestException:
-            with requests.Session() as s:  # some academic hosts fail through the system proxy
-                s.trust_env = False
-                r = s.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
+            r = _DIRECT_SESSION.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
         if r.status_code in (429, 500, 502, 503) and attempt == 0:
             time.sleep(1.5)
             continue

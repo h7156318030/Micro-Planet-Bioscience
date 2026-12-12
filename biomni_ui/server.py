@@ -104,8 +104,10 @@ store = Store(ROOT / "ui_data" / "biomni_ui.db", mark_interrupted=(__name__ == "
 skills = SkillStore(ROOT / "skills", ROOT / "ui_data" / "skills_state.json")
 if not (os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKGROUND")):  # the consolidation pass runs in the server, not in a worker process
     from biomni_ui.agent import dream as _dream
+    from biomni_ui.tools import pykernel as _pykernel
 
     _dream.start_schedule(skills, lambda: manager.agent().llm if manager.agent_ready else None)
+    _pykernel.start_warm_pool()  # pre-warm one standby Python kernel in the background for < 20ms first-step startup
 schedule_store = schedules.ScheduleStore(ROOT / "ui_data" / "schedules.json")
 schedule_stop = threading.Event()
 retention_stop = threading.Event()  # S6-3: archives conversations older than the setting in Settings → Personalisation
@@ -7169,6 +7171,14 @@ def get_evalbench_runs():
     from biomni_ui.eval import evalbench_lite
 
     return {"runs": evalbench_lite.load_runs()}
+
+
+@app.get("/api/perf")
+def get_perf_stats():
+    """Live harness performance, prompt-cache hit rate, warm kernel pool, and Rust accelerator status."""
+    from biomni_ui.core import perf_stats
+
+    return perf_stats.snapshot()
 
 
 @app.post("/api/evalbench/run")

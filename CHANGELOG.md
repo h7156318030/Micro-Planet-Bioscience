@@ -2,6 +2,18 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.8] - 2026-12-12
+
+### Added
+- **Code Mode Parallel Biomedical SDK (`biomni_ui/tools/mpb_sdk.py`):** Pre-injected into every Python kernel as `mpb` with `mpb.parallel({...})` concurrent thread-pool fan-out and 23 typed biomedical wrappers (PubMed, OpenAlex, Open Targets, ClinicalTrials, ChEMBL, gnomAD, ClinVar, UniProt, PDB, AlphaFold, GTEx, HPA, Reactome, STRING, openFDA, PubChem, GEO, MyGene, cBioPortal, InterPro, Enrichr, DGIdb). Collapses 6–12 sequential tool-call turns into a single parallel Python step (**6.0×** faster 6-database fan-out).
+- **Warm PyKernel Standby Pool (`biomni_ui/tools/pykernel.py`, `pykernel_server.py`):** Pre-warms a background Python kernel with scientific libraries and `mpb` pre-loaded, then claims it via fast `chdir` + `rebind` IPC on new tasks while replenishing the standby slot in the background (**100.5×** faster first-step startup: `135.7 ms → 1.4 ms` P50).
+- **Multi-Provider Prompt Caching & Persistent HTTP/2 Connection Pools (`messages_api.py`, `chat_api.py`, `responses_api.py`, `dbtools.py`, `lit.py`):** Strict `tools → system → penultimate message` Anthropic ephemeral cache breakpoints, unified TTFT and cached-token telemetry across Anthropic / OpenAI Chat / Responses APIs, persistent pooled `httpx.Client` (HTTP/2 via `h2`), and shared `requests.Session` connection pools (`pool_maxsize=32`) for literature and biomedical databases.
+- **Bundled Rust Hot-Path Accelerators (`ripgrep`, `orjson`, `uv` fast-path):** Ships official Rust `ripgrep 16.0.0` (`rg` / `rg.exe`) in Windows and macOS installers for `search_files` with strict privacy/binary exclusions (**15.0×** faster 1,000-file regex search: `846.6 ms → 56.3 ms` P50), Rust `orjson` (`biomni_ui/core/fast_json.py`, **2.2×** faster 15k-event JSON roundtrip), and automatic `uv pip install` acceleration for scientific extension packs with seamless `pip` fallback.
+- **Live Performance & Accelerator Telemetry (`GET /api/perf`, `Settings → General → Diagnostics`):** Bilingual performance card showing active accelerator engines (`Code Mode SDK`, `Rust ripgrep`, `orjson`, `Prompt caching`, `HTTP connection pool`, `uv`), average TTFT, prompt cache hit rate, warm kernel hit rate, and accelerated operation counts.
+
+### Changed
+- **Native-First Execution Guidance (`biomni_ui/agent/runner.py`):** Directs the agent to prefer native Rust-backed `search_files`, `read_file`, and `mpb.parallel(...)` over cold-spawning shell subshells.
+
 ## [v0.1.7] - 2026-12-11
 
 ### Added

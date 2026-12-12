@@ -2548,3 +2548,29 @@ export const getEvalBenchSuite = () => get<{ suite: EvalBenchItem[] }>("/api/eva
 export const getEvalBenchRuns = () => get<{ runs: EvalBenchRun[] }>("/api/evalbench/runs");
 export const runEvalBench = (itemIds?: string[]) =>
   send<EvalBenchRun>("POST", "/api/evalbench/run", { item_ids: itemIds ?? [] });
+
+/** Runtime performance & accelerator telemetry (biomni_ui/core/perf_stats.py). */
+export type PerfStats = {
+  llm_calls: number;
+  avg_ttft_ms: number | null;
+  input_tokens: number;
+  cache_read_tokens: number;
+  cache_creation_tokens: number;
+  cache_hit_pct: number;
+  warm_kernel_hits: number;
+  cold_kernel_boots: number;
+  warm_kernel_hit_pct: number;
+  rg_searches: number;
+  python_searches: number;
+  mpb_parallel_calls: number;
+  mpb_parallel_tasks: number;
+  engines: {
+    json: string;
+    ripgrep: boolean;
+    uv: boolean;
+    code_mode_sdk: boolean;
+    prompt_caching: boolean;
+    http_pooling: boolean;
+  };
+};
+export const getPerfStats = () => get<PerfStats>("/api/perf");

@@ -116,17 +116,23 @@ class Kernel:
         self.last_used = time.time()
         self.steps = 0
         self._next = 0
+        self.ready_event = threading.Event()
         threading.Thread(target=self._read, daemon=True).start()
 
     def _read(self) -> None:
         try:
             for line in self.proc.stdout:  # type: ignore[union-attr]
                 try:
-                    self.lines.put(json.loads(line))
+                    msg = json.loads(line)
+                    if msg.get("ready"):
+                        self.ready_event.set()
+                        continue
+                    self.lines.put(msg)
                 except ValueError:
                     continue
         except Exception:
             pass
+        self.ready_event.set()
         self.lines.put({"closed": True})
 
     def alive(self) -> bool:
@@ -206,6 +212,13 @@ class Kernel:
             text = (text + "\n" if text else "") + err
         return _truncate(text) or "(no output)"
 
+    def rebind(self, cwd: Path, session: str) -> bool:
+        """Fast-claim a pre-warmed Python kernel for a specific conversation & cwd (< 5 ms)."""
+        if self.language != "python" or not self.alive():
+            return False
+        reply = self._exchange({"chdir": str(cwd), "session": session}, 5.0, lambda: False)
+        return isinstance(reply, dict) and not reply.get("err")
+
     def variables(self, timeout: float = 20) -> list[dict[str, str]]:
         """What the session holds now: [{"name", "type", "size"}], sorted by name. Empty when the session has nothing or does not answer."""
         reply = self._exchange({"vars": True}, timeout, lambda: False)
@@ -224,8 +237,64 @@ class Pool:
 
     def __init__(self) -> None:
         self._kernels: dict[str, Kernel] = {}
+        self._warm: Kernel | None = None
+        self._warming = False
         self._lock = threading.Lock()
         atexit.register(self.close_all)
+
+    def _spawn_warm_bg(self) -> None:
+        if os.environ.get("BIOMNI_NO_WARM_KERNEL"):
+            return
+        with self._lock:
+            if self._warming or (self._warm is not None and self._warm.alive()):
+                return
+            self._warming = True
+
+        def _worker() -> None:
+            k: Kernel | None = None
+            try:
+                base_cwd = Path(__file__).resolve().parent.parent.parent
+                k = Kernel(base_cwd, "__warm__")
+                k.ready_event.wait(timeout=15.0)
+                with self._lock:
+                    if k.alive() and self._warm is None:
+                        self._warm = k
+                        k = None
+            except Exception:
+                pass
+            finally:
+                if k is not None:
+                    k.kill()
+                with self._lock:
+                    self._warming = False
+
+        threading.Thread(target=_worker, name="pykernel-warm", daemon=True).start()
+
+    def ensure_warm_ready(self, timeout: float = 10.0) -> bool:
+        self._spawn_warm_bg()
+        deadline = time.time() + timeout
+        while time.time() < deadline:
+            with self._lock:
+                if self._warm is not None and self._warm.alive() and self._warm.ready_event.is_set():
+                    return True
+            time.sleep(0.02)
+        return False
+
+    def _pop_warm_locked(self, net_sig: Any) -> Kernel | None:
+        cand = self._warm
+        if cand is None:
+            return None
+        if (
+            not cand.alive()
+            or not cand.ready_event.is_set()
+            or cand.exe != interpreters.selected_python()
+            or getattr(cand, "net_sig", None) not in (None, net_sig)
+        ):
+            self._warm = None
+            cand.kill()
+            return None
+        self._warm = None
+        return cand
 
     @staticmethod
     def _key(session: str, language: str) -> str:
@@ -236,6 +305,8 @@ class Pool:
         from biomni_ui.core import network_policy
 
         key = self._key(session, language)
+        net_sig = network_policy.signature()
+        cand: Kernel | None = None
         with self._lock:
             now = time.time()
             reset = False
@@ -249,17 +320,47 @@ class Pool:
                 self._kernels.pop(key).kill()
                 k = None
                 reset = True
-            if k is not None and getattr(k, "net_sig", None) not in (None, network_policy.signature()):  # the network policy changed: the session starts again under it
+            if k is not None and getattr(k, "net_sig", None) not in (None, net_sig):  # the network policy changed: the session starts again under it
                 self._kernels.pop(key).kill()
                 k = None
                 reset = True
-            if k is None:
-                while len(self._kernels) >= MAX_KERNELS:
-                    oldest = min(self._kernels, key=lambda x: self._kernels[x].last_used)
-                    self._kernels.pop(oldest).kill()
-                k = Kernel(cwd, session) if language == "python" else Kernel(cwd, session, language)  # the Python call keeps its original form
-                self._kernels[key] = k
-            return k, reset
+            if k is not None:
+                return k, reset
+            while len(self._kernels) >= MAX_KERNELS:
+                oldest = min(self._kernels, key=lambda x: self._kernels[x].last_used)
+                self._kernels.pop(oldest).kill()
+            if language == "python":
+                cand = self._pop_warm_locked(net_sig)
+
+        warm_hit = False
+        new_k: Kernel | None = None
+        if language == "python":
+            if cand is not None:
+                if cand.rebind(cwd, session):
+                    new_k = cand
+                    warm_hit = True
+                else:
+                    cand.kill()
+            if new_k is None:
+                new_k = Kernel(cwd, session)
+            self._spawn_warm_bg()
+        else:
+            new_k = Kernel(cwd, session, language)
+
+        try:
+            from biomni_ui.core import perf_stats
+
+            perf_stats.record_kernel(warm_hit=warm_hit)
+        except Exception:
+            pass
+
+        with self._lock:
+            existing = self._kernels.get(key)
+            if existing is not None and existing.alive():
+                new_k.kill()
+                return existing, reset
+            self._kernels[key] = new_k
+            return new_k, reset
 
     def peek(self, session: str, language: str = "python") -> Kernel | None:
         with self._lock:
@@ -277,11 +378,24 @@ class Pool:
     def close_all(self) -> None:
         with self._lock:
             ks, self._kernels = list(self._kernels.values()), {}
+            warm, self._warm = self._warm, None
         for k in ks:
             k.kill()
+        if warm is not None:
+            warm.kill()
 
 
 POOL = Pool()
+
+
+def start_warm_pool() -> None:
+    """Kick off background pre-warming of one standby Python kernel."""
+    POOL._spawn_warm_bg()
+
+
+def ensure_warm_ready(timeout: float = 10.0) -> bool:
+    """Wait until a standby pre-warmed Python kernel is ready (used in tests/benchmarks)."""
+    return POOL.ensure_warm_ready(timeout=timeout)
 
 
 def run(session: str, code: str, cwd: Path, cancel: Callable[[], bool] = lambda: False, timeout: int = 180, language: str = "python") -> str:

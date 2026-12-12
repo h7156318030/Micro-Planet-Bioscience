@@ -252,7 +252,36 @@ def listing() -> dict[str, Any]:
     }
 
 
+def uv_path() -> str | None:
+    """Locate Rust `uv` binary if installed on PATH or bundled tools folder (10-30x faster than pip)."""
+    exe = "uv.exe" if os.name == "nt" else "uv"
+    for cand in (BIN / exe, ROOT.parent / "tools" / exe, ROOT / "tools" / exe):
+        if cand.is_file():
+            return str(cand)
+    return shutil.which("uv")
+
+
 def _pip(args: list[str], timeout: int) -> tuple[int, str]:
+    uv = uv_path()
+    if uv and args and args[0] == "install":
+        uv_args = [uv, "pip", "install", "--python", sys.executable]
+        skip_next = False
+        for a in args[1:]:
+            if skip_next:
+                skip_next = False
+                continue
+            if a in ("--no-input", "--disable-pip-version-check", "--no-warn-script-location"):
+                continue
+            if a == "--timeout":
+                skip_next = True
+                continue
+            uv_args.append(a)
+        try:
+            r = subprocess.run(uv_args, capture_output=True, timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+            if r.returncode == 0:
+                return 0, ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", errors="replace")
+        except (OSError, subprocess.SubprocessError):
+            pass
     r = subprocess.run([sys.executable, "-m", "pip", *args], capture_output=True, timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     return r.returncode, ((r.stdout or b"") + (r.stderr or b"")).decode("utf-8", errors="replace")
 

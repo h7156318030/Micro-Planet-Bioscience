@@ -1084,6 +1084,14 @@ class Manager:
         from biomni_ui.agent import fast_path  # T12: a short fact question gets one sentence that sends it straight to the database
         if not direct and fast_path.enabled() and fast_path.is_simple(task.prompt):
             instructions += "\n\n" + fast_path.HINT
+        if not direct:
+            from biomni_ui.tools import mpb_sdk as _mpb_sdk
+
+            instructions += (
+                "\n\n## Fast Execution & Code Mode\n"
+                + _mpb_sdk.SDK_BRIEF
+                + "\nFor file search, globbing, reading, or editing, always prefer native `search_files`/`read_file`/`edit_file` (backed by Rust ripgrep) instead of spawning `bash`."
+            )
         from biomni_ui.agent import hypothesis_debate as _debate
         if _debate.is_debate_prompt(task.prompt):
             instructions += "\n\n" + _debate.build_debate_instructions(task.prompt)

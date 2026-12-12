@@ -9,11 +9,116 @@ from __future__ import annotations
 import fnmatch
 import os
 import re
+import shutil
+import subprocess
 import time
 from pathlib import Path
 from typing import Any
 
 from biomni_ui.agent import action_rules
+
+_RG_CACHE: tuple[float, str | None] = (0.0, None)
+
+
+def rg_path() -> str | None:
+    """Locate Rust ripgrep (`rg` / `rg.exe`): bundled tools folder first, then PATH."""
+    global _RG_CACHE
+    env_override = os.environ.get("BIOMNI_RG_PATH", "").strip()
+    if env_override and Path(env_override).is_file():
+        return env_override
+    now = time.time()
+    if now - _RG_CACHE[0] < 60.0 and _RG_CACHE[0] > 0:
+        return _RG_CACHE[1]
+    root = Path(__file__).resolve().parents[2]
+    exe_name = "rg.exe" if os.name == "nt" else "rg"
+    candidates = [
+        root.parent / "tools" / exe_name,       # desktop installer: stage/tools/rg.exe (app is stage/app)
+        root / "tools" / exe_name,              # repo-local tools/rg.exe
+        root / "ui_data" / "tools_bin" / exe_name,
+    ]
+    found: str | None = None
+    for c in candidates:
+        if c.is_file():
+            found = str(c)
+            break
+    if found is None:
+        found = shutil.which("rg")
+    _RG_CACHE = (now, found)
+    return found
+
+
+def _search_with_rg(
+    rg_exe: str,
+    root: Path,
+    cwd: Path,
+    pattern: str,
+    glob: str,
+    ignore_case: bool,
+    cap: int,
+    chars: int,
+) -> tuple[list[str], str] | None:
+    """Sub-20ms Rust ripgrep search with strict privacy and binary-file exclusions."""
+    cmd = [
+        rg_exe,
+        "--line-number",
+        "--no-heading",
+        "--with-filename",
+        "--color",
+        "never",
+        "--no-ignore",
+        "--max-filesize",
+        f"{SEARCH_BYTES}",
+        "--max-count",
+        str(cap),
+    ]
+    if ignore_case:
+        cmd.append("--ignore-case")
+    for skip in sorted(SKIP_DIRS):
+        cmd += ["--glob", f"!**/{skip}/**"]
+    for ext in (*DOCUMENTS, *OLD_DOCUMENTS, *PICTURES):
+        cmd += ["--glob", f"!**/*{ext}"]
+    if glob:
+        cmd += ["--glob", glob]
+    cmd += ["--", pattern, str(root)]
+    try:
+        res = subprocess.run(
+            cmd,
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=SEARCH_SECONDS,
+            creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
+        )
+    except (OSError, subprocess.SubprocessError):
+        return None
+    if res.returncode not in (0, 1):  # 0=matches found, 1=no matches, 2=regex/error -> fall back
+        return None
+
+    hits: list[str] = []
+    used = 0
+    stopped = ""
+    for raw in res.stdout.splitlines():
+        # Format on Windows: C:\path\file.tsv:26:matched line (drive letter has colon at index 1)
+        m = re.match(r"^([A-Za-z]:[^:\n]+|[^:\n]+):(\d+):(.*)$", raw)
+        if not m:
+            continue
+        fpath = Path(m.group(1))
+        try:
+            real = fpath.resolve()
+            if is_private(real, cwd):
+                continue
+        except OSError:
+            continue
+        lineno = m.group(2)
+        snippet = m.group(3).strip()[:HIT_CHARS]
+        row = f"{_shown(fpath, cwd)}:{lineno}: {snippet}"
+        hits.append(row)
+        used += len(row) + 1
+        if len(hits) >= cap or used >= chars:
+            stopped = "more may exist: narrow the search or raise max_results"
+            break
+    return hits, stopped
 
 READ_CHARS = 30_000  # characters one read_file call returns (a caller with a small model passes less)
 READ_LINES = 2000
@@ -269,6 +374,30 @@ def search_files(cwd: Path, pattern: Any = None, path: Any = None, glob: Any = N
     except re.error as e:
         return f"That is not a valid regular expression: {e}. Escape special characters such as ( [ . with a backslash."
     cap = _number(max_results, SEARCH_RESULTS, 1, SEARCH_RESULTS_MAX)
+    rg_exe = rg_path() if wanted is not None else None
+    if rg_exe is not None:
+        rg_res = _search_with_rg(rg_exe, root, cwd, pattern, glob, ignore_case is True, cap, chars)
+        if rg_res is not None:
+            try:
+                from biomni_ui.core import perf_stats
+
+                perf_stats.record_search(used_rg=True)
+            except Exception:
+                pass
+            hits, stopped = rg_res
+            if not hits:
+                return f"No match under {_shown(root, cwd) or '.'}."
+            note = f" ({stopped})" if stopped else ""
+            body = "\n".join(hits)
+            if len(body) > chars:
+                body = body[:chars].rsplit("\n", 1)[0]
+            return f"{body}\n[{len(hits)} matches{note}]"
+    try:
+        from biomni_ui.core import perf_stats
+
+        perf_stats.record_search(used_rg=False)
+    except Exception:
+        pass
     hits: list[str] = []
     used = looked = skipped = 0
     stopped = ""

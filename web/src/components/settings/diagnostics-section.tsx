@@ -7,6 +7,7 @@ import { Card, alertError, btnSecondary } from "@/components/settings/ui";
 import { formatBytes } from "@/lib/format-bytes";
 import { useI18n } from "@/lib/i18n";
 import { PackageInstaller } from "@/components/settings/package-installer";
+import { PerfCard } from "@/components/settings/perf-card";
 
 /** The end of a server log file, for finding out why something failed. Only log files in the data folder can be chosen. */
 function LogViewer() {
@@ -141,51 +142,54 @@ export function DiagnosticsSection() {
           : "";
 
   return (
-    <Card hint={t("Checks what this computer needs to run Micro-Planet Bioscience. Nothing here changes a setting.")}>
-      <div className="space-y-3">
-        <div className="flex items-center gap-3">
-          <button
-            type="button"
-            onClick={load}
-            disabled={busy}
-            className={btnSecondary}
-          >
-            {busy ? t("Checking…") : t("Check again")}
-          </button>
-          <button
-            type="button"
-            onClick={copyReport}
-            className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2"
-          >
-            {copied === "ok" ? t("Copied") : copied === "fail" ? t("Copy failed") : t("Copy the diagnostic report")}
-          </button>
-          {headline && <span className="text-sm text-ink-2">{headline}</span>}
+    <div className="space-y-4">
+      <PerfCard />
+      <Card hint={t("Checks what this computer needs to run Micro-Planet Bioscience. Nothing here changes a setting.")}>
+        <div className="space-y-3">
+          <div className="flex items-center gap-3">
+            <button
+              type="button"
+              onClick={load}
+              disabled={busy}
+              className={btnSecondary}
+            >
+              {busy ? t("Checking…") : t("Check again")}
+            </button>
+            <button
+              type="button"
+              onClick={copyReport}
+              className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2"
+            >
+              {copied === "ok" ? t("Copied") : copied === "fail" ? t("Copy failed") : t("Copy the diagnostic report")}
+            </button>
+            {headline && <span className="text-sm text-ink-2">{headline}</span>}
+          </div>
+
+          {error && <div className={alertError}>{error}</div>}
+
+          <LogViewer />
+
+          {report && (
+            <ul className="divide-y divide-line">
+              {report.checks.filter((c) => c.id !== "pdf").map((c) => (
+                <li key={c.id} className="flex gap-3 py-3">
+                  <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[c.status]}`} aria-hidden />
+                  <div className="min-w-0 flex-1">
+                    <div className="text-sm font-medium">{t(c.label)}</div>
+                    <div className="text-sm text-ink-2 break-words">{t(c.key, c.vars)}</div>
+                    {c.status !== "ok" && c.fix && <div className="mt-1 text-sm text-ink break-words">{t(c.fix)}</div>}
+                    {c.install.length > 0 && (
+                      <div className="mt-2">
+                        <PackageInstaller packages={c.install} onDone={load} />
+                      </div>
+                    )}
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
         </div>
-
-        {error && <div className={alertError}>{error}</div>}
-
-        <LogViewer />
-
-        {report && (
-          <ul className="divide-y divide-line">
-            {report.checks.filter((c) => c.id !== "pdf").map((c) => (
-              <li key={c.id} className="flex gap-3 py-3">
-                <span className={`mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full ${DOT[c.status]}`} aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <div className="text-sm font-medium">{t(c.label)}</div>
-                  <div className="text-sm text-ink-2 break-words">{t(c.key, c.vars)}</div>
-                  {c.status !== "ok" && c.fix && <div className="mt-1 text-sm text-ink break-words">{t(c.fix)}</div>}
-                  {c.install.length > 0 && (
-                    <div className="mt-2">
-                      <PackageInstaller packages={c.install} onDone={load} />
-                    </div>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </div>
-    </Card>
+      </Card>
+    </div>
   );
 }

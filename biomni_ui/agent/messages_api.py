@@ -16,11 +16,73 @@ Not tested against the live API in this repository (it needs a key); the mapping
 
 from __future__ import annotations
 
+import atexit
+import copy
+import importlib.util
 import json
+import threading
 import time
 from typing import Any, Callable
 
 import httpx
+
+_H2_OK = importlib.util.find_spec("h2") is not None
+_POOL_LOCK = threading.Lock()
+_CLIENTS: dict[int, httpx.Client] = {}
+
+
+def _get_client(timeout: int) -> httpx.Client:
+    """Persistent pooled httpx.Client keyed by timeout (reuses TCP/TLS + HTTP/2 across turns)."""
+    with _POOL_LOCK:
+        client = _CLIENTS.get(timeout)
+        if client is None or client.is_closed:
+            client = httpx.Client(
+                timeout=httpx.Timeout(timeout, connect=30),
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=120.0),
+                http2=_H2_OK,
+            )
+            _CLIENTS[timeout] = client
+        return client
+
+
+def _close_clients() -> None:
+    with _POOL_LOCK:
+        for c in _CLIENTS.values():
+            try:
+                c.close()
+            except Exception:
+                pass
+        _CLIENTS.clear()
+
+
+atexit.register(_close_clients)
+
+
+def apply_cache_breakpoints(
+    system: str,
+    messages: list[dict[str, Any]],
+    fn_tools: list[dict[str, Any]],
+) -> tuple[Any, list[dict[str, Any]], list[dict[str, Any]]]:
+    """Attach Anthropic ephemeral prompt-cache breakpoints in strict prefix order: tools -> system -> messages."""
+    cc = {"type": "ephemeral"}
+    tools_out = [dict(t) for t in fn_tools]
+    if tools_out:
+        tools_out[-1]["cache_control"] = cc
+
+    sys_out: Any = [{"type": "text", "text": system, "cache_control": cc}] if system else ""
+
+    msgs_out = copy.deepcopy(messages)
+    # Place a rolling breakpoint on the last non-final message so turns 2..N reuse the entire prefix.
+    if len(msgs_out) >= 2:
+        target = msgs_out[-2]
+        content = target.get("content")
+        if isinstance(content, list) and content:
+            last_blk = content[-1]
+            if isinstance(last_blk, dict):
+                last_blk["cache_control"] = cc
+        elif isinstance(content, str) and content:
+            target["content"] = [{"type": "text", "text": content, "cache_control": cc}]
+    return sys_out, msgs_out, tools_out
 
 from biomni_ui.agent.chat_api import ToolsUnsupported, _NO_TOOLS, _text
 
@@ -131,13 +193,18 @@ def call_messages(base_url: str, api_key: str, model: str, instructions: str, it
                   client_factory: Callable[[], httpx.Client] | None = None) -> tuple[list[dict[str, Any]], dict[str, Any]]:
     """One streamed call. Returns (output items, {"seconds", "usage"}) like chat_api.call_chat."""
     extra = dict(extra or {})
+    enable_cache = bool(extra.pop("prompt_cache", True))
     system, messages = to_messages(instructions, items)
-    body: dict[str, Any] = {"model": model, "max_tokens": extra.pop("max_tokens", DEFAULT_MAX_TOKENS), "messages": messages, "stream": True}
-    if system:
-        body["system"] = system
     fn_tools = messages_tools(tools)
-    if fn_tools:
-        body.update(tools=fn_tools, tool_choice={"type": "auto"})
+    if enable_cache:
+        sys_payload, msg_payload, tools_payload = apply_cache_breakpoints(system, messages, fn_tools)
+    else:
+        sys_payload, msg_payload, tools_payload = system, messages, fn_tools
+    body: dict[str, Any] = {"model": model, "max_tokens": extra.pop("max_tokens", DEFAULT_MAX_TOKENS), "messages": msg_payload, "stream": True}
+    if sys_payload:
+        body["system"] = sys_payload
+    if tools_payload:
+        body.update(tools=tools_payload, tool_choice={"type": "auto"})
     body.update(extra)  # for example {"thinking": {"type": "enabled", "budget_tokens": 8000}}
     headers = {"x-api-key": api_key, "anthropic-version": VERSION, "content-type": "application/json", "accept": "text/event-stream"}
     base = base_url.rstrip("/")
@@ -147,9 +214,68 @@ def call_messages(base_url: str, api_key: str, model: str, instructions: str, it
     for attempt in range(3):
         blocks: dict[int, dict[str, Any]] = {}
         order: list[int] = []
-        usage = {"input_tokens": None, "output_tokens": None}
+        usage: dict[str, Any] = {"input_tokens": None, "output_tokens": None, "cache_read_input_tokens": 0, "cache_creation_input_tokens": 0}
+        ttft_ms: float | None = None
         try:
-            with (client_factory() if client_factory else httpx.Client(timeout=httpx.Timeout(timeout, connect=30))) as client:
+            if client_factory is not None:
+                with client_factory() as client:
+                    stream_ctx = client.stream("POST", url, json=body, headers=headers)
+                    with stream_ctx as resp:
+                        if resp.status_code != 200:
+                            resp.read()
+                            detail = _explain(resp.status_code, resp.text)
+                            if resp.status_code in (400, 404, 422) and any(w in detail.lower() for w in _NO_TOOLS):
+                                raise ToolsUnsupported(detail)
+                            if resp.status_code in (429, 500, 502, 503, 504, 529) and attempt < 2:
+                                raise ConnectionError(detail)
+                            raise RuntimeError(detail)
+                        text_so_far = ""
+                        for line in resp.iter_lines():
+                            if not line.startswith("data:"):
+                                continue
+                            try:
+                                event = json.loads(line[5:].strip())
+                            except ValueError:
+                                continue
+                            kind = event.get("type")
+                            if kind == "error":
+                                raise RuntimeError(str(event.get("error"))[:300])
+                            if kind == "message_start":
+                                mu = (event.get("message") or {}).get("usage") or {}
+                                usage["input_tokens"] = mu.get("input_tokens")
+                                usage["cache_read_input_tokens"] = mu.get("cache_read_input_tokens") or 0
+                                usage["cache_creation_input_tokens"] = mu.get("cache_creation_input_tokens") or 0
+                            elif kind == "content_block_start":
+                                if ttft_ms is None:
+                                    ttft_ms = round((time.time() - t0) * 1000.0, 1)
+                                i = int(event.get("index") or 0)
+                                block = dict(event.get("content_block") or {})
+                                blocks[i] = {"type": block.get("type"), "id": block.get("id", ""), "name": block.get("name", ""), "text": block.get("text", ""),
+                                             "json": "", "thinking": block.get("thinking", ""), "signature": block.get("signature", "")}
+                                order.append(i)
+                            elif kind == "content_block_delta":
+                                if ttft_ms is None:
+                                    ttft_ms = round((time.time() - t0) * 1000.0, 1)
+                                i = int(event.get("index") or 0)
+                                slot = blocks.setdefault(i, {"type": "text", "id": "", "name": "", "text": "", "json": "", "thinking": "", "signature": ""})
+                                delta = event.get("delta") or {}
+                                if delta.get("type") == "text_delta":
+                                    slot["text"] += delta.get("text", "")
+                                    text_so_far = "".join(b["text"] for b in blocks.values() if b["type"] == "text")
+                                    if on_text:
+                                        on_text(text_so_far)
+                                elif delta.get("type") == "input_json_delta":
+                                    slot["json"] += delta.get("partial_json", "")
+                                elif delta.get("type") == "thinking_delta":
+                                    slot["thinking"] += delta.get("thinking", "")
+                                elif delta.get("type") == "signature_delta":
+                                    slot["signature"] += delta.get("signature", "")
+                            elif kind == "message_delta":
+                                usage["output_tokens"] = (event.get("usage") or {}).get("output_tokens", usage["output_tokens"])
+                            elif kind == "message_stop":
+                                break
+            else:
+                client = _get_client(timeout)
                 with client.stream("POST", url, json=body, headers=headers) as resp:
                     if resp.status_code != 200:
                         resp.read()
@@ -171,14 +297,21 @@ def call_messages(base_url: str, api_key: str, model: str, instructions: str, it
                         if kind == "error":
                             raise RuntimeError(str(event.get("error"))[:300])
                         if kind == "message_start":
-                            usage["input_tokens"] = ((event.get("message") or {}).get("usage") or {}).get("input_tokens")
+                            mu = (event.get("message") or {}).get("usage") or {}
+                            usage["input_tokens"] = mu.get("input_tokens")
+                            usage["cache_read_input_tokens"] = mu.get("cache_read_input_tokens") or 0
+                            usage["cache_creation_input_tokens"] = mu.get("cache_creation_input_tokens") or 0
                         elif kind == "content_block_start":
+                            if ttft_ms is None:
+                                ttft_ms = round((time.time() - t0) * 1000.0, 1)
                             i = int(event.get("index") or 0)
                             block = dict(event.get("content_block") or {})
                             blocks[i] = {"type": block.get("type"), "id": block.get("id", ""), "name": block.get("name", ""), "text": block.get("text", ""),
                                          "json": "", "thinking": block.get("thinking", ""), "signature": block.get("signature", "")}
                             order.append(i)
                         elif kind == "content_block_delta":
+                            if ttft_ms is None:
+                                ttft_ms = round((time.time() - t0) * 1000.0, 1)
                             i = int(event.get("index") or 0)
                             slot = blocks.setdefault(i, {"type": "text", "id": "", "name": "", "text": "", "json": "", "thinking": "", "signature": ""})
                             delta = event.get("delta") or {}
@@ -209,7 +342,18 @@ def call_messages(base_url: str, api_key: str, model: str, instructions: str, it
                 b = blocks[i]
                 if b["type"] == "tool_use" and b["name"]:
                     out.append({"type": "function_call", "name": b["name"], "call_id": b["id"] or f"call_{i}_{int(t0)}", "arguments": b["json"] or "{}"})
-            return out, {"seconds": round(time.time() - t0, 1), "usage": {**usage, "output_tokens_details": {"reasoning_tokens": None}}}
+            try:
+                from biomni_ui.core import perf_stats
+
+                perf_stats.record_llm(
+                    ttft_ms=ttft_ms,
+                    input_tokens=usage.get("input_tokens"),
+                    cache_read_tokens=usage.get("cache_read_input_tokens"),
+                    cache_creation_tokens=usage.get("cache_creation_input_tokens"),
+                )
+            except Exception:
+                pass
+            return out, {"seconds": round(time.time() - t0, 1), "ttft_ms": ttft_ms, "usage": {**usage, "output_tokens_details": {"reasoning_tokens": None}}}
         except (httpx.TransportError, ConnectionError) as e:  # a dropped connection or a busy endpoint: try again
             last = e
             time.sleep(2 * (attempt + 1))

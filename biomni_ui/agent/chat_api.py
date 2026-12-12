@@ -8,11 +8,46 @@ tools raises ToolsUnsupported and the caller falls back to the older agent.
 
 from __future__ import annotations
 
+import atexit
+import importlib.util
 import json
+import threading
 import time
+from contextlib import nullcontext
 from typing import Any, Callable
 
 import httpx
+
+_H2_OK = importlib.util.find_spec("h2") is not None
+_POOL_LOCK = threading.Lock()
+_CLIENTS: dict[int, httpx.Client] = {}
+
+
+def _get_client(timeout: int) -> httpx.Client:
+    """Persistent pooled httpx.Client keyed by timeout (reuses TCP/TLS + HTTP/2 across turns)."""
+    with _POOL_LOCK:
+        client = _CLIENTS.get(timeout)
+        if client is None or client.is_closed:
+            client = httpx.Client(
+                timeout=httpx.Timeout(timeout, connect=30),
+                limits=httpx.Limits(max_connections=20, max_keepalive_connections=10, keepalive_expiry=120.0),
+                http2=_H2_OK,
+            )
+            _CLIENTS[timeout] = client
+        return client
+
+
+def _close_clients() -> None:
+    with _POOL_LOCK:
+        for c in _CLIENTS.values():
+            try:
+                c.close()
+            except Exception:
+                pass
+        _CLIENTS.clear()
+
+
+atexit.register(_close_clients)
 
 
 class ToolsUnsupported(RuntimeError):
@@ -185,8 +220,10 @@ def call_chat(base_url: str, api_key: str, model: str, instructions: str, items:
         thinking: list[str] = []
         calls: dict[int, dict[str, str]] = {}
         usage: dict[str, Any] = {}
+        ttft_ms: float | None = None
         try:
-            with (client_factory() if client_factory else httpx.Client(timeout=httpx.Timeout(timeout, connect=30))) as client:
+            ctx = client_factory() if client_factory else nullcontext(_get_client(timeout))
+            with ctx as client:
                 with client.stream("POST", url, json=body, headers=headers) as resp:
                     if resp.status_code != 200:
                         resp.read()
@@ -213,6 +250,8 @@ def call_chat(base_url: str, api_key: str, model: str, instructions: str, items:
                             usage = chunk["usage"]
                         for choice in chunk.get("choices") or []:
                             delta = choice.get("delta") or {}
+                            if ttft_ms is None and (delta.get("content") or delta.get("reasoning_content") or delta.get("tool_calls")):
+                                ttft_ms = round((time.time() - t0) * 1000.0, 1)
                             if delta.get("reasoning_content"):
                                 thinking.append(delta["reasoning_content"])
                             if delta.get("content"):
@@ -238,8 +277,17 @@ def call_chat(base_url: str, api_key: str, model: str, instructions: str, items:
                 if c["name"]:
                     out.append({"type": "function_call", "name": c["name"], "call_id": c["id"] or f"call_{i}_{int(t0)}", "arguments": c["arguments"] or "{}"})
             detail = usage.get("completion_tokens_details") or {}
-            return out, {"seconds": round(time.time() - t0, 1), "usage": {"input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens"),
-                                                                           "output_tokens_details": {"reasoning_tokens": detail.get("reasoning_tokens")}}}
+            prompt_details = usage.get("prompt_tokens_details") or {}
+            cached = prompt_details.get("cached_tokens") or usage.get("prompt_cache_hit_tokens") or 0
+            try:
+                from biomni_ui.core import perf_stats
+
+                perf_stats.record_llm(ttft_ms=ttft_ms, input_tokens=usage.get("prompt_tokens"), cache_read_tokens=cached)
+            except Exception:
+                pass
+            return out, {"seconds": round(time.time() - t0, 1), "ttft_ms": ttft_ms, "usage": {"input_tokens": usage.get("prompt_tokens"), "output_tokens": usage.get("completion_tokens"),
+                                                                                              "cache_read_input_tokens": cached,
+                                                                                              "output_tokens_details": {"reasoning_tokens": detail.get("reasoning_tokens")}}}
         except (httpx.TransportError, ConnectionError) as e:  # a dropped connection or a busy endpoint: try again
             last = e
             time.sleep(2 * (attempt + 1))

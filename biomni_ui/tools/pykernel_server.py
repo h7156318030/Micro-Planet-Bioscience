@@ -48,6 +48,12 @@ def find_tools(query: str, limit: int = 8) -> None:
 
 
 G["find_tools"] = find_tools
+try:
+    from biomni_ui.tools import mpb_sdk as _mpb_sdk
+
+    G["mpb"] = _mpb_sdk
+except Exception:
+    pass
 
 
 def _preload() -> None:
@@ -107,6 +113,16 @@ def main() -> None:
         try:
             req = json.loads(line)
         except ValueError:
+            continue
+        if req.get("chdir"):
+            try:
+                os.chdir(str(req["chdir"]))
+                if req.get("session"):
+                    os.environ["BIOMNI_KERNEL_SESSION"] = str(req["session"])
+                proto.write(json.dumps({"id": req.get("id"), "out": "ok", "err": ""}) + "\n")
+            except OSError as e:
+                proto.write(json.dumps({"id": req.get("id"), "out": "", "err": str(e)}) + "\n")
+            proto.flush()
             continue
         if req.get("vars"):  # a request for the variable list, not for code
             proto.write(json.dumps({"id": req.get("id"), "out": "", "err": "", "vars": _variables()}, ensure_ascii=False) + "\n")
