@@ -4,6 +4,8 @@ import { SetupBanner } from "@/components/shell/setup-banner";
 import { FirstRun } from "@/components/shell/first-run";
 import { AccessGate } from "@/components/shell/access-gate";
 import { ThemeSync } from "@/components/shell/theme-sync";
+import { HideOnAgent } from "@/components/shell/hide-on-agent";
+import { ProactiveAgent } from "@/components/assistant/proactive-agent";
 import { I18nProvider } from "@/lib/i18n";
 import { BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
@@ -11,7 +13,7 @@ import "katex/dist/katex.min.css";  // formulas in answers and drafts (component
 
 export const metadata: Metadata = {
   title: "Micro-Planet Bioscience workspace",
-  description: "Local biomedical research agent workspace",
+  description: "Local biomedical research & OS-level proactive agent workspace",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
@@ -26,12 +28,14 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
         <I18nProvider>
           <ThemeSync />
           <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
-            <FirstRun />
+            <HideOnAgent><FirstRun /></HideOnAgent>
             <AccessGate />
-            <SetupBanner />
+            <HideOnAgent><SetupBanner /></HideOnAgent>
             <WorkspaceBar />
             <div className="min-h-0 flex-1">{children}</div>
           </div>
+          {/* Proactive OS-level agent floating orb & live voice chat */}
+          <ProactiveAgent />
         </I18nProvider>
       </body>
     </html>

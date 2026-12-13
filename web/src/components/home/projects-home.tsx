@@ -38,6 +38,38 @@ export function ProjectsHome({
 
   return (
     <div className="mx-auto w-full max-w-[1080px] space-y-8 text-left">
+      {sessions.length === 0 && (
+        <section aria-label={t("Quick start")} className="rounded-2xl border border-line bg-card p-5 shadow-sm">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <h2 className="font-serif text-lg font-semibold">{t("Quick start")}</h2>
+              <p className="text-xs text-soft">{t("New here? Pick a one-click entry point or type any research or computer task above.")}</p>
+            </div>
+            <a href="/setup" className="rounded-lg border border-line px-3 py-1 text-xs font-medium hover:border-accent">
+              {t("60-second setup wizard")}
+            </a>
+          </div>
+          <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <a href="/agent" target="_blank" rel="noreferrer" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
+              <div className="text-sm font-semibold">{t("OS Proactive Agent & Voice")}</div>
+              <div className="mt-1 text-xs text-soft">{t("Open the floating OS operator chat with real-time voice conversation.")}</div>
+            </a>
+            <a href="/settings?section=models" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
+              <div className="text-sm font-semibold">{t("Auto-Pick Best Free Model")}</div>
+              <div className="mt-1 text-xs text-soft">{t("One-click Kilo best-free detection or connect DeepSeek / Claude / OpenAI.")}</div>
+            </a>
+            <a href="/library" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
+              <div className="text-sm font-semibold">{t("Literature & Data Extraction")}</div>
+              <div className="mt-1 text-xs text-soft">{t("Manage PDFs, extract structured tables to Excel, and verify citations.")}</div>
+            </a>
+            <a href="/settings?section=proactive" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
+              <div className="text-sm font-semibold">{t("System Operator Permissions")}</div>
+              <div className="mt-1 text-xs text-soft">{t("Configure floating orb, highest-privilege OS control, and daily briefs.")}</div>
+            </a>
+          </div>
+        </section>
+      )}
+
       {running.length > 0 && (
         <section aria-label={t("Running sessions")} className="grid gap-3 md:grid-cols-2 lg:grid-cols-3">
           {running.map((s) => (

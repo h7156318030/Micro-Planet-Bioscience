@@ -38,6 +38,24 @@ def _store() -> prefs.PrefsStore:
     return prefs.PrefsStore(STORE)
 
 
+def proactive_on() -> bool:
+    """The one switch for the background work: inbox checks, the brief, learning, preparation, digests, reviews and the date scan."""
+    try:
+        return bool(_store().load()["prefs"].get("proactive", True))
+    except (OSError, ValueError, KeyError):
+        return True
+
+
+def ball_mode() -> str:
+    """Where the floating ball shows: "desktop", "page" or "off". The proactive switch being off means off, whatever was chosen before."""
+    if not proactive_on():
+        return "off"
+    try:
+        return str(_store().load()["prefs"].get("ball_mode", "desktop"))
+    except (OSError, ValueError, KeyError):
+        return "desktop"
+
+
 def load() -> dict[str, Any]:
     """The whole profile, flat, with the brief settings under "brief"."""
     data = _store().load()

@@ -118,15 +118,16 @@ export function ActionTierCard() {
   if (!data) return <Loading error={loadError} />;
   return (
     <Card>
-      <Field label={t("Actions the agent takes on its own")} hint={t("Auto: reading and work inside the task folder. Full: also uploads, publishing and writes outside it. Permanent deletion and system changes are always refused.")}>
+      <Field label={t("Actions the agent takes on its own")} hint={t("Manual: asks first. Auto: works inside the task folder. Full: also uploads, publishing and writes outside it. System Operator: highest OS-level privilege (with full audit log and instant emergency pause).")}>
         <Segmented
           label={t("Actions the agent takes on its own")}
           value={data.prefs.action_tier ?? "auto"}
-          onChange={(v) => setPrefs({ action_tier: v as "manual" | "auto" | "full" })}
+          onChange={(v) => setPrefs({ action_tier: v as "manual" | "auto" | "full" | "system" })}
           options={[
             { id: "manual", label: t("Manual") },
             { id: "auto", label: t("Auto (recommended)") },
             { id: "full", label: t("Full") },
+            { id: "system", label: t("System Operator") },
           ]}
         />
       </Field>

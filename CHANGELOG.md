@@ -2,6 +2,18 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.0] - 2026-12-12
+
+### Added
+- **OS-Level Proactive System Agent (`biomni_ui/tools/os_operator.py`, `proactive_tools.py`, `assistant.py`):** Full integration and architectural upgrade of the proactive agent into an OS-level autonomous computer operator with direct system telemetry (`os_system_info`), window control (`os_windows`), process inspection & app launch/termination (`os_processes`), Unicode-safe clipboard read/write (`os_clipboard`), native desktop notifications (`os_notify`), and direct OS shell execution (`os_shell`), alongside hybrid Windows UI Automation (`ui_tree`, `ui_click`, `ui_set_text`, `ui_read`), vision/mouse/keyboard desktop control, browser automation, and background daemon jobs (Idle Watch, Daily Brief, Commitments Scan, Inbox, Dream Pass memory consolidation).
+- **Highest-Privilege `system` Permission Tier (`OS System Operator`):** Added the `system` tier (`action_rules.py`, `prefs.py`, `file_tools.py`, `code_review.py`, `device_agent.py`, `GET/PUT /api/os-operator`, `OsOperatorCard`) unlocking full autonomous OS-level authority with mandatory audit logging (`ui_data/action_rules.jsonl`) and an instant Emergency Pause / Resume switch.
+- **Desktop Floating Orb & Real-Time Live Voice UI (`companion.py`, `/agent`, `ProactiveAgent`, `live-voice.tsx`, `voice-chat.tsx`):** Always-on-top edge-docking desktop floating orb (now dynamically wired to active desktop launcher ports `BIOMNI_API_PORT` / `BIOMNI_WEB_PORT`) with full-duplex live voice conversation and background keep-talking mode.
+- **60-Second Newcomer Quick Start Wizard (`/setup`, `FirstRun`):** Replaced the overwhelming technical diagnostics checklist on first launch with a calm 3-step onboarding wizard (Language switch, 1-click free model or mainstream API key presets with live test, Floating Orb & OS Operator mode selection) plus one-click Quick Start cards on the home workspace.
+- **Smart Kilo Auto-Best Free Model Selector (`biomni_ui/models/kilo_selector.py`, `GET /api/models/kilo-best`, `POST /api/models/kilo-auto-setup`, `KiloQuickCard`):** Replaces manual hunting through raw free model IDs with a parallel live speed/availability probe across curated tool-capable free models (`nvidia/nemotron-3.5-lightning:free`, `nvidia/nemotron-3.5-super-vl:free`, `recursive/flint-v1.1:free`) and updates fresh installer defaults to the fast 1M-context `nvidia/nemotron-3.5-lightning:free`.
+
+### Changed
+- **Streamlined Functional Settings (21 → 12 sections):** Removed non-functional and stub settings (`Compute` SSH echo-only hosts, `Classification service` proprietary Jev stub, uninstalled external `Agent framework` CLI stubs, CLI-only `Quality` tab) and consolidated secondary system pages into 3 clean groups (**AI**, **Workspace**, **System**) with full legacy URL alias compatibility.
+
 ## [v0.1.8] - 2026-12-12
 
 ### Added

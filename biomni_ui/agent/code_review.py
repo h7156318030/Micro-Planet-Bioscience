@@ -240,6 +240,9 @@ def gate(code: str, workdir: Path | str, permit: Callable[[str, str], str] | Non
     if not findings:
         return None
     tier = tier if tier in action_rules.TIERS else action_rules.current_tier()
+    if tier == "system":
+        _record(code, findings, "allow (system tier)")
+        return None
     system = [f for f in findings if f.kind == "system"]
     if system:
         _record(code, findings, "refused")

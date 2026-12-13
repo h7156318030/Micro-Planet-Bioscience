@@ -5,6 +5,8 @@ import { useUrlTab, Tabs } from "@/components/settings/ui";
 import { ModelsSection } from "@/components/settings/models-section";
 import { ModelRolesSection } from "@/components/settings/model-roles-section";
 import { EvalBenchCard } from "@/components/settings/evalbench-card";
+import { KiloQuickCard } from "@/components/settings/kilo-quick-card";
+import { OsOperatorCard } from "@/components/settings/os-operator-card";
 import { AgentSection, ClearConversationsCard, DataSection, DatasetLicenceCard, LocalPathsCard, UsageSection } from "@/components/settings/other-sections";
 import { MemorySettingsSection } from "@/components/settings/memory-settings";
 import { ActionTierCard, AutomaticReviewCard } from "@/components/settings/prefs-sections";
@@ -17,16 +19,16 @@ import { RuntimeSection } from "@/components/settings/runtime-section";
 import { InterpretersCard } from "@/components/settings/interpreters-card";
 import { RCard } from "@/components/settings/r-card";
 import { TokenUsageCard } from "@/components/settings/token-usage-card";
-import { AgentFrameworkCard } from "@/components/settings/agent-framework-card";
 import { VersionHistoryCard } from "@/components/settings/version-history-card";
 import { ReviewLogCard } from "@/components/settings/review-log-card";
-import { QualityCard } from "@/components/settings/quality-card";
 import { ToolCatalogCard } from "@/components/settings/tool-catalog-card";
+import { ArchiveSection } from "@/components/settings/archive-section";
+import { NotificationsCard } from "@/components/settings/notifications-card";
 
-/** Models, in the order a person sets them up: where they come from, add the ones wanted, the installed ones, then the helper models. */
+/** Models: one-click Kilo Auto-Best free setup, active selection, provider keys, auxiliary roles, and benchmark. */
 export function ModelsPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["add", "installed", "scene", "benchmark"] as const, "installed");
+  const [tab, setTab] = useUrlTab(["installed", "add", "scene", "benchmark"] as const, "installed");
   return (
     <div className="space-y-4">
       <Tabs
@@ -34,8 +36,8 @@ export function ModelsPage() {
         value={tab}
         onChange={setTab}
         options={[
-          { id: "add", label: t("Add models") },
           { id: "installed", label: t("Model selection") },
+          { id: "add", label: t("Add models") },
           { id: "scene", label: t("Auxiliary model selection") },
           { id: "benchmark", label: t("Benchmark") },
         ]}
@@ -46,21 +48,24 @@ export function ModelsPage() {
         <ModelRolesSection />
       ) : tab === "add" ? (
         <>
-          {/* the sources (sign-in, keys, addresses) come first, then the models that can be added */}
+          <KiloQuickCard />
           <ModelsSection part="sources" />
           <ModelsSection part="add" />
         </>
       ) : (
-        <ModelsSection part="installed" />
+        <>
+          <KiloQuickCard />
+          <ModelsSection part="installed" />
+        </>
       )}
     </div>
   );
 }
 
-/** Agent: the tools and the browser and computer it may use, and the answer review. */
+/** Agent: browser/computer control tools, tool catalog, and automatic answer/citation review (dead external CLI stubs removed). */
 export function AgentPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["framework", "tools", "catalog", "review"] as const, "framework");
+  const [tab, setTab] = useUrlTab(["tools", "review", "catalog"] as const, "tools");
   return (
     <div className="space-y-4">
       <Tabs
@@ -68,21 +73,19 @@ export function AgentPage() {
         value={tab}
         onChange={setTab}
         options={[
-          { id: "framework", label: t("Agent framework") },
           { id: "tools", label: t("Tools and browser") },
-          { id: "catalog", label: t("Tool catalog") },
           { id: "review", label: t("Answer review") },
+          { id: "catalog", label: t("Tool catalog") },
         ]}
       />
-      {tab === "framework" && <AgentFrameworkCard />}
       {tab === "tools" && <AgentSection />}
-      {tab === "catalog" && <ToolCatalogCard />}
       {tab === "review" && <AutomaticReviewCard />}
+      {tab === "catalog" && <ToolCatalogCard />}
     </div>
   );
 }
 
-/** Memory: what is remembered, how memory behaves, and what the projects have done. */
+/** Memory: notes, dream consolidation & recall settings, and project work log. */
 export function MemoryPage() {
   const { t } = useI18n();
   const [tab, setTab] = useUrlTab(["notes", "behaviour", "work"] as const, "notes");
@@ -103,104 +106,60 @@ export function MemoryPage() {
   );
 }
 
-/** Data and privacy: what is kept on this computer, clearing it, and which datasets the agent may use. */
-export function DataPage() {
+/** Consolidated System & Data page: Performance & Diagnostics, Updates & Alerts, Python/R Runtime, Usage, and Stored Data. */
+export function GeneralPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["stored", "clear", "licence"] as const, "stored");
+  const [tab, setTab] = useUrlTab(["diagnostics", "updates", "runtime", "usage", "data"] as const, "diagnostics");
   return (
     <div className="space-y-4">
       <Tabs
-        label={t("Data and privacy")}
+        label={t("System & Data")}
         value={tab}
         onChange={setTab}
         options={[
-          { id: "stored", label: t("Stored data") },
-          { id: "clear", label: t("Clear conversations") },
-          { id: "licence", label: t("Dataset licence") },
+          { id: "diagnostics", label: t("Diagnostics") },
+          { id: "updates", label: t("Updates") },
+          { id: "runtime", label: t("Notebook runtime") },
+          { id: "usage", label: t("Usage") },
+          { id: "data", label: t("Stored data") },
         ]}
       />
-      {tab === "stored" && (
-        <>
+      {tab === "diagnostics" && <DiagnosticsSection />}
+      {tab === "updates" && (
+        <div className="space-y-4">
+          <UpdateSection />
+          <NotificationsCard />
+        </div>
+      )}
+      {tab === "runtime" && (
+        <div className="space-y-4">
+          <RuntimeSection />
+          <InterpretersCard />
+          <RCard />
+        </div>
+      )}
+      {tab === "usage" && (
+        <div className="space-y-4">
+          <UsageSection />
+          <TokenUsageCard />
+        </div>
+      )}
+      {tab === "data" && (
+        <div className="space-y-4">
           <StorageCard />
           <DataSection />
           <VersionHistoryCard />
           <LocalPathsCard />
-        </>
+          <ArchiveSection />
+          <ClearConversationsCard />
+          <DatasetLicenceCard />
+        </div>
       )}
-      {tab === "clear" && <ClearConversationsCard />}
-      {tab === "licence" && <DatasetLicenceCard />}
     </div>
   );
 }
 
-/** Notebook runtime: what the program is doing now, and the Python the notebook runs on. */
-export function RuntimePage() {
-  const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["status", "python", "r"] as const, "status");
-  return (
-    <div className="space-y-4">
-      <Tabs
-        label={t("Notebook runtime")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: "status", label: t("Status") },
-          { id: "python", label: t("Python") },
-          { id: "r", label: t("R") },
-        ]}
-      />
-      {tab === "status" && <RuntimeSection />}
-      {tab === "python" && <InterpretersCard />}
-      {tab === "r" && <RCard />}
-    </div>
-  );
-}
-
-/** Usage: the tasks and code runs, and the tokens used. */
-export function UsagePage() {
-  const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["tasks", "tokens", "quality"] as const, "tasks");
-  return (
-    <div className="space-y-4">
-      <Tabs
-        label={t("Usage")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: "tasks", label: t("Tasks") },
-          { id: "tokens", label: t("Tokens") },
-          { id: "quality", label: t("Quality") },
-        ]}
-      />
-      {tab === "tasks" && <UsageSection />}
-      {tab === "tokens" && <TokenUsageCard />}
-      {tab === "quality" && <QualityCard />}
-    </div>
-  );
-}
-
-/** General: the updates, the diagnostics and the storage, one at a time. */
-export function GeneralPage() {
-  const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["updates", "diagnostics"] as const, "updates");
-  return (
-    <div className="space-y-4">
-      <Tabs
-        label={t("General")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: "updates", label: t("Updates") },
-          { id: "diagnostics", label: t("Diagnostics") },
-        ]}
-      />
-      {tab === "updates" && <UpdateSection />}
-      {tab === "diagnostics" && <DiagnosticsSection />}
-    </div>
-  );
-}
-
-/** Permissions: the default task mode for new sessions, and the permissions remembered so far. */
+/** Permissions: OS System Operator highest-privilege card, default task mode, action tiers, remembered grants, and review log. */
 export function PermissionsPage() {
   const { t } = useI18n();
   const [tab, setTab] = useUrlTab(["defaults", "remembered", "records"] as const, "defaults");
@@ -218,6 +177,7 @@ export function PermissionsPage() {
       />
       {tab === "defaults" && (
         <>
+          <OsOperatorCard />
           <DefaultModeCard />
           <ActionTierCard />
         </>

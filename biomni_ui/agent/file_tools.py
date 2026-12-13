@@ -253,6 +253,8 @@ def writable(raw: Any, cwd: Path) -> Path:
     shown = path.as_posix()
     probe = re.sub(r"^[a-z]:", "", shown.lower())
     tier = action_rules.current_tier()
+    if tier == "system":
+        return path
     if probe.startswith(action_rules._SYSTEM_DIRS):
         reason = f"it writes into a system folder ({shown})"
     elif tier == "full":

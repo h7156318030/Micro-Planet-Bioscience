@@ -109,6 +109,19 @@ if not (os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKG
     _dream.start_schedule(skills, lambda: manager.agent().llm if manager.agent_ready else None)
     _pykernel.start_warm_pool()  # pre-warm one standby Python kernel in the background for < 20ms first-step startup
 schedule_store = schedules.ScheduleStore(ROOT / "ui_data" / "schedules.json")
+if not (os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKGROUND")):  # the inbox checks run in the server, next to the schedules
+    from biomni_ui.automation import proactive as _proactive
+
+    _proactive.start_loop(schedule_store)
+    from biomni_ui.agent import idle as _idle
+
+    _idle.set_file_source(lambda pid: _project_file_source(pid))  # the project file index reads the project's files (see idle.py)
+    _idle.start_loop(lambda: _proactive_llm())  # the proactive agent's background work, on the 主动模型 role (see idle.py)
+    from biomni_ui.agent import assistant as _assistant_summary
+
+    # The agent's own second report of a finished task, on the 主动模型. Set only where the background work runs (not in tests, not in the workers): a test that
+    # imports this module must never call a model.
+    _assistant_summary.SUMMARIZER = lambda title, answer, state: assist.report(_proactive_llm(), title, answer, state)
 schedule_stop = threading.Event()
 retention_stop = threading.Event()  # S6-3: archives conversations older than the setting in Settings → Personalisation
 
@@ -196,6 +209,17 @@ def _project_file_source(project_id: str) -> dict:
         "uploads": list_uploads(),
         "used": store.get_project_settings(project_id)["files"],
     }
+
+
+def _proactive_llm():
+    """主动模型: the model the proactive agent's background work runs on (idle time, between sessions). The model chosen for this role
+    in Settings, at its own level (low unless Settings sets another); when none is chosen, the fast helper or the main model."""
+    s = ui_settings.load(SETTINGS_FILE)
+    entry = _role_entry("proactive_model_id")
+    eff = s.get("proactive_effort")
+    if entry is None and not eff:
+        return _helper_llm()
+    return _build_llm(entry=entry, effort=eff or "low", search=False)
 
 
 def _subagent_llm():
@@ -399,6 +423,8 @@ async def lifespan(_app):
         _run_styles.start(schedule_stop)  # loop mode: the runs that are due, in the conversations they belong to
         _jobs_mod.START, _jobs_mod.RUNNING = _start_in_conversation, lambda conversation_id: manager.running_in(conversation_id)
         _jobs_mod.start_clock(schedule_stop)  # background jobs: one that ended with nobody reading it starts a follow-up task with its result
+        if not os.environ.get("BIOMNI_UI_NO_BACKGROUND"):
+            _follow.resume_interrupted(_follow.recently_interrupted())  # the proactive agent's tasks that a restart cut short are carried on
     yield
     schedule_stop.set()
     retention_stop.set()
@@ -406,6 +432,8 @@ async def lifespan(_app):
 
 
 from biomni_ui.routes import mcp_store as mcp_store_routes  # noqa: E402
+from biomni_ui.routes import assistant as assistant_routes  # noqa: E402
+from biomni_ui.routes import inbox as inbox_routes  # noqa: E402
 app = FastAPI(title="Micro-Planet Bioscience API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origin_regex=WEB_ORIGIN_REGEX, allow_methods=["*"], allow_headers=["*"])
 
@@ -2319,6 +2347,69 @@ def get_prefs():
 @app.put("/api/prefs")
 def put_prefs(body: PrefsIn):
     return {**prefs_store.save(body.model_dump()), "areas": ui_prefs.AREAS}
+
+
+@app.get("/api/companion")
+def get_companion():
+    """Whether the floating ball is on the desktop; the page then leaves its own ball out (one ball, not two)."""
+    from biomni_ui import companion
+
+    from biomni_ui.core import profile as ui_profile
+
+    return {"running": companion.is_running(), "mode": ui_profile.ball_mode(), "voice": companion.voice_on(), "hide_seq": companion.hide_seq()}
+
+
+class BallVoiceIn(BaseModel):
+    on: bool
+
+
+@app.put("/api/companion/voice")
+def put_companion_voice(body: BallVoiceIn):
+    """The chat window says that a voice conversation is on (or over). It says so again every few seconds while it lasts. See companion.py."""
+    from biomni_ui import companion
+
+    companion.set_voice(body.on)
+    return {"voice": companion.voice_on()}
+
+
+@app.post("/api/companion/hide")
+def post_companion_hide():
+    """The chat window's button 'keep talking in the background': the desktop ball puts the window away without closing it."""
+    from biomni_ui import companion
+
+    return {"hide_seq": companion.request_hide()}
+
+
+class BallIn(BaseModel):
+    mode: str = Field(pattern="^(desktop|page|off)$")
+
+
+@app.put("/api/ball")
+def put_ball(body: BallIn):
+    """Where the floating ball shows. One choice: the whole desktop, only this page, or off (off also stops the background jobs, as the old switch did)."""
+    from biomni_ui import companion
+    from biomni_ui.core import profile as ui_profile
+
+    prefs_store.save({"profile": {}, "prefs": {"proactive": body.mode != "off", "ball_mode": body.mode}})
+    if body.mode == "desktop":
+        companion.ensure_running()
+    return {"mode": ui_profile.ball_mode(), "running": companion.is_running()}
+
+
+class OrbImageIn(BaseModel):
+    png: str = Field(max_length=600_000)
+
+
+@app.put("/api/orb-image")
+def put_orb_image(body: OrbImageIn):
+    """The picture of the floating ball as the page draws it. The ball on the desktop (companion.py) is a window of its own and shows this picture."""
+    from biomni_ui import companion
+
+    try:
+        companion.save_orb_image(body.png)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return {"ok": True}
 
 
 class JobIn(BaseModel):
@@ -4643,6 +4734,53 @@ class IdleIn(BaseModel):
     daily_budget: int | None = Field(None, ge=0, le=500)
 
 
+class IdleWatchIn(BaseModel):
+    project_id: str = Field(..., max_length=80)
+    query: str = Field("", max_length=200)
+
+
+@app.get("/api/idle")
+def get_idle():
+    from biomni_ui.agent import idle
+
+    return idle.settings()
+
+
+@app.put("/api/idle")
+def put_idle(body: IdleIn):
+    from biomni_ui.agent import idle
+
+    return idle.save_settings(body.enabled, body.daily_budget)
+
+
+@app.put("/api/idle/watch")
+def put_idle_watch(body: IdleWatchIn):
+    from biomni_ui.agent import idle
+
+    try:
+        idle.set_watch(body.project_id, body.query)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return idle.settings()
+
+
+@app.delete("/api/idle/watch/{project_id}")
+def delete_idle_watch(project_id: str):
+    from biomni_ui.agent import idle
+
+    if not idle.unwatch(project_id):
+        raise HTTPException(status_code=404, detail="That project is not watched")
+    return idle.settings()
+
+
+@app.post("/api/idle/run")
+def run_idle_now():
+    """Run the idle work now (the digests that are due, and the reviews the budget allows) instead of waiting for the next check."""
+    from biomni_ui.agent import idle
+
+    return idle.run_due(lambda: _helper_llm(), now=None)
+
+
 @app.get("/api/papers/{paper_id}/card")
 def get_paper_card(paper_id: str):
     from biomni_ui.papers import paper_cards
@@ -5880,6 +6018,14 @@ def import_search(body: NameSearchIn):
     return proposal
 
 
+@app.post("/api/profile/learn")
+def learn_now():
+    """Read your questions, library titles and watches again now (on this computer only) and return the topics found."""
+    from biomni_ui.automation import brief
+
+    return {"topics": brief.learn(), "focus": brief.focus_topics()}
+
+
 @app.delete("/api/profile/learned/{topic}")
 def forget_learned(topic: str):
     from biomni_ui.core import profile
@@ -5888,6 +6034,37 @@ def forget_learned(topic: str):
         return profile.forget_topic(topic)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/profile/commitments/scan")
+def scan_dates_now():
+    """Read your unread messages from the last thirty days now (the model you chose as helper), and suggest the dates found."""
+    from biomni_ui.agent import commitments
+
+    try:
+        return commitments.scan(_helper_llm())
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/profile/proposals/{proposal_id}/accept")
+def accept_date(proposal_id: str):
+    from biomni_ui.agent import commitments
+
+    try:
+        return commitments.accept(proposal_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such suggestion.")
+
+
+@app.post("/api/profile/proposals/{proposal_id}/reject")
+def reject_date(proposal_id: str):
+    from biomni_ui.agent import commitments
+
+    try:
+        return commitments.reject(proposal_id)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="No such suggestion.")
 
 
 @app.get("/api/community/connectors")
@@ -5930,17 +6107,124 @@ def connect_community_connector(entry_id: str, body: CommunityKeyIn):
         raise HTTPException(status_code=400, detail=str(e))
 
 
-def _start_task_for_channel(prompt: str, project_id: str, conversation_id: str | None = None) -> dict:
+@app.get("/api/brief")
+def brief_status():
+    """How the brief is being adjusted from your feedback, and the topics the app is preparing for."""
+    from biomni_ui.automation import brief
+
+    return {"tuning": brief.tuning(), "focus": brief.focus_topics()}
+
+
+@app.get("/api/proactive")
+def proactive_status():
+    """The background jobs of the proactive agent: what each reads, whether it reaches outside services, its switch and daily cap,
+    and the activity log of the runs that found or wrote something."""
+    from biomni_ui.automation import proactive_jobs
+
+    return proactive_jobs.status()
+
+
+class ProactiveJobIn(BaseModel):
+    on: bool | None = None
+    cap: int | None = Field(default=None, ge=0, le=100)
+
+
+@app.put("/api/proactive/jobs/{job_id}")
+def put_proactive_job(job_id: str, body: ProactiveJobIn):
+    from biomni_ui.automation import proactive_jobs
+
+    try:
+        proactive_jobs.set_config(job_id, body.on, body.cap)
+    except KeyError:
+        raise HTTPException(status_code=404, detail="Unknown task.")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return proactive_jobs.status()
+
+
+def _start_task_for_agent(prompt: str, project_id: str, conversation_id: str | None = None) -> dict:
+    """The proactive agent's way to start a task in a project: the same path as a task started on the page (create_task). It runs in auto
+    mode: the researcher asked for the task in the chat, so nothing waits for a plan to be approved or a card to be answered. A step that
+    needs a permission the researcher has not already granted (a sensitive browser step: submit, buy, pay, send, delete or sign in) is refused
+    and the agent says so. The browser and computer steps run without a question (see device_agent.ASK_EACH_STEP)."""
     try:
         return create_task(NewTask(prompt=prompt, project_id=project_id, mode="auto", conversation_id=conversation_id or None))
     except HTTPException as e:
         raise RuntimeError(f"The task was not started: {e.detail}") from e
 
 
+def _start_agent_task(prompt: str, project_id: str, conversation_id: str | None, origin: str, extra: str) -> dict:
+    """The proactive agent's task in a project: the full agent, in the conversation of the chat's thread when there is one. A turn of the
+    proactive agent (origin "proactive") keeps its conversation out of the session list. It runs in auto mode: a task of the proactive agent
+    never stops to ask. A sensitive browser step (submit, buy, pay, send, delete or sign in) is refused and the agent reports it; the browser and
+    computer steps run without a question (see device_agent.ASK_EACH_STEP)."""
+    if project_id != "quick" and not any(p["id"] == project_id for p in store.list_projects()):
+        project_id = "quick"
+    project = store.get_project_settings(project_id)
+    tools_off = {t for t in (project.get("tools_off") or []) if t in TOGGLEABLE_TOOLS}
+    mode = "auto"  # the proactive agent's tasks run without stopping to ask; only permissions already granted apply
+    try:
+        task = manager.start(prompt.strip(), conversation_id, extra, mode=mode, tools_off=tools_off, origin=origin,
+                             effort_override=project.get("effort") or None)
+    except Busy as e:
+        raise RuntimeError(str(e)) from e
+    if origin:
+        store.mark_origin(task.conversation_id, origin)
+    if not conversation_id and project_id != "quick":
+        store.set_project(task.conversation_id, project_id)
+    return {"id": task.id, "conversation_id": task.conversation_id}
+
+
+from biomni_ui.agent import assistant as _assistant_mod  # noqa: E402
+
+_assistant_mod.set_task_starter(_start_task_for_agent)
+_assistant_mod.set_agent_starter(_start_agent_task)  # the chat's own turns run on the full agent (see assistant._agent_turn)
+# The agent's hands on running tasks: a reminder (steer), a cancel before a restart, and the 主动模型 for the one-line diagnosis.
+_assistant_mod.set_task_hooks(steer=lambda task_id, text: manager.steer(task_id, text), cancel=lambda task_id: manager.cancel(task_id),
+                             draft=lambda task_id: (manager.get(task_id).draft if manager.get(task_id) else ""))  # P1-1: the live text of a running task
+_assistant_mod.set_llm_factory(lambda: _proactive_llm())
+
+from biomni_ui.agent import follow_through as _follow  # noqa: E402
+
+
+def _wake_main_agent(thread_id: str, note: str) -> None:
+    from biomni_ui.agent import orchestrator
+
+    llm = _proactive_llm()
+    aim = orchestrator.target(llm) if llm is not None else None
+    if aim is not None:
+        orchestrator.wake(llm, aim, thread_id, note)
+
+
+_follow.START = lambda prompt, project_id, conversation_id: _start_agent_task(prompt, project_id, conversation_id or None, _assistant_mod.DISPATCHED, _assistant_mod.DISPATCH_NOTE)
+_follow.JUDGE = lambda goal, answer: _judge_goal(goal, answer)
+_follow.WAKE = _wake_main_agent
+
+
 def _phone_answer(project_id: str, text: str, on_done, on_files=None, files=()) -> str:
-    """Dispatch a message from a paired messaging app as a normal workspace task."""
-    started = _start_task_for_channel(text, project_id)
-    return f"Task started ({started.get('id', '')})."
+    """A message from a paired phone chat: the main agent answers it, with the project that chat chose as its current one, as the app's own chat
+    does. The reply is waited for and returned. Every task the main agent dispatched for the message is watched: on_done(answer) sends each
+    answer to the phone when its task ends."""
+    from biomni_ui.agent import assistant
+
+    shown = attached = None
+    if files:  # pictures and files sent from WeChat: the agent gets their description, or their place and text; the chat shows them
+        from biomni_ui.routes.assistant import _attachments_of, _with_attachments
+
+        shown, attached = text, _attachments_of(list(files))
+        text = _with_attachments(text, list(files))
+    view = assistant.chat(_proactive_llm(), project_id, text, None, wait=True, shown=shown, attachments=attached)
+    messages = view.get("messages", [])
+    working = [m for m in messages if (m.get("meta") or {}).get("task", {}).get("state") in assistant.RUNNING_TASK]
+    for m in working:
+        title = (m["meta"].get("title") or "").strip()
+        # the phone gets the agent's short report of the answer, as the chat does, not the task's full answer (that stays in the task)
+        assistant.watch_task(m["meta"]["task"]["id"], on_files=on_files, concise=True, title=title,
+                             on_done=(lambda answer, _t=title: on_done(f"【{_t}】\n{answer}" if _t and len(working) > 1 else answer)))
+    replies =[m["text"] for m in messages if m.get("role") == "assistant" and m.get("text") and not (m.get("meta") or {}).get("task")]
+    if replies:
+        return replies[-1]
+    return "正在处理。结果好了会发到这里。" if working else ""
 
 
 from biomni_ui.connect import channels as _channels  # noqa: E402
@@ -5950,10 +6234,10 @@ _channels.set_hooks(_phone_answer, lambda: [{"id": p["id"], "name": p["name"]} f
 
 
 def _task_ended(task_id: str, status: str) -> None:
-    """A finished task is announced to paired messaging apps (when pushes are on), and, in a conversation with a goal, judged against the goal."""
-    for fn in (_channels.task_finished, _run_styles.task_finished):
-        if fn is not _channels.task_finished and os.environ.get("BIOMNI_UI_WORKER"):
-            continue
+    """A finished task is announced to the paired phones (when pushes are on), and, in a conversation with a goal, judged against the goal."""
+    for fn in (_channels.task_finished, _run_styles.task_finished, _follow.task_finished):
+        if fn is not _channels.task_finished and (os.environ.get("BIOMNI_UI_WORKER") or (fn is _follow.task_finished and os.environ.get("BIOMNI_UI_NO_BACKGROUND"))):
+            continue  # a goal's next round and the follow-through are started by the server process, which holds the tasks
         try:
             fn(task_id, status)
         except Exception:  # noqa: BLE001 - one listener failing must not hide the task's end from the other
@@ -6316,6 +6600,18 @@ async def feishu_event(request: Request):
         return _channels.feishu_event(body)
     except PermissionError as e:
         raise HTTPException(status_code=403, detail="The verify token does not match") from e
+
+
+app.include_router(assistant_routes.router)  # P6-1: the proactive agent's routes (routes/assistant.py)
+
+
+@app.post("/api/brief/compose")
+def compose_brief_now():
+    """Write today's brief now, if there is anything to put in it (normally it is written at the time set in your profile)."""
+    from biomni_ui.automation import brief
+
+    item = brief.compose()
+    return {"item": item}
 
 
 @app.post("/api/inbox/{item_id}/feedback")
@@ -6867,6 +7163,9 @@ def search_tooluniverse(q: str = Query(default="", max_length=200), limit: int =
     return {"text": tooluniverse_gateway.tooluniverse_search(q, limit)}
 
 
+app.include_router(inbox_routes.router)  # P6-1: the inbox and the memory passes (routes/inbox.py)
+
+
 class Rating(BaseModel):
     score: int | None = Field(default=None, ge=1, le=5)  # 1 poor .. 5 excellent; null clears the score
     comment: str = Field(default="", max_length=1000)
@@ -7181,6 +7480,104 @@ def get_perf_stats():
     return perf_stats.snapshot()
 
 
+class OsOperatorIn(BaseModel):
+    enabled: bool | None = None
+    paused: bool | None = None
+
+
+@app.get("/api/os-operator")
+def get_os_operator():
+    """Status of the OS-Level Proactive System Operator (highest-privilege mode, emergency pause, recent audit log)."""
+    from biomni_ui.tools import os_operator
+
+    return os_operator.status()
+
+
+@app.put("/api/os-operator")
+def put_os_operator(body: OsOperatorIn):
+    """Toggle OS-Level System Operator highest-privilege mode or instant emergency pause."""
+    from biomni_ui.tools import os_operator
+
+    if body.paused is not None:
+        os_operator.set_paused(bool(body.paused))
+    if body.enabled is not None:
+        new_tier = "system" if body.enabled else "auto"
+        prefs_store.save({"profile": {}, "prefs": {"action_tier": new_tier}})
+        if body.enabled:
+            cur = ui_settings.load(SETTINGS_FILE)
+            cur["computer_control"] = True
+            cur["browser_control"] = True
+            ui_settings.save(SETTINGS_FILE, cur)
+            os_operator.set_paused(False)
+    return os_operator.status()
+
+
+@app.get("/api/models/kilo-best")
+def get_kilo_best(probe: bool = False):
+    """Return curated Kilo free models, optionally running a live parallel speed/availability probe."""
+    from biomni_ui.models import kilo_selector
+
+    if probe:
+        return kilo_selector.probe_best(timeout=8.0)
+    curated = kilo_selector.list_curated()
+    return {"recommended": curated[0], "candidates": curated, "probed_at": None}
+
+
+@app.post("/api/models/kilo-auto-setup")
+def post_kilo_auto_setup():
+    """One-click beginner setup: ensure Kilo provider exists with consent, probe live free models, and activate the best one."""
+    from biomni_ui.models import kilo_selector
+
+    # 1. Ensure Kilo keyless provider exists and consent is accepted
+    if providers.get("kilo") is None:
+        try:
+            providers.add("Kilo Gateway (free models, no account)", kilo_selector.KILO_BASE_URL, "", "kilo")
+        except Exception:
+            pass
+    try:
+        providers.set_consent("kilo", "yes")
+    except Exception:
+        pass
+
+    # 2. Probe top free tool-capable Kilo models in parallel
+    report = kilo_selector.probe_best(timeout=8.0)
+    chosen = report["recommended"]
+
+    # 3. Ensure top curated models are in models.json (skip duplicates quietly)
+    existing = {m.get("model"): m for m in models.list() if (m.get("provider") or "") == "kilo"}
+    active_entry = existing.get(chosen["model"])
+    for cand in kilo_selector.list_curated()[:3]:
+        if cand["model"] not in existing:
+            try:
+                added = models.add(cand["model"], cand["label"], cand["note"], "kilo")
+                existing[cand["model"]] = added
+            except ValueError:
+                pass
+    active_entry = existing.get(chosen["model"])
+    if active_entry is None:
+        try:
+            active_entry = models.add(chosen["model"], chosen["label"], chosen["note"], "kilo")
+        except ValueError:
+            active_entry = next(iter(existing.values()), None)
+
+    # 4. Activate chosen model in settings and warm up agent
+    if active_entry is not None:
+        cur = ui_settings.load(SETTINGS_FILE)
+        cur["source"] = "Custom"
+        cur["model"] = active_entry["model"]
+        cur["model_id"] = active_entry["id"]
+        ui_settings.save(SETTINGS_FILE, cur)
+        manager.reset_agent()
+        threading.Thread(target=_warm, daemon=True, name="warm-up").start()
+
+    return {
+        "ok": True,
+        "activated": active_entry,
+        "recommended": chosen,
+        "candidates": report["candidates"],
+    }
+
+
 @app.post("/api/evalbench/run")
 def run_evalbench_api(body: EvalBenchRunIn):
     from biomni_ui.eval import evalbench_lite
@@ -7202,4 +7599,9 @@ def run_evalbench_api(body: EvalBenchRunIn):
 
 
 if __name__ == "__main__":
+    from biomni_ui import companion as _ball
+    from biomni_ui.core import profile as _profile
+
+    if _profile.ball_mode() == "desktop":
+        _ball.ensure_running()  # the floating ball on the desktop comes with the backend (not with the tests, which never run this)
     uvicorn.run(app, host=HOST, port=PORT, log_level="info")

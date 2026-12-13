@@ -51,11 +51,12 @@ class Rules(unittest.TestCase):
         self.assertEqual(self.cls(f"echo hi > {outside}"), ar.ASK)
         self.assertEqual(self.cls("cat a.txt > /tmp/copy.txt"), ar.ASK)
 
-    def test_changing_the_system_is_refused_in_every_tier(self):
+    def test_changing_the_system_is_refused_in_standard_tiers_and_allowed_in_system_tier(self):
         for c in ["reg add HKCU\\Software\\X /v a /d b", "setx /m PATH x", "net user intruder pw /add", "schtasks /create /tn x", "echo x > C:\\Windows\\x.txt"]:
             self.assertEqual(self.cls(c), ar.DENY, c)
-            for tier in ar.TIERS:
+            for tier in ("manual", "auto", "full"):
                 self.assertEqual(ar.decide(c, self.work, tier)[0], ar.DENY, (c, tier))
+            self.assertEqual(ar.decide(c, self.work, "system")[0], ar.ALLOW, (c, "system"))
 
 
 class Tiers(unittest.TestCase):

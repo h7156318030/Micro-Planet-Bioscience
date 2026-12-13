@@ -5,17 +5,12 @@ import Link from "next/link";
 import { PersonalizationSection } from "@/components/settings/prefs-sections";
 import { AppearanceSection } from "@/components/settings/appearance-section";
 import { ProfileCard } from "@/components/settings/profile-card";
-import { ProjectsSection } from "@/components/settings/projects-section";
-import { ComputeSection } from "@/components/settings/compute-section";
 import { CredentialsSection } from "@/components/settings/credentials-section";
-import { ClassificationSection } from "@/components/settings/classification-section";
 import { NetworkSection } from "@/components/settings/network-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
 import { VoiceSection } from "@/components/settings/voice-section";
-import { RemoteSection } from "@/components/settings/remote-section";
-import { ArchiveSection } from "@/components/settings/archive-section";
-import { NotificationsCard } from "@/components/settings/notifications-card";
-import { AgentPage, DataPage, GeneralPage, MemoryPage, ModelsPage, PermissionsPage, RuntimePage, UsagePage } from "@/components/settings/pages";
+import { ProactiveSection } from "@/components/settings/proactive-section";
+import { AgentPage, GeneralPage, MemoryPage, ModelsPage, PermissionsPage } from "@/components/settings/pages";
 import { SECTION_PURPOSE, filterSettings, groupOf, labelOf, navGroups, pageOf, resolveSection, searchSettings } from "@/lib/settings-nav";
 import { useI18n } from "@/lib/i18n";
 
@@ -26,48 +21,36 @@ const navClamp = (w: number) => Math.min(480, Math.max(160, Math.round(w)));
 
 function Section({ id }: { id: string }) {
   switch (id) {
-    case "general":
-      return <GeneralPage />;
-    case "compute":
-      return <ComputeSection />;
-    case "notifications":
-      return <NotificationsCard />;
-    case "profile":
-      return <ProfileCard />;
-    case "personalization":
-      return <PersonalizationSection />;
-    case "appearance":
-      return <AppearanceSection />;
     case "models":
       return <ModelsPage />;
-    case "agent":
-      return <AgentPage />;
-    case "memory":
-      return <MemoryPage />;
-    case "projects":
-      return <ProjectsSection />;
+    case "proactive":
+      return <ProactiveSection />;
     case "permissions":
       return <PermissionsPage />;
-    case "runtime":
-      return <RuntimePage />;
-    case "remote":
-      return <RemoteSection />;
-    case "archived":
-      return <ArchiveSection />;
-    case "network":
-      return <NetworkSection />;
-    case "messaging":
-      return <MessagingSection />;
+    case "agent":
+      return <AgentPage />;
     case "voice":
       return <VoiceSection />;
+    case "memory":
+      return <MemoryPage />;
+    case "profile":
+      return (
+        <div className="space-y-6">
+          <ProfileCard />
+          <PersonalizationSection />
+        </div>
+      );
     case "credentials":
       return <CredentialsSection />;
-    case "classification":
-      return <ClassificationSection />;
-    case "usage":
-      return <UsagePage />;
+    case "messaging":
+      return <MessagingSection />;
+    case "network":
+      return <NetworkSection />;
+    case "appearance":
+      return <AppearanceSection />;
+    case "general":
     default:
-      return <DataPage />;
+      return <GeneralPage />;
   }
 }
 

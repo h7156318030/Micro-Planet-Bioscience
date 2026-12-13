@@ -551,7 +551,7 @@ export type Recipe = {
   task: { mode: string; delegation: string; delegate_count: number | null; tools_off: string[]; origin: string; effort_override: string | null; allow_ask: boolean | null };
   model: { name: string; effort: string; effort_ceiling: string; kind: string; host: string; protocol: string };
   roles: Record<string, string | number | boolean | null>;
-  permissions: { action_tier: "manual" | "auto" | "full"; network: { mode: "off" | "allowlist" | "strict"; hosts: string[] }; grants: { scope: string; key: string; tool: string }[]; answer_checks: { verify: boolean } };
+  permissions: { action_tier: "manual" | "auto" | "full" | "system"; network: { mode: "off" | "allowlist" | "strict"; hosts: string[] }; grants: { scope: string; key: string; tool: string }[]; answer_checks: { verify: boolean } };
   switches: Record<string, string>;
   style: string;
   instructions: { sha256: string; chars: number };
@@ -757,7 +757,7 @@ export type Prefs = {
   proactive?: boolean;  // one switch for everything the app does on its own (Settings → Proactive agent)
   notify?: { done: boolean; failed: boolean };  // desktop notices for finished and failed tasks (Settings → Notifications)
   history_keep?: "forever" | "30" | "60" | "90";  // S6-3: older tasks are archived after this many days (never deleted)
-  action_tier?: "manual" | "auto" | "full";  // T19: the action tier (docs/PERMISSION_TIERS_DESIGN_2026-11-13.md)
+  action_tier?: "manual" | "auto" | "full" | "system";  // T19 + v0.2.0 OS System Operator tier
 };
 export type PrefsView = { profile: Profile; prefs: Prefs; areas: string[] };
 export const getPrefs = () => get<PrefsView>("/api/prefs");
@@ -2574,3 +2574,44 @@ export type PerfStats = {
   };
 };
 export const getPerfStats = () => get<PerfStats>("/api/perf");
+
+/** v0.2.0 OS-Level System Operator (highest-privilege proactive agent control & audit). */
+export type OsOperatorAuditRow = { ts?: number; command?: string; decision?: string; reason?: string; tier?: string };
+export type OsOperatorState = {
+  tier: "manual" | "auto" | "full" | "system";
+  enabled: boolean;
+  paused: boolean;
+  platform: string;
+  capabilities: string[];
+  recent_audit: OsOperatorAuditRow[];
+};
+export const getOsOperator = () => get<OsOperatorState>("/api/os-operator");
+export const putOsOperator = (body: { enabled?: boolean; paused?: boolean }) =>
+  send<OsOperatorState>("PUT", "/api/os-operator", body);
+
+/** v0.2.0 Smart Kilo Best-Free Auto-Selector. */
+export type KiloCandidate = {
+  id: string;
+  model: string;
+  label: string;
+  tier: string;
+  ctx: number;
+  vision: boolean;
+  note: string;
+  ok?: boolean;
+  latency_ms?: number | null;
+  error?: string;
+};
+export type KiloBestReport = {
+  recommended: KiloCandidate;
+  candidates: KiloCandidate[];
+  probed_at: number | null;
+};
+export type KiloAutoSetupResult = {
+  ok: boolean;
+  activated: ModelEntry | null;
+  recommended: KiloCandidate;
+  candidates: KiloCandidate[];
+};
+export const getKiloBest = (probe = false) => get<KiloBestReport>(`/api/models/kilo-best${probe ? "?probe=true" : ""}`);
+export const autoSetupKilo = () => send<KiloAutoSetupResult>("POST", "/api/models/kilo-auto-setup", {});

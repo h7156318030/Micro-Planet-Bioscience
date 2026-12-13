@@ -259,10 +259,19 @@ def _site(url: str) -> str:
 
 
 def automatic_allowed(tool: str) -> bool:
-    """In the automatic mode a task cannot ask the user, so a site permission would refuse every new site. Browsing is allowed there
-    once the user has switched browser control on in Settings: opening a page, reading it, scrolling, going back, and a click or key that
-    is not sensitive. The sensitive steps (they may submit, buy, pay, send, delete or sign in) stay refused, and computer control is never
-    automatic. `tool` is the text the gate passes to permit()."""
+    """In the automatic mode a task cannot ask the user. In `system` (OS Operator) tier, computer and browser actions run autonomously
+    (unless Emergency Pause is active). Otherwise only non-sensitive browser reads/navigation run automatically."""
+    from biomni_ui.agent import action_rules
+
+    if action_rules.is_system_operator():
+        try:
+            from biomni_ui.tools import os_operator
+
+            if os_operator.is_paused():
+                return False
+        except Exception:
+            pass
+        return tool.startswith("Browser: ") or tool.startswith("Computer: ")
     if not tool.startswith("Browser: "):
         return False
     return not (tool.startswith("Browser: click") or tool.startswith("Browser: type"))

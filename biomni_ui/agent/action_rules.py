@@ -26,7 +26,7 @@ from typing import Any
 ROOT = Path(__file__).resolve().parent.parent.parent
 PREFS = ROOT / "ui_data" / "prefs.json"
 LOG = ROOT / "ui_data" / "action_rules.jsonl"
-TIERS = ("manual", "auto", "full")
+TIERS = ("manual", "auto", "full", "system")
 ALLOW, ASK, DENY = "allow", "ask", "deny"
 
 # Upload of a local file to another machine (design section 4: curl -F, scp and the like).
@@ -95,9 +95,23 @@ def current_tier() -> str:
     return tier if tier in TIERS else "auto"
 
 
+def is_system_operator() -> bool:
+    """True when the user has enabled OS-level highest-privilege System Operator mode."""
+    return current_tier() == "system"
+
+
 def decide(command: str, workdir: Path | str, tier: str | None = None) -> tuple[str, str]:
     """(ALLOW | DENY, reason) for the tier: what the command may do now."""
     tier = tier if tier in TIERS else current_tier()
+    if tier == "system":
+        try:
+            from biomni_ui.tools import os_operator
+
+            if os_operator.is_paused():
+                return DENY, "OS Operator emergency pause is active"
+        except Exception:
+            pass
+        return ALLOW, ""
     decision, reason = classify(command, workdir)
     if decision == ALLOW:
         return ALLOW, ""

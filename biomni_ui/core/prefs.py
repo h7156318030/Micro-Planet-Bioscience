@@ -35,7 +35,7 @@ MAX_SECTION_CHARS = 400
 # Action tiers (T19, docs/PERMISSION_TIERS_DESIGN_2026-11-13.md). manual: ask before each action that changes something; auto: writes and
 # sends are checked by rule, the rest runs; full: no checks. Outward actions and permanent deletes always ask. The setting is stored here
 # first; the behaviour follows in the next step of the design.
-TIERS = ("manual", "auto", "full")
+TIERS = ("manual", "auto", "full", "system")
 DEFAULT_TIER = "auto"  # chosen by the user (recommended in the design)
 
 MAX_INSTRUCTIONS = 20
