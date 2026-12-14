@@ -41,22 +41,40 @@ SEED_PROVIDERS = {
 }
 
 SEED_MODELS = {
-    "active": "kilo-nemotron",
     "models": [
         {
-            "id": "kilo-nemotron",
-            "label": "Kilo free · Nemotron Ultra",
-            "source": "Custom",
+            "id": "kilo-nemotron-35-lightning",
+            "label": "Kilo Best Free · Nemotron 3.5 Lightning (1M, Fast)",
             "provider": "kilo",
-            "model": "nvidia/nemotron-3-ultra-550b-a55b:free",
-            "note": "Free model via Kilo Gateway (supports tool use).",
-        }
+            "model": "nvidia/nemotron-3.5-lightning:free",
+            "note": "Ultra-fast 1M-context free model with reliable tool calling (recommended default).",
+        },
+        {
+            "id": "kilo-nemotron-35-super-vl",
+            "label": "Kilo Free · Nemotron 3.5 Super VL (1M, Vision)",
+            "provider": "kilo",
+            "model": "nvidia/nemotron-3.5-super-vl:free",
+            "note": "Multimodal 1M-context free model with vision + tool calling.",
+        },
+        {
+            "id": "kilo-flint-11",
+            "label": "Kilo Free · Recursive Flint 1.1 (262K)",
+            "provider": "kilo",
+            "model": "recursive/flint-v1.1:free",
+            "note": "Fast, dependable 262K-context free model with full tool calling.",
+        },
     ],
+    "hidden": [],
+    "removed": [],
+    "efforts": {},
 }
 
 SEED_SETTINGS = {
-    "plan_mode": "complex",
-    "effort": "high",
+    "source": "Custom",
+    "model": "nvidia/nemotron-3.5-lightning:free",
+    "model_id": "kilo-nemotron-35-lightning",
+    "use_tool_retriever": False,
+    "commercial_mode": False,
 }
 
 

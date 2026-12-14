@@ -47,10 +47,31 @@ export function I18nProvider({ children }: { children: ReactNode }) {
   const [lang, setLangState] = useState<Lang>("en");
   activeLang = lang;
 
-  // Read the saved choice after mounting, so the server render and the first browser render match.
+  // Read the saved choice from localStorage and sync with backend ui_lang so all windows share one language.
   useEffect(() => {
     const saved = savedLang();
-    if (saved) setLangState(saved);
+    if (saved) {
+      activeLang = saved;
+      setLangState(saved);
+    }
+    let alive = true;
+    import("@/lib/api")
+      .then((api) => api.getPrefs())
+      .then((res) => {
+        if (!alive) return;
+        const remote = res?.prefs?.ui_lang;
+        if (remote === "en" || remote === "zh") {
+          activeLang = remote;
+          setLangState(remote);
+          try {
+            window.localStorage.setItem(STORAGE_KEY, remote);
+          } catch {}
+        }
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, []);
 
   useEffect(() => {
@@ -67,6 +88,9 @@ export function I18nProvider({ children }: { children: ReactNode }) {
     } catch {
       // the choice still applies for this page view
     }
+    import("@/lib/api")
+      .then((api) => api.setUiLang(next))
+      .catch(() => {});
   }, []);
 
   const t = useCallback<Translate>((text, vars) => {

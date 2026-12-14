@@ -2,9 +2,8 @@
 
 import { usePathname, useRouter } from "next/navigation";
 import { useEffect } from "react";
-import { getDoctor } from "@/lib/api";
-import { FINISHED_KEY, SKIPPED_KEY, setupIsFinished, shouldOpenSetup } from "@/lib/first-run";
-import { buildSetupSteps } from "@/lib/setup-steps";
+import { getHealth } from "@/lib/api";
+import { FINISHED_KEY, SKIPPED_KEY } from "@/lib/first-run";
 
 function flag(key: string): boolean {
   try {
@@ -20,7 +19,8 @@ function setFlag(key: string): void {
   } catch {}
 }
 
-/** On the first visit to the home page, open the setup while a required step is still open (U1-1). Runs once per visit. */
+/** On the very first visit, open the 60-second Quick Start Wizard ONLY when no AI model is ready yet.
+ *  Never interrupts newcomers for optional warnings (R, PDF, Scanpy, etc.). */
 export function FirstRun() {
   const path = usePathname();
   const router = useRouter();
@@ -28,14 +28,12 @@ export function FirstRun() {
   useEffect(() => {
     if (path !== "/") return;
     let alive = true;
-    const flags = { finished: flag(FINISHED_KEY), skipped: flag(SKIPPED_KEY) };
-    if (flags.finished || flags.skipped) return;
-    getDoctor()
-      .then((r) => {
+    if (flag(FINISHED_KEY) || flag(SKIPPED_KEY)) return;
+    getHealth()
+      .then((h) => {
         if (!alive) return;
-        const steps = buildSetupSteps(r.checks);
-        if (shouldOpenSetup(flags, steps)) router.replace("/setup");
-        else if (setupIsFinished(steps)) setFlag(FINISHED_KEY);
+        if (h.setup && !h.agent_ready) router.replace("/setup");
+        else if (h.agent_ready) setFlag(FINISHED_KEY);
       })
       .catch(() => {});
     return () => {
@@ -46,7 +44,6 @@ export function FirstRun() {
   return null;
 }
 
-/** Remember the user's choice on the setup page: finished, or skipped for now. */
 export const rememberSetup = {
   finished: () => setFlag(FINISHED_KEY),
   skipped: () => setFlag(SKIPPED_KEY),

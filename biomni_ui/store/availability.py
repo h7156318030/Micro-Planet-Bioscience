@@ -320,6 +320,27 @@ def _say(text: str) -> None:
         del _job["log"][:-300]
 
 
+def _pip_install_cmd(packages: list[str], mirror: str = "official") -> list[str]:
+    """Build a fast pip install command, using Rust `uv` when available and respecting PyPI mirror choice."""
+    from biomni_ui.store import optional_packages
+
+    mirror_url = ""
+    for m in optional_packages.MIRRORS:
+        if m["id"] == mirror:
+            mirror_url = m["url"]
+            break
+    uv = optional_packages.uv_path() if hasattr(optional_packages, "uv_path") else None
+    if uv:
+        cmd = [uv, "pip", "install", "--python", _python(), "--prefer-binary"]
+        if mirror_url:
+            cmd += ["--index-url", mirror_url]
+        return cmd + packages
+    cmd = [_python(), "-m", "pip", "install", "--no-cache-dir", "--disable-pip-version-check", "--prefer-binary"]
+    if mirror_url:
+        cmd += ["-i", mirror_url]
+    return cmd + packages
+
+
 def install(name: str) -> dict[str, Any]:
     """Start installing one missing entry in the background (one at a time). It is looked up again first: only what the preview allows is done."""
     plan = preview(name)
@@ -328,9 +349,97 @@ def install(name: str) -> dict[str, Any]:
     with _lock:
         if _job["running"]:
             raise RuntimeError("An install is already running. Wait for it to finish.")
-        _job.update(name=name, running=True, ok=None, log=[])
+        _job.update(name=name, running=True, ok=None, log=[], batch=None)
     threading.Thread(target=_install, args=(_row(name), plan), daemon=True, name="install").start()
     return status()
+
+
+def install_batch(names: list[str], mirror: str = "official") -> dict[str, Any]:
+    """One-click single or multi-select batch install of missing Python/R/data entries with live queue progress."""
+    cleaned = [n.strip() for n in dict.fromkeys(names or []) if isinstance(n, str) and n.strip()]
+    if not cleaned:
+        raise ValueError("Select at least one package or data file to install.")
+    if len(cleaned) > 30:
+        raise ValueError("Select at most 30 items per batch.")
+    all_rows = {r["name"]: r for r in rows()}
+    queue: list[dict[str, Any]] = []
+    for n in cleaned:
+        row = all_rows.get(n)
+        if row is None:
+            raise ValueError(f"{n} is not on the list of software and data.")
+        if row.get("installed"):
+            continue
+        if row.get("method") not in ("pip", "r", "download"):
+            raise ValueError(f"{n} cannot be installed automatically from here.")
+        queue.append(row)
+    if not queue:
+        raise ValueError("All selected items are already installed.")
+    label = queue[0]["name"] if len(queue) == 1 else f"{len(queue)} packages"
+    batch_state = {
+        "total": len(queue),
+        "done": 0,
+        "current": queue[0]["name"],
+        "succeeded": [],
+        "failed": [],
+        "mirror": mirror or "official",
+    }
+    with _lock:
+        if _job["running"]:
+            raise RuntimeError("An install is already running. Wait for it to finish.")
+        _job.update(name=label, running=True, ok=None, log=[], batch=batch_state)
+    threading.Thread(target=_install_batch_worker, args=(queue, mirror or "official"), daemon=True, name="install-batch").start()
+    return status()
+
+
+def _install_batch_worker(queue: list[dict[str, Any]], mirror: str) -> None:
+    succeeded: list[str] = []
+    failed: list[dict[str, str]] = []
+    total = len(queue)
+    try:
+        for idx, row in enumerate(queue, 1):
+            nm = row["name"]
+            with _lock:
+                _job["name"] = nm if total == 1 else f"[{idx}/{total}] {nm}"
+                if isinstance(_job.get("batch"), dict):
+                    _job["batch"]["current"] = nm
+            _say(f"=== [{idx}/{total}] Installing {nm} ({row['method']}) ===")
+            item_ok = False
+            err_msg = ""
+            try:
+                if row["method"] == "pip":
+                    rc = _stream(_pip_install_cmd([nm], mirror=mirror))
+                    item_ok = rc == 0
+                    if not item_ok:
+                        err_msg = f"pip exited with code {rc}"
+                elif row["method"] == "r":
+                    item_ok = _install_r(nm)
+                    if not item_ok:
+                        err_msg = "R package installation failed"
+                else:
+                    item_ok = _download(row["url"], data_folder() / nm)
+                    if not item_ok:
+                        err_msg = "Download failed"
+            except Exception as e:  # noqa: BLE001
+                err_msg = f"{type(e).__name__}: {e}"
+                _say(err_msg)
+            if item_ok:
+                succeeded.append(nm)
+            else:
+                failed.append({"name": nm, "error": err_msg or "Install failed"})
+            with _lock:
+                if isinstance(_job.get("batch"), dict):
+                    _job["batch"]["done"] = idx
+                    _job["batch"]["succeeded"] = list(succeeded)
+                    _job["batch"]["failed"] = list(failed)
+    finally:
+        try:
+            rows(refresh=True)
+        except Exception as e:  # noqa: BLE001
+            _say(f"Refresh after install failed: {type(e).__name__}")
+        with _lock:
+            if isinstance(_job.get("batch"), dict):
+                _job["batch"]["current"] = ""
+            _job.update(running=False, ok=len(failed) == 0)
 
 
 def _stream(command: list[str]) -> int:

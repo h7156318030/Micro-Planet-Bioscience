@@ -2,6 +2,21 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.1.9] - 2026-12-14
+
+### Added
+- **60-Second Newcomer Quick Start Wizard (`/setup`, `FirstRun`, `ProjectsHome`):** Replaced the technical diagnostics checklist on first launch with a calm 2-step onboarding flow (instant EN/ZH toggle, one-click free Kilo model auto-connection or mainstream API key presets with live verification) plus four one-click Quick Start cards on empty workspaces.
+- **Smart Kilo Best-Free Model Auto-Selector (`biomni_ui/models/kilo_selector.py`, `GET /api/models/kilo-best`, `POST /api/models/kilo-auto-setup`, `KiloQuickCard`):** Probes curated tool-capable free Kilo models in parallel, displays live response latencies in milliseconds, and activates the fastest reliable model in one click. Updated fresh-install defaults to the fast 1M-context `nvidia/nemotron-3.5-lightning:free` alongside `nvidia/nemotron-3.5-super-vl:free` and `recursive/flint-v1.1:free`.
+- **One-Click & Multi-Select Batch Package Installer (`biomni_ui/store/availability.py`, `POST /api/resources/install-batch`, `software-list.tsx`):** Added multi-select checkboxes, per-package One-Click Install buttons, selectable PyPI mirrors (Official PyPI, Tsinghua, Aliyun), automatic Rust `uv pip install` acceleration (with `pip` fallback), and a live batch progress bar with succeeded/failed summaries in Resource Center -> Packages.
+- **Backend-Persisted Interface Language (`ui_lang` in `prefs.py` & `i18n.tsx`):** Synchronizes EN/ZH interface language with `ui_data/prefs.json` so language choices persist cleanly across windows and browser sessions, and completed Chinese translations for all streamlined Settings subtitles and new controls.
+
+### Changed
+- **Streamlined Settings Navigation (21 -> 11 Functional Sections):** Removed non-functional and stub pages (`Compute` SSH echo-only hosts, `Classification service` proprietary Jev stub, uninstalled external `Agent framework` CLI stubs, CLI-only `Quality` tab) and reorganized Settings into three clean groups (**AI**, **Workspace**, **System**) with full legacy URL alias compatibility.
+
+### Fixed
+- **Embedded Settings "Back to workspace" Button (`settings-shell.tsx`):** Fixed the top-left "Back to the workspace" control failing to close the embedded Settings modal when already on the home route (`/`).
+- **Non-Intrusive First-Run Redirect (`first-run.tsx`):** First-run onboarding now opens only when no AI model is configured yet, never interrupting newcomers over optional dependencies such as R or Scanpy.
+
 ## [v0.1.8] - 2026-12-12
 
 ### Added

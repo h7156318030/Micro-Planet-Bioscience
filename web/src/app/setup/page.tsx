@@ -1,96 +1,256 @@
 "use client";
 
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
-import { getDoctor } from "@/lib/api";
-import { buildSetupSteps, setupSummary, type SetupStep } from "@/lib/setup-steps";
+import {
+  addModel,
+  addProvider,
+  autoSetupKilo,
+  getHealth,
+  setActive,
+  testProvider,
+  type KiloAutoSetupResult,
+} from "@/lib/api";
+import { modelsChanged } from "@/lib/models-bus";
 import { useI18n } from "@/lib/i18n";
 import { rememberSetup } from "@/components/shell/first-run";
+import { alertError, btnPrimary, btnSecondary, cardBox, inputCls } from "@/components/settings/ui";
 
-import { cardBox } from "@/components/settings/ui";
-const PILL: Record<SetupStep["state"], string> = {
-  done: "bg-emerald-50 text-emerald-700",
-  todo: "bg-red-50 text-red-700",
-  optional: "bg-paper-2 text-ink-2",
-};
-const PILL_LABEL: Record<SetupStep["state"], string> = { done: "Done", todo: "To do", optional: "Optional" };
+const QUICK_PROVIDERS = [
+  { id: "deepseek", name: "DeepSeek", base_url: "https://api.deepseek.com/v1", defaultModel: "deepseek-chat", placeholder: "sk-..." },
+  { id: "anthropic", name: "Anthropic (Claude)", base_url: "https://api.anthropic.com/v1", defaultModel: "claude-sonnet-4-6", placeholder: "sk-ant-..." },
+  { id: "openai", name: "OpenAI (GPT)", base_url: "https://api.openai.com/v1", defaultModel: "gpt-4.1", placeholder: "sk-..." },
+  { id: "dashscope", name: "Qwen / Bailian", base_url: "https://dashscope.aliyuncs.com/compatible-mode/v1", defaultModel: "qwen-plus", placeholder: "sk-..." },
+  { id: "siliconflow", name: "SiliconFlow", base_url: "https://api.siliconflow.cn/v1", defaultModel: "deepseek-ai/DeepSeek-V3", placeholder: "sk-..." },
+  { id: "zhipu", name: "Zhipu (GLM)", base_url: "https://open.bigmodel.cn/api/paas/v4", defaultModel: "glm-4-plus", placeholder: "..." },
+  { id: "ollama", name: "Ollama (Local)", base_url: "http://localhost:11434/v1", defaultModel: "", placeholder: "No key needed" },
+] as const;
 
-/** First-time setup (U1-1): each requirement in order, with its reason, the fix, and a link to the settings that change it. */
+/** Calm 60-Second Newcomer Quick Start Wizard (v0.1.9): replaces the overwhelming technical checklist on first launch. */
 export default function SetupPage() {
-  const { t } = useI18n();
-  const [steps, setSteps] = useState<SetupStep[] | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [busy, setBusy] = useState(false);
+  const { lang, setLang, t } = useI18n();
+  const router = useRouter();
 
-  const load = () => {
-    setBusy(true);
+  const [mode, setMode] = useState<"free" | "key">("free");
+  const [presetIdx, setPresetIdx] = useState(0);
+  const [apiKey, setApiKey] = useState("");
+  const [customModel, setCustomModel] = useState<string>(QUICK_PROVIDERS[0].defaultModel);
+
+  const [busy, setBusy] = useState(false);
+  const [modelReady, setModelReady] = useState(false);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [kiloRes, setKiloRes] = useState<KiloAutoSetupResult | null>(null);
+
+  useEffect(() => {
+    getHealth()
+      .then((h) => {
+        if (h.agent_ready && !h.setup) {
+          setModelReady(true);
+          setStatusMsg(t("Model ready: {model}", { model: h.model }));
+        }
+      })
+      .catch(() => {});
+  }, [t]);
+
+  const pickPreset = (idx: number) => {
+    setPresetIdx(idx);
+    setCustomModel(QUICK_PROVIDERS[idx].defaultModel);
     setError(null);
-    getDoctor()
-      .then((r) => setSteps(buildSetupSteps(r.checks)))
-      .catch((e) => setError(e instanceof Error ? e.message : String(e)))
-      .finally(() => setBusy(false));
   };
 
-  useEffect(() => {
-    load();
-  }, []);
+  const connectBestFree = async () => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await autoSetupKilo();
+      setKiloRes(res);
+      modelsChanged();
+      setModelReady(true);
+      const ms = res.recommended.latency_ms ? ` (${Math.round(res.recommended.latency_ms)} ms)` : "";
+      setStatusMsg(`${res.activated?.label ?? res.recommended.label}${ms}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  const sum = steps ? setupSummary(steps) : null;
+  const connectWithKey = async () => {
+    const preset = QUICK_PROVIDERS[presetIdx];
+    const isLocal = preset.id === "ollama";
+    if (!isLocal && !apiKey.trim()) {
+      setError(t("Please paste your API key first."));
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const prov = await addProvider({
+        name: preset.name,
+        base_url: preset.base_url,
+        api_key: isLocal ? "" : apiKey.trim(),
+        preset: preset.id,
+      });
+      const tested = await testProvider(prov.id);
+      if (!tested.ok) {
+        setError(tested.error || t("Connection test failed."));
+        return;
+      }
+      const chosenModel = customModel.trim() || preset.defaultModel;
+      if (chosenModel) {
+        const res = await addModel({ model: chosenModel, label: `${preset.name} · ${chosenModel}`, provider: prov.id });
+        await setActive({ id: res.added.id });
+      }
+      modelsChanged();
+      setModelReady(true);
+      setStatusMsg(t("Connected to {name} ({count} models available).", { name: preset.name, count: tested.count ?? 1 }));
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
 
-  // Once every required step is done, the setup will not open by itself again (first-run.ts).
-  useEffect(() => {
-    if (sum?.ready) rememberSetup.finished();
-  }, [sum?.ready]);
+  const finishAndStart = () => {
+    rememberSetup.finished();
+    router.replace("/");
+  };
+
+  const preset = QUICK_PROVIDERS[presetIdx];
 
   return (
-    <div className="h-full overflow-y-auto">
-      <div className="mx-auto max-w-2xl px-6 py-8">
-        <h1 className="font-serif text-3xl font-semibold">{t("Set up Micro-Planet Bioscience")}</h1>
-        <p className="mt-1 text-sm text-soft">{t("Each step checks one thing this computer needs. Open a step to fix it; the checks run again each time you come back.")}</p>
-
-        <div className="mt-5 flex flex-wrap items-center gap-3">
-          <button type="button" onClick={load} disabled={busy} className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2 disabled:opacity-50">
-            {busy ? t("Checking…") : t("Check again")}
-          </button>
-          {sum && (
-            <span className="text-sm">
-              {sum.ready
-                ? t("Everything needed is ready.")
-                : t("{n} required step(s) still to do.", { n: sum.required })}
-            </span>
-          )}
-          {sum?.ready && (
-            <Link href="/" className="rounded-md bg-accent px-3 py-1.5 text-sm text-white">
-              {t("Start a task")}
-            </Link>
-          )}
-          {sum && !sum.ready && (
-            <Link href="/" onClick={rememberSetup.skipped} className="text-sm text-soft underline underline-offset-2">
-              {t("Skip for now")}
-            </Link>
-          )}
+    <div className="h-full overflow-y-auto bg-paper-2/40">
+      <div className="mx-auto max-w-2xl space-y-6 px-6 py-10">
+        <div className="flex flex-wrap items-start justify-between gap-4">
+          <div>
+            <h1 className="font-serif text-3xl font-semibold">{t("Welcome to Micro-Planet Bioscience")}</h1>
+            <p className="mt-1 text-sm text-soft">{t("Connect an AI model and start your biomedical research in under 60 seconds.")}</p>
+          </div>
+          <div className="inline-flex rounded-lg border border-line bg-card p-0.5 text-xs">
+            <button
+              type="button"
+              onClick={() => setLang("en")}
+              className={`rounded-md px-3 py-1 font-medium ${lang === "en" ? "bg-accent text-white" : "text-soft hover:text-ink"}`}
+            >
+              English
+            </button>
+            <button
+              type="button"
+              onClick={() => setLang("zh")}
+              className={`rounded-md px-3 py-1 font-medium ${lang === "zh" ? "bg-accent text-white" : "text-soft hover:text-ink"}`}
+            >
+              中文
+            </button>
+          </div>
         </div>
 
-        {error && <div className="mt-4 rounded-md bg-red-50 px-3 py-2 text-sm text-red-700">{error}</div>}
+        <section className={`${cardBox} space-y-4`}>
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-base font-semibold">{t("1. Connect an AI model")}</h2>
+            {modelReady && (
+              <span className="rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-xs font-medium text-emerald-700 dark:text-emerald-300">
+                ✓ {t("Ready")}
+              </span>
+            )}
+          </div>
 
-        {steps && (
-          <ol className="mt-6 space-y-3">
-            {steps.map((s, i) => (
-              <li key={s.id} className={`${cardBox}`}>
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs text-soft">{i + 1}.</span>
-                  <span className="font-medium">{t(s.label)}</span>
-                  <span className={`rounded-full px-2 py-0.5 text-xs ${PILL[s.state]}`}>{t(PILL_LABEL[s.state])}</span>
-                  <Link href={s.href} className="ml-auto rounded-md border border-line px-2.5 py-1 text-xs hover:bg-paper-2">
-                    {t("Open")}
-                  </Link>
+          <div className="grid grid-cols-2 gap-2">
+            <button
+              type="button"
+              onClick={() => setMode("free")}
+              className={`rounded-xl border p-3 text-left text-sm ${mode === "free" ? "border-accent bg-accent-soft/40" : "border-line hover:border-accent/60"}`}
+            >
+              <div className="font-medium">{t("Free instant start (No key)")}</div>
+              <div className="mt-0.5 text-xs text-soft">{t("Auto-detects the fastest free Kilo model.")}</div>
+            </button>
+            <button
+              type="button"
+              onClick={() => setMode("key")}
+              className={`rounded-xl border p-3 text-left text-sm ${mode === "key" ? "border-accent bg-accent-soft/40" : "border-line hover:border-accent/60"}`}
+            >
+              <div className="font-medium">{t("Use your own API key")}</div>
+              <div className="mt-0.5 text-xs text-soft">{t("DeepSeek, Claude, OpenAI, Qwen, Ollama…")}</div>
+            </button>
+          </div>
+
+          {mode === "free" ? (
+            <div className="space-y-3 rounded-xl border border-line bg-paper-2/40 p-4">
+              <p className="text-sm text-ink-2">
+                {t("Click once to test Kilo Gateway's top free tool-capable models in parallel and automatically activate the fastest working one. No account needed.")}
+              </p>
+              <button type="button" disabled={busy} onClick={connectBestFree} className={btnPrimary}>
+                {busy ? t("Testing free models…") : t("Auto-connect best free model")}
+              </button>
+              {kiloRes && (
+                <div className="grid gap-1.5 pt-1 sm:grid-cols-2">
+                  {kiloRes.candidates.slice(0, 4).map((c) => (
+                    <div key={c.model} className="flex items-center justify-between rounded-md border border-line bg-card px-2.5 py-1.5 text-xs">
+                      <span className="truncate font-medium">{c.label}</span>
+                      <span className={c.ok ? "text-emerald-600 tabular-nums" : "text-warn"}>
+                        {c.ok ? `${Math.round(c.latency_ms ?? 0)} ms` : c.error || t("Busy")}
+                      </span>
+                    </div>
+                  ))}
                 </div>
-                <p className="mt-2 text-sm text-ink-2 break-words">{s.detail}</p>
-                {s.state !== "done" && s.fix && <p className="mt-1 text-sm break-words">{t("Fix")}: {s.fix}</p>}
-              </li>
-            ))}
-          </ol>
-        )}
+              )}
+            </div>
+          ) : (
+            <div className="space-y-3 rounded-xl border border-line bg-paper-2/40 p-4">
+              <div className="flex flex-wrap gap-1.5">
+                {QUICK_PROVIDERS.map((p, idx) => (
+                  <button
+                    key={p.id}
+                    type="button"
+                    onClick={() => pickPreset(idx)}
+                    className={`rounded-full border px-3 py-1 text-xs ${presetIdx === idx ? "border-accent bg-accent text-white" : "border-line bg-card hover:border-accent"}`}
+                  >
+                    {p.name}
+                  </button>
+                ))}
+              </div>
+              {preset.id !== "ollama" && (
+                <input
+                  type="password"
+                  value={apiKey}
+                  onChange={(e) => setApiKey(e.target.value)}
+                  placeholder={`${preset.name} API Key (${preset.placeholder})`}
+                  className={inputCls}
+                />
+              )}
+              <input
+                type="text"
+                value={customModel}
+                onChange={(e) => setCustomModel(e.target.value)}
+                placeholder={t("Model ID (e.g. deepseek-chat, claude-sonnet-4-6)")}
+                className={inputCls}
+              />
+              <button type="button" disabled={busy} onClick={connectWithKey} className={btnPrimary}>
+                {busy ? t("Connecting…") : t("Connect & verify")}
+              </button>
+            </div>
+          )}
+
+          {statusMsg && <p className="text-sm font-medium text-emerald-700 dark:text-emerald-300">✓ {statusMsg}</p>}
+          {error && <div className={alertError}>{error}</div>}
+        </section>
+
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <Link href="/settings?section=general&tab=diagnostics" className="text-xs text-soft underline underline-offset-2 hover:text-ink">
+            {t("Advanced diagnostics →")}
+          </Link>
+          <div className="flex items-center gap-3">
+            <Link href="/" onClick={rememberSetup.skipped} className={btnSecondary}>
+              {t("Skip for now")}
+            </Link>
+            <button type="button" disabled={busy} onClick={finishAndStart} className={btnPrimary}>
+              {t("Enter workspace →")}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
   );

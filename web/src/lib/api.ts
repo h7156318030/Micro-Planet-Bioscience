@@ -734,9 +734,19 @@ export type ResourceItem = {
 export type Resources = { ready: boolean; tools: ResourceItem[]; data: ResourceItem[]; libraries: ResourceItem[]; tool_summary?: Record<string, number> };
 export const getResources = () => get<Resources>("/api/resources");
 export type SoftwarePlan = { name: string; method: string; ok: boolean; adds: string[]; changes: string[]; size_bytes: number; why: string };
-export type SoftwareStatus = { name: string; running: boolean; ok: boolean | null; log: string[] };
+export type SoftwareBatchState = {
+  total: number;
+  done: number;
+  current: string;
+  succeeded: string[];
+  failed: { name: string; error: string }[];
+  mirror?: string;
+};
+export type SoftwareStatus = { name: string; running: boolean; ok: boolean | null; log: string[]; batch?: SoftwareBatchState | null };
 export const previewSoftware = (name: string) => send<SoftwarePlan>("POST", "/api/resources/preview", { name });
 export const installSoftware = (name: string) => send<SoftwareStatus>("POST", "/api/resources/install", { name });
+export const installSoftwareBatch = (names: string[], mirror = "official") =>
+  send<SoftwareStatus>("POST", "/api/resources/install-batch", { names, mirror });
 export const getSoftwareStatus = () => get<SoftwareStatus>("/api/resources/install");
 
 export type Profile = { first_name: string; last_name: string; institution: string; position: string; scholar: string; website: string; orcid: string; areas: string[]; custom_sections?: CustomSection[] };
@@ -744,6 +754,7 @@ export type Profile = { first_name: string; last_name: string; institution: stri
 export type CustomSection = { title: string; items: string[] };
 export type Prefs = {
   language: "any" | "python" | "r";
+  ui_lang?: "en" | "zh";
   image_format: "any" | "png" | "svg";
   style: "classic" | "modern";
   appearance: "auto" | "light" | "dark";
@@ -761,6 +772,7 @@ export type Prefs = {
 };
 export type PrefsView = { profile: Profile; prefs: Prefs; areas: string[] };
 export const getPrefs = () => get<PrefsView>("/api/prefs");
+export const setUiLang = (ui_lang: "en" | "zh") => send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { ui_lang } });
 /** Switch the proactive agent on or off: the only field this sends, and the rest of the preferences are kept. */
 export const setProactive = (on: boolean) => send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { proactive: on } });
 
@@ -2574,3 +2586,30 @@ export type PerfStats = {
   };
 };
 export const getPerfStats = () => get<PerfStats>("/api/perf");
+
+/** Smart Kilo Best-Free Auto-Selector (biomni_ui/models/kilo_selector.py). */
+export type KiloCandidate = {
+  id: string;
+  model: string;
+  label: string;
+  tier: string;
+  ctx: number;
+  vision: boolean;
+  note: string;
+  ok?: boolean;
+  latency_ms?: number | null;
+  error?: string;
+};
+export type KiloBestReport = {
+  recommended: KiloCandidate;
+  candidates: KiloCandidate[];
+  probed_at: number | null;
+};
+export type KiloAutoSetupResult = {
+  ok: boolean;
+  activated: ModelEntry | null;
+  recommended: KiloCandidate;
+  candidates: KiloCandidate[];
+};
+export const getKiloBest = (probe = false) => get<KiloBestReport>(`/api/models/kilo-best${probe ? "?probe=true" : ""}`);
+export const autoSetupKilo = () => send<KiloAutoSetupResult>("POST", "/api/models/kilo-auto-setup", {});

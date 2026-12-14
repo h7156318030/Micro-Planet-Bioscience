@@ -3077,6 +3077,26 @@ def install_software(body: SoftwareIn):
         raise HTTPException(status_code=409, detail=str(e)) from e
 
 
+class SoftwareBatchIn(BaseModel):
+    names: list[str] = Field(..., min_length=1, max_length=30)
+    mirror: str = Field(default="official", max_length=32)
+
+
+@app.post("/api/resources/install-batch")
+def install_software_batch(body: SoftwareBatchIn):
+    """One-click single or multi-select batch install of missing Python/R/data items with mirror & uv acceleration."""
+    from biomni_ui.store import availability
+
+    if manager.busy:
+        raise HTTPException(status_code=409, detail="A task is running. Install after it finishes.")
+    try:
+        return availability.install_batch(body.names, mirror=body.mirror)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
 @app.get("/api/resources/install")
 def software_install_status():
     from biomni_ui.store import availability
@@ -7179,6 +7199,72 @@ def get_perf_stats():
     from biomni_ui.core import perf_stats
 
     return perf_stats.snapshot()
+
+
+@app.get("/api/models/kilo-best")
+def get_kilo_best(probe: bool = False):
+    """Return curated Kilo free models, optionally running a live parallel speed/availability probe."""
+    from biomni_ui.models import kilo_selector
+
+    if probe:
+        return kilo_selector.probe_best(timeout=8.0)
+    curated = kilo_selector.list_curated()
+    return {"recommended": curated[0], "candidates": curated, "probed_at": None}
+
+
+@app.post("/api/models/kilo-auto-setup")
+def post_kilo_auto_setup():
+    """One-click beginner setup: ensure Kilo provider exists with consent, probe live free models, and activate the best one."""
+    from biomni_ui.models import kilo_selector
+
+    if providers.get("kilo") is None:
+        try:
+            providers.add("Kilo Gateway (free models, no account)", kilo_selector.KILO_BASE_URL, "", "kilo")
+        except Exception:
+            pass
+    try:
+        providers.set_consent("kilo", "yes")
+    except Exception:
+        pass
+
+    report = kilo_selector.probe_best(timeout=8.0)
+    chosen = report["recommended"]
+
+    existing = {m.get("model"): m for m in models.list() if (m.get("provider") or "") == "kilo"}
+    for cand in kilo_selector.list_curated()[:3]:
+        if cand["model"] not in existing:
+            try:
+                added = models.add(cand["model"], cand["label"], cand["note"], "kilo")
+                existing[cand["model"]] = added
+            except ValueError:
+                pass
+    active_entry = existing.get(chosen["model"])
+    if active_entry is None:
+        try:
+            active_entry = models.add(chosen["model"], chosen["label"], chosen["note"], "kilo")
+        except ValueError:
+            active_entry = next(iter(existing.values()), None)
+
+    if active_entry is not None:
+        cur = ui_settings.load(SETTINGS_FILE)
+        ui_settings.save(
+            SETTINGS_FILE,
+            cur,
+            {
+                "source": "Custom",
+                "model": active_entry["model"],
+                "model_id": active_entry["id"],
+            },
+        )
+        manager.reset_agent()
+        threading.Thread(target=_warm, daemon=True, name="warm-up").start()
+
+    return {
+        "ok": True,
+        "activated": active_entry,
+        "recommended": chosen,
+        "candidates": report["candidates"],
+    }
 
 
 @app.post("/api/evalbench/run")
