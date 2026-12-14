@@ -5,6 +5,7 @@ import Link from "next/link";
 import { PersonalizationSection } from "@/components/settings/prefs-sections";
 import { AppearanceSection } from "@/components/settings/appearance-section";
 import { ProfileCard } from "@/components/settings/profile-card";
+import { AccountCard } from "@/components/settings/account-card";
 import { CredentialsSection } from "@/components/settings/credentials-section";
 import { NetworkSection } from "@/components/settings/network-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
@@ -36,6 +37,7 @@ function Section({ id }: { id: string }) {
     case "profile":
       return (
         <div className="space-y-6">
+          <AccountCard />
           <ProfileCard />
           <PersonalizationSection />
         </div>

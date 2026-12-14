@@ -3,6 +3,7 @@ import { WorkspaceBar } from "@/components/shell/workspace-bar";
 import { SetupBanner } from "@/components/shell/setup-banner";
 import { FirstRun } from "@/components/shell/first-run";
 import { AccessGate } from "@/components/shell/access-gate";
+import { AccountGate } from "@/components/shell/account-gate";
 import { ThemeSync } from "@/components/shell/theme-sync";
 import { HideOnAgent } from "@/components/shell/hide-on-agent";
 import { ProactiveAgent } from "@/components/assistant/proactive-agent";
@@ -30,6 +31,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
           <div className="relative z-10 flex h-full min-w-0 flex-1 flex-col">
             <HideOnAgent><FirstRun /></HideOnAgent>
             <AccessGate />
+            <HideOnAgent><AccountGate /></HideOnAgent>
             <HideOnAgent><SetupBanner /></HideOnAgent>
             <WorkspaceBar />
             <div className="min-h-0 flex-1">{children}</div>

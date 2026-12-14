@@ -2593,6 +2593,40 @@ export const getOsOperator = () => get<OsOperatorState>("/api/os-operator");
 export const putOsOperator = (body: { enabled?: boolean; paused?: boolean }) =>
   send<OsOperatorState>("PUT", "/api/os-operator", body);
 
+/** v0.2.0 Lightweight Account Registration & Tiered Entitlements (biomni_ui/core/account.py). */
+export type AccountUser = {
+  user_id: string;
+  email: string;
+  name: string;
+  role: string;
+  institution: string;
+  research_field: string;
+  tier: "free" | "pro" | "team";
+  os: string;
+  registered_at: number;
+  grace_until: number;
+};
+export type AccountStatus = {
+  registered: boolean;
+  user: AccountUser | null;
+  tier: "free" | "pro" | "team";
+  entitlements: Record<string, boolean | string>;
+  offline_grace_days: number;
+  webhook_configured: boolean;
+  dev_skip: boolean;
+};
+export const getAccountStatus = () => get<AccountStatus>("/api/account");
+export const registerAccount = (body: {
+  email: string;
+  name: string;
+  role: string;
+  institution: string;
+  research_field: string;
+  consent_privacy: boolean;
+}) => send<AccountStatus>("POST", "/api/account/register", body);
+export const signOutAccount = () => send<AccountStatus>("POST", "/api/account/signout", {});
+export const accountRegistryCsvUrl = () => withToken(`${apiBase()}/api/account/registry.csv`);
+
 /** v0.2.0 Smart Kilo Best-Free Auto-Selector. */
 export type KiloCandidate = {
   id: string;

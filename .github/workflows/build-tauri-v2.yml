@@ -1,0 +1,69 @@
+name: Build Tauri v2 Rust Shell & OS Operator
+
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v0.2.*"
+
+permissions:
+  contents: write
+
+jobs:
+  build-rust-os-ctl-and-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            target: x86_64-pc-windows-msvc
+            bin_ext: ".exe"
+          - os: macos-14
+            target: aarch64-apple-darwin
+            bin_ext: ""
+          - os: macos-13
+            target: x86_64-apple-darwin
+            bin_ext: ""
+
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.target }}
+
+      - uses: swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Build Next.js static export
+        working-directory: web
+        env:
+          NEXT_PUBLIC_API: http://127.0.0.1:18765
+        run: |
+          npm ci --no-audit --no-fund || npm install --no-audit --no-fund
+          npx next build
+
+      - name: Build standalone Rust OS Operator (mpb-os-ctl) & Tauri v2 binary
+        working-directory: src-tauri
+        run: |
+          cargo build --release --target ${{ matrix.target }} --bin mpb-os-ctl
+          cargo build --release --target ${{ matrix.target }} --bin micro-planet-bioscience
+
+      - name: Smoke-test mpb-os-ctl JSON output
+        working-directory: src-tauri
+        run: |
+          ./target/${{ matrix.target }}/release/mpb-os-ctl${{ matrix.bin_ext }} system-info
+
+      - name: Upload compiled Rust binaries
+        uses: actions/upload-artifact@v4
+        with:
+          name: tauri-v2-${{ matrix.target }}
+          path: |
+            src-tauri/target/${{ matrix.target }}/release/mpb-os-ctl${{ matrix.bin_ext }}
+            src-tauri/target/${{ matrix.target }}/release/micro-planet-bioscience${{ matrix.bin_ext }}

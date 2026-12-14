@@ -55,22 +55,33 @@ export function I18nProvider({ children }: { children: ReactNode }) {
       setLangState(saved);
     }
     let alive = true;
-    import("@/lib/api")
-      .then((api) => api.getPrefs())
-      .then((res) => {
-        if (!alive) return;
-        const remote = res?.prefs?.ui_lang;
-        if (remote === "en" || remote === "zh") {
-          activeLang = remote;
-          setLangState(remote);
-          try {
-            window.localStorage.setItem(STORAGE_KEY, remote);
-          } catch {}
-        }
-      })
-      .catch(() => {});
+    const syncFromBackend = () => {
+      import("@/lib/api")
+        .then((api) => api.getPrefs())
+        .then((res) => {
+          if (!alive) return;
+          const remote = res?.prefs?.ui_lang;
+          if (remote === "en" || remote === "zh") {
+            activeLang = remote;
+            setLangState(remote);
+            try {
+              window.localStorage.setItem(STORAGE_KEY, remote);
+            } catch {}
+          }
+        })
+        .catch(() => {});
+    };
+    syncFromBackend();
+    const onFocus = () => syncFromBackend();
+    const onVis = () => {
+      if (document.visibilityState === "visible") syncFromBackend();
+    };
+    window.addEventListener("focus", onFocus);
+    document.addEventListener("visibilitychange", onVis);
     return () => {
       alive = false;
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVis);
     };
   }, []);
 

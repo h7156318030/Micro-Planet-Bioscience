@@ -7513,6 +7513,70 @@ def get_os_operator():
     return os_operator.status()
 
 
+class AccountRegisterIn(BaseModel):
+    email: str = Field(..., min_length=3, max_length=160)
+    name: str = Field(..., min_length=1, max_length=80)
+    role: str = Field(default="other", max_length=32)
+    institution: str = Field(default="", max_length=120)
+    research_field: str = Field(default="", max_length=120)
+    consent_privacy: bool = False
+
+
+@app.get("/api/account")
+def get_account_status():
+    """Current registered user profile, tier entitlements, offline grace status & webhook sync indicator."""
+    from biomni_ui.core import account
+
+    return account.status()
+
+
+@app.post("/api/account/register")
+def post_account_register(body: AccountRegisterIn):
+    """Register or sign in a researcher account, persist locally with offline grace, and sync if webhook is set."""
+    from biomni_ui.core import account
+
+    try:
+        res = account.register(
+            email=body.email,
+            name=body.name,
+            role=body.role,
+            institution=body.institution,
+            research_field=body.research_field,
+            consent_privacy=body.consent_privacy,
+        )
+        # Also populate researcher profile name/institution gently if empty
+        try:
+            cur_p = prefs_store.load()
+            prof = cur_p.get("profile") or {}
+            updates = {}
+            if not prof.get("first_name") and body.name.strip():
+                updates["first_name"] = body.name.strip()[:40]
+            if not prof.get("institution") and body.institution.strip():
+                updates["institution"] = body.institution.strip()[:120]
+            if updates:
+                prefs_store.save({"profile": updates, "prefs": {}})
+        except Exception:
+            pass
+        return res
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@app.post("/api/account/signout")
+def post_account_signout():
+    from biomni_ui.core import account
+
+    return account.sign_out()
+
+
+@app.get("/api/account/registry.csv")
+def get_account_registry_csv():
+    from fastapi.responses import PlainTextResponse
+    from biomni_ui.core import account
+
+    return PlainTextResponse(account.export_registry_csv(), media_type="text/csv")
+
+
 @app.put("/api/os-operator")
 def put_os_operator(body: OsOperatorIn):
     """Toggle OS-Level System Operator highest-privilege mode or instant emergency pause."""
