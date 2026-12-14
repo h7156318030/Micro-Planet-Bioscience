@@ -67,3 +67,5 @@ workspace/
 # LLM Agent metadata
 .claude/
 .cursor/
+
+ui_updates/

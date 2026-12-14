@@ -4851,4 +4851,10 @@ export const zh: Record<string, string> = {
   "Cloud webhook sync active": "云端 Webhook 同步已启用",
   "Local signed session ({days}d offline grace)": "本地签名会话（{days} 天离线宽限）",
   "Not signed in yet.": "尚未登录。",
+  // v0.2.0 Claude/ChatGPT-style tool activity & trace UI
+  "Working · {n} steps": "正在执行 · {n} 步操作",
+  "Used {n} steps": "已完成 {n} 步操作",
+  "Tool activity": "工具调用过程",
+  "Running tool…": "正在调用工具…",
+  "Everything the app downloads on request (speech recognition, data lake datasets, R packages): where it is, how big it is, and how to put it on another computer.": "应用按需下载的全部组件（语音识别包、数据湖数据集、R 软件包）：存放位置、占用空间与离线迁移方式。",
 };

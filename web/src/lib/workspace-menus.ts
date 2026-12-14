@@ -32,7 +32,7 @@ export type MenuDeps = {
     moveTo: (projectId: string) => void;
     replay: () => void;
     share: () => void;
-    researchVideo: () => void;
+    researchVideo?: () => void;
     notesAndCompute: () => void;
     toggleSidebar: () => void;
     toggleSidePanel: () => void;
@@ -79,7 +79,6 @@ export function buildMenus(d: MenuDeps): Menu[] {
         "sep" as const,
         { id: "notebook", label: "Open as notebook", hidden: !d.hasSession, href: d.sessionId ? `/notebook?c=${encodeURIComponent(d.sessionId)}` : undefined },
         { id: "replay", label: "Replay step by step", hidden: !d.hasSession || !d.hasTurns, disabled: d.running, run: a.replay },
-        { id: "video", label: "Make a research film…", hidden: !d.hasSession || !d.hasTurns, disabled: d.running, run: a.researchVideo },
         { id: "share", label: "Share as a web page", hidden: !d.hasSession, disabled: d.running, run: a.share },
         { id: "audit", label: "Export audit zip", hidden: !d.hasSession || !d.auditHref, disabled: d.running, href: d.auditHref ?? undefined },
         "sep" as const,

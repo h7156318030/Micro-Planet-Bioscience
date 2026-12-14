@@ -140,36 +140,38 @@ function StepCard({ step, turnId, running }: { step: Step; turnId: string; runni
   const arts = step.obs?.artifacts ?? [];
   const long = (step.obs?.text.length ?? 0) > 4000;
   return (
-    <div id={`ev-${turnId}-${step.obs?.seq ?? code?.seq ?? step.key}`} className="space-y-1.5">
+    <div id={`ev-${turnId}-${step.obs?.seq ?? code?.seq ?? step.key}`}>
       <LazyDetails
-        className={`group rounded-lg border bg-card ${failed ? "border-warn" : "border-line"}`}
-        summaryClassName="flex cursor-pointer select-none items-center gap-2 px-3 py-2 text-sm marker:content-none"
+        className={`group rounded-md border bg-card/60 transition-colors ${failed ? "border-warn/50" : "border-transparent hover:border-line"}`}
+        summaryClassName="flex cursor-pointer select-none items-center gap-2 px-2 py-1 text-xs marker:content-none"
         summary={
           <>
-          <span className="inline-block text-xs text-soft transition-transform group-open:rotate-90">▸</span>
-          <span className="shrink-0 rounded bg-accent-soft px-1.5 py-0.5 text-xs text-accent">{t(d.badge)}</span>
-          <span className="min-w-0 max-w-[60%] shrink-0 truncate font-medium" title={step.narration ? preview(step.narration, 240) : undefined}>{t(d.label)}</span>
+          {running && !step.obs ? (
+            <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+          ) : (
+            <span className={`shrink-0 ${failed ? "text-warn" : "text-accent"}`}>{failed ? "✗" : "✓"}</span>
+          )}
+          <span className="shrink-0 rounded bg-codebg px-1.5 py-0.5 text-[11px] text-soft">{t(d.badge)}</span>
+          <span className="min-w-0 max-w-[55%] shrink-0 truncate font-medium text-ink" title={step.narration ? preview(step.narration, 240) : undefined}>{t(d.label)}</span>
           <span className="min-w-0 flex-1 truncate text-soft">{d.inputs[0] ? `${d.inputs[0][1]}` : codeTitle(code?.code ?? "") ? "" : preview(code?.code ?? "", 50)}</span>
           {running && !step.obs ? (
-            <span className="pulse shrink-0 text-xs text-accent">{t("Running…")}</span>
+            <span className="pulse shrink-0 text-[11px] text-accent">{t("Running…")}</span>
           ) : (
-            <span className="shrink-0 text-xs text-soft">
-              {failed ? <span className="text-warn">{t("Error")} </span> : <span className="text-accent">✓ </span>}
-              {secs !== undefined && `${secs.toFixed(1)}s`}
-            </span>
+            secs !== undefined && secs > 0.05 && <span className="shrink-0 tabular-nums text-[11px] text-soft">{secs.toFixed(1)}s</span>
           )}
+          <span className="inline-block shrink-0 text-[10px] text-soft transition-transform group-open:rotate-90">▸</span>
           </>
         }
       >
-        <div className="space-y-3 border-t border-line px-3 py-3">
-          {step.narration && <p className="text-sm text-ink">{preview(step.narration, 240)}</p>}
+        <div className="space-y-2.5 border-t border-line/70 px-2.5 py-2.5">
+          {step.narration && <p className="text-xs text-ink-2">{preview(step.narration, 240)}</p>}
           <section>
-            <h4 className="mb-1 text-xs font-medium text-soft">{t("Input")}</h4>
+            <h4 className="mb-1 text-[11px] font-medium text-soft">{t("Input")}</h4>
             {d.inputs.length > 0 && (
-              <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-codebg p-2 text-sm">
+              <dl className="mb-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-1 rounded-md bg-codebg p-2 text-xs">
                 {d.inputs.map(([k, v], i) => (
                   <div key={i} className="contents">
-                    <dt className="text-xs text-soft">{k}</dt>
+                    <dt className="text-[11px] text-soft">{k}</dt>
                     <dd className="break-words">{v}</dd>
                   </div>
                 ))}
@@ -189,11 +191,13 @@ function StepCard({ step, turnId, running }: { step: Step; turnId: string; runni
           </section>
           {step.obs && (
             <section>
-              <h4 className="mb-1 text-xs font-medium text-soft">{t("Output")}</h4>
+              <h4 className="mb-1 text-[11px] font-medium text-soft">{t("Output")}</h4>
               {cards.length > 0 && <Sources cards={cards} />}
-              <details open={cards.length === 0} className={cards.length ? "mt-2 rounded-md border border-line" : ""}>
-                {cards.length > 0 && <summary className="cursor-pointer px-2 py-1 text-xs text-soft">{t("Raw output")}</summary>}
-                <OutputText text={long ? `${step.obs.text.slice(0, 4000)}\n${t("…(truncated, {n} characters in all)", { n: step.obs.text.length })}` : step.obs.text} className="rounded-md bg-codebg p-3" />
+              <details className={cards.length ? "mt-2 rounded-md border border-line" : "rounded-md border border-line"}>
+                <summary className="cursor-pointer px-2 py-1 text-xs text-soft">{t("Raw output")}</summary>
+                <div className="p-2">
+                  <OutputText text={long ? `${step.obs.text.slice(0, 4000)}\n${t("…(truncated, {n} characters in all)", { n: step.obs.text.length })}` : step.obs.text} className="rounded-md bg-codebg p-2.5" />
+                </div>
               </details>
               {arts.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-2">
@@ -328,7 +332,7 @@ export function LiveDraft({ text }: { text: string }) {
       );
     }
   }
-  // the model's thinking while it has written nothing yet (a summary of it): prose, shown by its latest lines
+  // Claude/ChatGPT-style compact live status pill: collapsed by default so thinking/tool code never floods the chat viewport.
   const thinking = text.startsWith("<think>");
   const clean = text
     .replace(/<\/?(execute|solution|observation)>|<think>/g, "\n")
@@ -337,20 +341,22 @@ export function LiveDraft({ text }: { text: string }) {
     .slice(-700);
   if (!clean.trim()) return null;
   const writingCode = /<execute>/.test(text) && !/<\/execute>/.test(text);
+  const execTitle = writingCode ? codeTitle(text.slice(text.lastIndexOf("<execute>") + "<execute>".length)) : "";
+  const statusLabel = thinking ? t("Thinking…") : writingCode ? (execTitle || t("Running tool…")) : t("Working…");
   return (
-    <div className="rounded-lg border border-dashed border-line bg-panel px-3 py-2">
-      <p className="mb-1 flex items-center gap-2 text-xs text-soft">
-        <span className="pulse inline-block h-1.5 w-1.5 rounded-full bg-accent" />
-        {thinking ? t("Thinking…") : writingCode ? t("Writing code…") : t("Writing…")}
-      </p>
-      {thinking ? (
-        // the newest lines stay in view: the box holds the end of the text
-        <div className="flex max-h-24 flex-col justify-end overflow-hidden">
+    <details className="group">
+      <summary className="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink marker:content-none">
+        <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+        <span className="truncate font-medium text-ink-2">{statusLabel}</span>
+        <span className="inline-block shrink-0 text-[10px] text-soft transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
+      </summary>
+      <div className="mt-2 ml-2 max-h-36 overflow-y-auto border-l-2 border-line/80 pl-3">
+        {thinking ? (
           <p className="whitespace-pre-wrap break-words text-xs leading-snug text-soft">{clean}</p>
-        </div>
-      ) : (
-        <pre className="max-h-40 overflow-hidden whitespace-pre-wrap break-words font-mono text-code leading-snug text-soft">{clean}</pre>
-      )}
-    </div>
+        ) : (
+          <pre className="whitespace-pre-wrap break-words font-mono text-code leading-snug text-soft">{clean}</pre>
+        )}
+      </div>
+    </details>
   );
 }

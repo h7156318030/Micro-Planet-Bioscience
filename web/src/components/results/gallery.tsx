@@ -41,18 +41,18 @@ export function Gallery({ onPick }: { onPick: (prompt: string) => void }) {
   const [query, setQuery] = useState("");
   const [area, setArea] = useState<string | null>(null);
   const [order, setOrder] = useState<number[]>(() => CAPABILITIES.map((_, i) => i));
-  // U3-4: the home page starts with the prompt and recent tasks; the capability cards open on request (remembered on this computer).
-  const [open, setOpen] = useState(false);
+  // Default to expanded so new users immediately discover capabilities; remember if the user explicitly collapses it.
+  const [open, setOpen] = useState(true);
   useEffect(() => {
     try {
-      setOpen(localStorage.getItem("homeCapabilities") === "open");
+      if (localStorage.getItem("homeCapabilities_v2") === "closed") setOpen(false);
     } catch {}
   }, []);
   const toggle = () => {
     const next = !open;
     setOpen(next);
     try {
-      localStorage.setItem("homeCapabilities", next ? "open" : "closed");
+      localStorage.setItem("homeCapabilities_v2", next ? "open" : "closed");
     } catch {}
   };
   const shown = useMemo(() => {

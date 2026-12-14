@@ -102,7 +102,7 @@ export function VoiceSection() {
 
       <Card
         title={t("Components and offline deployment")}
-        hint={t("Everything the app downloads on request (speech recognition, the film narration voice, data lake datasets, R packages): where it is, how big it is, and how to put it on another computer.")}
+        hint={t("Everything the app downloads on request (speech recognition, data lake datasets, R packages): where it is, how big it is, and how to put it on another computer.")}
       >
         <ComponentsCard />
       </Card>

@@ -191,43 +191,56 @@ export function OutputText({ text, className = "", clampLines = 12 }: { text: st
   );
 }
 
-/** The working steps of one answer, folded: one line that says what runs now (or ran last), opened on request. Folded while the task runs too,
- *  so a long run does not push the answer down; the steps stay one click away. */
+/** The working steps of one answer, Claude/ChatGPT-style: a sleek single-line inline activity pill collapsed by default
+ *  both while running and when finished. Clicking expands a compact, height-capped timeline so tool traces never crowd the chat. */
 export function ProcessGroup({ items, live, children }: { items: AgentEvent[]; live: boolean; children: React.ReactNode }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const { steps, secs, current } = processSummary(items);
   const failed = items.filter((e) => e.type === "observation" && looksFailed(e.text)).length;
   const setAll = (open: boolean) => box.current?.querySelectorAll("details").forEach((d) => (d.open = open));
+  const durationLabel = secs >= 1 ? t("{n} s", { n: Math.round(secs) }) : secs > 0.05 ? "<1s" : "";
   return (
     <LazyDetails
       open={false}
-      className="group rounded-lg border border-line bg-panel"
-      summaryClassName="cursor-pointer select-none px-3 py-2 text-sm text-soft marker:content-none"
+      className="group"
+      summaryClassName="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink marker:content-none"
       summary={
-        <span className="flex min-w-0 items-center gap-2">
-          <span className="inline-block shrink-0 text-xs transition-transform group-open:rotate-90">▸</span>
-          {live && <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />}
-          <span className="shrink-0">
-            {live ? t("Working steps (in progress)") : t("Show working steps")}
-            {steps > 0 && ` · ${t("{n} steps", { n: steps })}`}
-            {secs > 0 && ` · ${t("{n} s", { n: secs.toFixed(0) })}`}
+        <span className="flex min-w-0 items-center gap-1.5">
+          {live ? (
+            <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+          ) : (
+            <span className="shrink-0 text-accent" aria-hidden="true">✓</span>
+          )}
+          <span className="shrink-0 font-medium text-ink-2">
+            {live
+              ? steps > 0
+                ? t("Working · {n} steps", { n: steps })
+                : t("Working…")
+              : steps > 0
+                ? t("Used {n} steps", { n: steps })
+                : t("Show working steps")}
           </span>
-          {current && <span className="min-w-0 truncate text-ink-2">· {live ? t("Now: {title}", { title: current }) : current}</span>}
-          {failed > 0 && <span className="ml-1 shrink-0 rounded bg-codebg px-1.5 py-0.5 text-xs text-warn">{t("{n} steps failed", { n: failed })}</span>}
+          {durationLabel && <span className="shrink-0 text-soft">· {durationLabel}</span>}
+          {current && <span className="min-w-0 max-w-[260px] truncate text-soft">· {current}</span>}
+          {failed > 0 && <span className="shrink-0 rounded-full bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{t("{n} failed", { n: failed })}</span>}
+          <span className="ml-0.5 inline-block shrink-0 text-[10px] text-soft transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
         </span>
       }
     >
-      <div className="border-t border-line p-3">
-        <div className="mb-2 flex justify-end gap-3 text-xs text-soft">
-          <button type="button" onClick={() => setAll(true)} className="hover:text-accent">
-            {t("Expand all")}
-          </button>
-          <button type="button" onClick={() => setAll(false)} className="hover:text-accent">
-            {t("Collapse all")}
-          </button>
+      <div className="mt-2 ml-2 border-l-2 border-line/80 pl-3">
+        <div className="mb-1.5 flex items-center justify-between text-[11px] text-soft">
+          <span>{t("Tool activity")}</span>
+          <div className="flex gap-3">
+            <button type="button" onClick={() => setAll(true)} className="hover:text-accent">
+              {t("Expand all")}
+            </button>
+            <button type="button" onClick={() => setAll(false)} className="hover:text-accent">
+              {t("Collapse all")}
+            </button>
+          </div>
         </div>
-        <div ref={box} className="space-y-2">
+        <div ref={box} className="max-h-72 space-y-1 overflow-y-auto pr-1">
           {children}
         </div>
       </div>

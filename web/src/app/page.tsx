@@ -47,9 +47,6 @@ import { buildMenus } from "@/lib/workspace-menus";
 import { Icon } from "@/components/ui/icon";
 import { ALL } from "@/components/history/project-switcher";
 import { ShareDialog } from "@/components/results/share-dialog";
-import { ResearchVideoDialog } from "@/components/conversation/research-video-dialog";
-import { useFilms } from "@/components/conversation/use-films";
-import { activeFilm } from "@/lib/research-video";
 import { SessionMoreMenu } from "@/components/conversation/session-more-menu";
 import { callDetail, callSummary } from "@/components/library/compute-panel";
 import { relativeTime } from "@/lib/time";
@@ -170,20 +167,7 @@ export default function Home() {
   const [drafting, setDrafting] = useState(false);
   const [sending, setSending] = useState<string | null>(null); // the message just sent, on screen before the server has taken it
   const [showRight, setShowRight] = useState(false); // the right panel is closed until asked for (the header button, or a file that is opened); the choice is remembered
-  const [toolsOpen, setToolsOpen] = useState(false);
-  // Earlier turns of a conversation fold into one row at the top; the latest turn is always shown. `earlier` is how many of the folded ones were opened: the
-  // button opens the one message before the first shown (and goes to it); "show all" opens the rest and stays where the reader was.
-  const [earlier, setEarlier] = useState(0);
-  const revealTo = useRef<string | null>(null); // the turn to bring into view once the opened ones are drawn
-  useEffect(() => {
-    setEarlier(0);
-  }, [activeId]);
-  useEffect(() => {
-    const id = revealTo.current;
-    if (!id) return;
-    revealTo.current = null;
-    document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start" });
-  }, [earlier]); // notes, jobs and compute of this conversation (moved out of the right column)
+  const [toolsOpen, setToolsOpen] = useState(false); // notes, jobs and compute of this conversation (moved out of the right column)
   const [showLeft, setShowLeft] = useState(true);
   const [help, setHelp] = useState(false);
   // The settings sheet laid over the workspace (null: closed; `section` and `tab` say where it opens).
@@ -191,8 +175,6 @@ export default function Home() {
   const [paletteOpen, setPaletteOpen] = useState(false);  // U7: Ctrl+K
   const searchBox = useRef<HTMLInputElement>(null);
   const [shareOpen, setShareOpen] = useState(false);
-  const [videoOpen, setVideoOpen] = useState(false); // the research short film dialog
-  const films = useFilms(activeId); // the films of this session: made in the background, so they go on while the dialog is closed
   const [panels, setPanels] = useState<Record<PanelId, boolean>>(() => ({ ...DEFAULT_PANELS }));
   useEffect(() => {
     const t = setTimeout(() => setPanels(readPanels()), 0);
@@ -1159,7 +1141,6 @@ export default function Home() {
           },
           replay: toggleReplay,
           share: () => setShareOpen(true),
-          researchVideo: () => setVideoOpen(true),
           notesAndCompute: () => setToolsOpen(true),
           toggleSidebar: toggleLeft,
           toggleSidePanel: toggleRight,
@@ -1221,8 +1202,7 @@ export default function Home() {
                   label: activeConv.pinned ? t("Unpin") : t("Pin"),
                   run: () => void setPinned(activeConv.id, !activeConv.pinned).then(() => refreshList()).catch((e) => setFormError(e instanceof Error ? e.message : String(e))),
                 },
-                { id: "video", label: films.running ? t("Research film: being made… ({n} of {total})", { n: activeFilm(films.films)?.step ?? 1, total: activeFilm(films.films)?.steps ?? 5 }) : t("Make a research film…"), run: () => setVideoOpen(true), hidden: turns.length === 0, divider: true },
-                { id: "share", label: t("Share as a web page"), run: () => setShareOpen(true), hidden: turns.length === 0, disabled: running },
+                { id: "share", label: t("Share as a web page"), run: () => setShareOpen(true), hidden: turns.length === 0, disabled: running, divider: true },
                 { id: "replay", label: t("Replay step by step"), run: toggleReplay, hidden: turns.length === 0, disabled: running },
                 { id: "replay-file", label: t("Save the replay as a file"), run: () => window.open(replayFileUrl(activeId), "_blank", "noopener"), hidden: turns.length === 0, disabled: running },
                 { id: "audit", label: t("Export audit zip"), run: () => window.open(auditExportUrl(activeId), "_blank", "noopener"), disabled: running, hidden: turns.length === 0 },
@@ -1279,22 +1259,6 @@ export default function Home() {
       )}
       {paletteOpen && <CommandPalette items={paletteItems} onClose={() => setPaletteOpen(false)} />}
       {settingsOpen && <SettingsShell embedded initialSection={settingsOpen.section ?? "models"} initialTab={settingsOpen.tab} onClose={() => setSettingsOpen(null)} />}
-      {videoOpen && activeId && <ResearchVideoDialog conversationId={activeId} films={films.films} refresh={films.refresh} onClose={() => setVideoOpen(false)} />}
-      {films.finished && !videoOpen && (
-        <div role="status" className="fixed bottom-4 right-4 z-40 flex max-w-sm items-center gap-3 rounded-xl border border-line bg-panel px-4 py-3 text-sm shadow-xl">
-          <span className="min-w-0">
-            {films.finished.state === "done" ? t("The research film is ready.") : t("The research film could not be made: {error}", { error: films.finished.error })}
-          </span>
-          {films.finished.state === "done" && (
-            <button type="button" onClick={() => { films.clearFinished(); setVideoOpen(true); }} className="shrink-0 rounded-lg bg-accent px-3 py-1 text-xs font-medium text-on-accent hover:opacity-90">
-              {t("Watch the film")}
-            </button>
-          )}
-          <button type="button" aria-label={t("Close")} onClick={films.clearFinished} className="shrink-0 text-soft hover:text-ink">
-            ×
-          </button>
-        </div>
-      )}
       {shareOpen && activeConv && (
         <ShareDialog
           title={activeConv.title}
@@ -1382,18 +1346,11 @@ export default function Home() {
               turns={shownTurns}
               scroller={scroller}
               onJump={(id) => {
-                const index = shownTurns.findIndex((x) => x.id === id);
-                const needed = shownTurns.length - 1 - index;  // the folded messages that must be opened for this one to be drawn
-                if (needed > earlier) {
-                  revealTo.current = id;
-                  setEarlier(needed);
-                } else {
-                  document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
-                }
+                document.getElementById(`turn-${id}`)?.scrollIntoView({ block: "start", behavior: "smooth" });
               }}
             />
           )}
-          <div className={`mx-auto space-y-3 ${onHome ? "max-w-[1080px]" : "max-w-[820px]"}`} aria-label={t("Conversation")} role="log">
+          <div className={`mx-auto ${onHome ? "max-w-[1080px] space-y-3" : "max-w-[820px] space-y-6"}`} aria-label={t("Conversation")} role="log">
             {turns.length === 0 && homeMode === "projects" && (
               <div className="pt-4">
                 <ProjectsHome
@@ -1466,37 +1423,6 @@ export default function Home() {
               </div>
             )}
             {shownTurns.map((turn, ti) => {
-              const firstShown = Math.max(0, shownTurns.length - 1 - earlier);
-              if (ti < firstShown) {
-                if (ti !== 0) return null;
-                const hidden = firstShown;
-                return (
-                  <div key="earlier-messages" className="flex items-center justify-center gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        revealTo.current = shownTurns[firstShown - 1].id;  // the previous message
-                        setEarlier(earlier + 1);
-                      }}
-                      className="flex items-center gap-2 rounded-full border border-line px-3 py-1 text-xs text-soft hover:border-accent hover:text-ink"
-                    >
-                      {t("Previous message")} · {t("{n} earlier messages", { n: hidden })} <span aria-hidden>▴</span>
-                    </button>
-                    {hidden > 1 && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          revealTo.current = shownTurns[firstShown].id;  // stay where the reader was
-                          setEarlier(shownTurns.length - 1);
-                        }}
-                        className="rounded-full px-2 py-1 text-xs text-soft hover:text-ink"
-                      >
-                        {t("Show all")}
-                      </button>
-                    )}
-                  </div>
-                );
-              }
               const isLast = ti === shownTurns.length - 1;
               const hasReview = turn.events.some((e) => e.type === "review");
               const sugg = turn.events.find((e) => e.type === "suggestions");
@@ -1655,9 +1581,9 @@ export default function Home() {
                     </p>
                   )}
                   {live && liveDraft && <LiveDraft text={liveDraft} />}
-                  {live && (checking || !(liveDraft.includes("<solution>") && liveDraft.split("<solution>")[1].trim())) && (
-                    <p role="status" aria-live="polite" className="flex items-center gap-2 text-sm text-soft">
-                      <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" />
+                  {live && (checking || !liveDraft) && !(liveDraft.includes("<solution>") && liveDraft.split("<solution>")[1].trim()) && (
+                    <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-soft">
+                      <span className="pulse inline-block h-1.5 w-1.5 rounded-full bg-accent" />
                       {checking
                         ? liveDraft
                           ? t("Checking sources and revising the answer; the version above is the one before revision…")

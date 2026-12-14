@@ -31,14 +31,14 @@ test("without a session there is no Session menu", () => {
 test("with a session the Session menu lists the actions that used to crowd the header", () => {
   const d = deps({ hasSession: true, hasTurns: true, sessionId: "s1", auditHref: "/audit/s1" });
   assert.deepEqual(ids(d), ["file", "session", "view", "help"]);
-  assert.deepEqual(itemIds(d, "session"), ["rename", "move-p1", "-", "notebook", "replay", "video", "share", "audit", "-", "notes"]);
+  assert.deepEqual(itemIds(d, "session"), ["rename", "move-p1", "-", "notebook", "replay", "share", "audit", "-", "notes"]);
 });
 
 test("a running session cannot be replayed, shared or exported", () => {
   const d = deps({ hasSession: true, hasTurns: true, sessionId: "s1", auditHref: "/a", running: true });
   const session = visibleMenus(buildMenus(d)).find((m) => m.id === "session")!;
   const off = session.items.filter((e) => e !== "sep" && e.disabled).map((e) => (e as { id: string }).id);
-  assert.deepEqual(off, ["replay", "video", "share", "audit"]);
+  assert.deepEqual(off, ["replay", "share", "audit"]);
 });
 
 test("Move to lists the other projects by name, never the current one", () => {
