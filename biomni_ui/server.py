@@ -3168,6 +3168,26 @@ def install_software(body: SoftwareIn):
         raise HTTPException(status_code=409, detail=str(e)) from e
 
 
+class SoftwareBatchIn(BaseModel):
+    names: list[str] = Field(..., min_length=1, max_length=30)
+    mirror: str = Field(default="official", max_length=32)
+
+
+@app.post("/api/resources/install-batch")
+def install_software_batch(body: SoftwareBatchIn):
+    """One-click single or multi-select batch install of missing Python/R/data items with mirror & uv acceleration."""
+    from biomni_ui.store import availability
+
+    if manager.busy:
+        raise HTTPException(status_code=409, detail="A task is running. Install after it finishes.")
+    try:
+        return availability.install_batch(body.names, mirror=body.mirror)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
 @app.get("/api/resources/install")
 def software_install_status():
     from biomni_ui.store import availability
@@ -7505,9 +7525,7 @@ def put_os_operator(body: OsOperatorIn):
         prefs_store.save({"profile": {}, "prefs": {"action_tier": new_tier}})
         if body.enabled:
             cur = ui_settings.load(SETTINGS_FILE)
-            cur["computer_control"] = True
-            cur["browser_control"] = True
-            ui_settings.save(SETTINGS_FILE, cur)
+            ui_settings.save(SETTINGS_FILE, cur, {"computer_control": True, "browser_control": True})
             os_operator.set_paused(False)
     return os_operator.status()
 
@@ -7563,10 +7581,11 @@ def post_kilo_auto_setup():
     # 4. Activate chosen model in settings and warm up agent
     if active_entry is not None:
         cur = ui_settings.load(SETTINGS_FILE)
-        cur["source"] = "Custom"
-        cur["model"] = active_entry["model"]
-        cur["model_id"] = active_entry["id"]
-        ui_settings.save(SETTINGS_FILE, cur)
+        ui_settings.save(
+            SETTINGS_FILE,
+            cur,
+            {"source": "Custom", "model": active_entry["model"], "model_id": active_entry["id"]},
+        )
         manager.reset_agent()
         threading.Thread(target=_warm, daemon=True, name="warm-up").start()
 

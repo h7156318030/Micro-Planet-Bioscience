@@ -56,7 +56,7 @@ DEFAULTS: dict[str, Any] = {
         "proposed": [], "rejected": [],  # dates found in your conversations, waiting for your yes or no (commitments.py)
     },
     "prefs": {
-        "language": "any", "image_format": "any", "style": "classic", "appearance": "auto", "palette": "default", "action_tier": DEFAULT_TIER, "history_keep": KEEP_DEFAULT,
+        "language": "any", "ui_lang": "en", "image_format": "any", "style": "classic", "appearance": "auto", "palette": "default", "action_tier": DEFAULT_TIER, "history_keep": KEEP_DEFAULT,
         "instructions": [], "use_last_results": True, "auto_review": False,
         "agent_framework": "self",  # the engine that runs tasks: the built-in Self-Bioscience Agent, or an installed Claude Agent, Codex, OpenCode, CodeBuddy or Pi (agent/external_agents.py)
         "remove_failed_downloads": False,  # a download that saved an error message under a file's name: kept (the default) or deleted when the task ends (delivery.py)
@@ -200,6 +200,7 @@ def clean(data: dict[str, Any]) -> dict[str, Any]:
 
     prefs = {
         "language": choice("language", LANGUAGES),
+        "ui_lang": choice("ui_lang", ("en", "zh")),
         "image_format": choice("image_format", IMAGE_FORMATS),
         "style": choice("style", STYLES),
         "appearance": choice("appearance", APPEARANCES),

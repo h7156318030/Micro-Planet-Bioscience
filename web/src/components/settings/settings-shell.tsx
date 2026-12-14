@@ -245,10 +245,21 @@ export function SettingsShell({
         style={{ "--nav-w": `${navW}px` } as CSSProperties}
       >
           <nav aria-label={t("Settings sections")} className="min-h-0 space-y-4 md:overflow-y-auto md:pr-1">
-            <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-soft hover:bg-card hover:text-ink">
-              <span aria-hidden="true">←</span>
-              {t("Back to the workspace")}
-            </Link>
+            {embedded ? (
+              <button
+                type="button"
+                onClick={onClose}
+                className="flex w-full items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-left text-sm text-soft hover:bg-card hover:text-ink"
+              >
+                <span aria-hidden="true">←</span>
+                {t("Back to the workspace")}
+              </button>
+            ) : (
+              <Link href="/" className="flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-sm text-soft hover:bg-card hover:text-ink">
+                <span aria-hidden="true">←</span>
+                {t("Back to the workspace")}
+              </Link>
+            )}
             <input
               ref={searchRef}
               type="search"

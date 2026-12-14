@@ -3,10 +3,10 @@
 import { useEffect, useState } from "react";
 import { autoSetupKilo, getKiloBest, type KiloAutoSetupResult, type KiloBestReport } from "@/lib/api";
 import { modelsChanged } from "@/lib/models-bus";
-import { Card, alertError, btnPrimary, btnSecondary } from "@/components/settings/ui";
+import { Card, alertError, btnPrimary } from "@/components/settings/ui";
 import { useI18n } from "@/lib/i18n";
 
-/** One-click Kilo Gateway best-free model selector: replaces digging through dozens of raw free IDs. */
+/** One-click Kilo Gateway best-free model selector: replaces hunting through dozens of raw free IDs. */
 export function KiloQuickCard({ onActivated }: { onActivated?: () => void }) {
   const { t } = useI18n();
   const [report, setReport] = useState<KiloBestReport | null>(null);

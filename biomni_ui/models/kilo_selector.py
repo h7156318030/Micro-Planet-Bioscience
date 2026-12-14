@@ -1,11 +1,9 @@
-"""Smart Kilo Gateway best-free model selector & live probe.
+"""Smart Kilo Gateway best-free model selector & live parallel speed probe.
 
 Eliminates newcomer confusion when selecting from dozens of Kilo free models:
 - Maintains a curated, tool-capable priority list of top free models on Kilo Gateway
 - Probes candidate models in parallel (no auth header required) to pick the highest-ranked
   fast-responding model automatically
-- One-click `auto_setup()` accepts Kilo consent, ensures curated free entries exist,
-  and activates the best live responding free model immediately.
 """
 
 from __future__ import annotations
@@ -18,7 +16,6 @@ import httpx
 
 KILO_BASE_URL = "https://ai-gateway.kilo.ai/api/v1"
 
-# Ordered by real-world reliability, tool-calling quality, context window, and latency.
 CURATED_KILO_FREE: list[dict[str, Any]] = [
     {
         "id": "kilo-nemotron-35-lightning",
@@ -105,11 +102,8 @@ def probe_best(timeout: float = 8.0) -> dict[str, Any]:
         for fut in futs:
             results.append(fut.result())
 
-    # Rank live working models: prefer high-capability fast models (< 4000ms) in curated order, then any working model
     working = [r for r in results if r["ok"]]
-    chosen: dict[str, Any]
     if working:
-        # Sort by curated priority index, breaking ties toward faster response when first choice is very slow
         fast_working = [r for r in working if r["latency_ms"] <= 4500.0]
         chosen = fast_working[0] if fast_working else working[0]
     else:
