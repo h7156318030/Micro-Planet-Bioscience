@@ -196,55 +196,57 @@ export function OutputText({ text, className = "", clampLines = 12 }: { text: st
 export function ProcessGroup({ items, live, children }: { items: AgentEvent[]; live: boolean; children: React.ReactNode }) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
+  const [open, setOpen] = useState(false);
   const { steps, secs, current } = processSummary(items);
   const failed = items.filter((e) => e.type === "observation" && looksFailed(e.text)).length;
-  const setAll = (open: boolean) => box.current?.querySelectorAll("details").forEach((d) => (d.open = open));
-  const durationLabel = secs >= 1 ? t("{n} s", { n: Math.round(secs) }) : secs > 0.05 ? "<1s" : "";
+  const setAll = (v: boolean) => box.current?.querySelectorAll("details").forEach((d) => (d.open = v));
+  const durationLabel = secs >= 1 ? t("{n} s", { n: Math.round(secs) }) : secs > 0.05 ? t("<1 s") : "";
   return (
-    <LazyDetails
-      open={false}
-      className="group"
-      summaryClassName="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink marker:content-none"
-      summary={
-        <span className="flex min-w-0 items-center gap-1.5">
-          {live ? (
-            <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-          ) : (
-            <span className="shrink-0 text-accent" aria-hidden="true">✓</span>
-          )}
-          <span className="shrink-0 font-medium text-ink-2">
-            {live
-              ? steps > 0
-                ? t("Working · {n} steps", { n: steps })
-                : t("Working…")
-              : steps > 0
-                ? t("Used {n} steps", { n: steps })
-                : t("Show working steps")}
-          </span>
-          {durationLabel && <span className="shrink-0 text-soft">· {durationLabel}</span>}
-          {current && <span className="min-w-0 max-w-[260px] truncate text-soft">· {current}</span>}
-          {failed > 0 && <span className="shrink-0 rounded-full bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{t("{n} failed", { n: failed })}</span>}
-          <span className="ml-0.5 inline-block shrink-0 text-[10px] text-soft transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
+    <div>
+      <button
+        type="button"
+        aria-expanded={open}
+        onClick={() => setOpen((v) => !v)}
+        className="inline-flex max-w-full cursor-pointer select-none items-center gap-1.5 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink"
+      >
+        {live ? (
+          <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
+        ) : (
+          <span className="shrink-0 text-accent" aria-hidden="true">✓</span>
+        )}
+        <span className="shrink-0 font-medium text-ink-2">
+          {live
+            ? steps > 0
+              ? t("Working · {n} steps", { n: steps })
+              : t("Working…")
+            : steps > 0
+              ? t("Used {n} steps", { n: steps })
+              : t("Show working steps")}
         </span>
-      }
-    >
-      <div className="mt-2 ml-2 border-l-2 border-line/80 pl-3">
-        <div className="mb-1.5 flex items-center justify-between text-[11px] text-soft">
-          <span>{t("Tool activity")}</span>
-          <div className="flex gap-3">
-            <button type="button" onClick={() => setAll(true)} className="hover:text-accent">
-              {t("Expand all")}
-            </button>
-            <button type="button" onClick={() => setAll(false)} className="hover:text-accent">
-              {t("Collapse all")}
-            </button>
+        {durationLabel && <span className="shrink-0 text-soft">· {durationLabel}</span>}
+        {current && <span className="min-w-0 max-w-[260px] truncate text-soft">· {current}</span>}
+        {failed > 0 && <span className="shrink-0 rounded-full bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{t("{n} failed", { n: failed })}</span>}
+        <span className="ml-0.5 inline-block shrink-0 text-[10px] text-soft" aria-hidden="true">{open ? "▾" : "▸"}</span>
+      </button>
+      {open && (
+        <div className="mt-2 ml-2 border-l-2 border-line/80 pl-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] text-soft">
+            <span>{t("Tool activity")}</span>
+            <div className="flex gap-3">
+              <button type="button" onClick={() => setAll(true)} className="hover:text-accent">
+                {t("Expand all")}
+              </button>
+              <button type="button" onClick={() => setAll(false)} className="hover:text-accent">
+                {t("Collapse all")}
+              </button>
+            </div>
+          </div>
+          <div ref={box} className="max-h-72 space-y-1 overflow-y-auto pr-1">
+            {children}
           </div>
         </div>
-        <div ref={box} className="max-h-72 space-y-1 overflow-y-auto pr-1">
-          {children}
-        </div>
-      </div>
-    </LazyDetails>
+      )}
+    </div>
   );
 }
 

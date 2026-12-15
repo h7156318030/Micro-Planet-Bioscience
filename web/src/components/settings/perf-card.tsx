@@ -91,6 +91,19 @@ export function PerfCard() {
                   active={stats.engines.uv}
                   detail={stats.engines.uv ? t("active") : "pip"}
                 />
+                {stats.engines.auto_compaction !== undefined && (
+                  <EngineBadge
+                    label={t("Auto compaction")}
+                    active={Boolean(stats.engines.auto_compaction)}
+                  />
+                )}
+                {stats.engines.lazy_startup !== undefined && (
+                  <EngineBadge
+                    label={t("Lazy startup")}
+                    active={Boolean(stats.engines.lazy_startup)}
+                    detail={stats.startup_ms != null ? `${Math.round(stats.startup_ms)}ms` : undefined}
+                  />
+                )}
               </>
             )}
           </div>

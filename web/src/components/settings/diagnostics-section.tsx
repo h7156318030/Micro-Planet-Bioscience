@@ -146,19 +146,19 @@ export function DiagnosticsSection() {
       <PerfCard />
       <Card hint={t("Checks what this computer needs to run Micro-Planet Bioscience. Nothing here changes a setting.")}>
         <div className="space-y-3">
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <button
               type="button"
               onClick={load}
               disabled={busy}
-              className={btnSecondary}
+              className={`${btnSecondary} shrink-0 whitespace-nowrap`}
             >
               {busy ? t("Checking…") : t("Check again")}
             </button>
             <button
               type="button"
               onClick={copyReport}
-              className="rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2"
+              className="shrink-0 whitespace-nowrap rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2"
             >
               {copied === "ok" ? t("Copied") : copied === "fail" ? t("Copy failed") : t("Copy the diagnostic report")}
             </button>

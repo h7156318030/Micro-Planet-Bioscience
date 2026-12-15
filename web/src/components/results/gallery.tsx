@@ -60,9 +60,13 @@ export function Gallery({ onPick }: { onPick: (prompt: string) => void }) {
     return order
       .map((i) => CAPABILITIES[i])
       .filter((c) => !area || c.area === area)
-      .filter((c) => !q || `${c.area}${c.title}${c.hint}`.toLowerCase().includes(q))
+      .filter((c) => {
+        if (!q) return true;
+        const hay = `${c.area} ${c.title} ${c.hint} ${c.prompt} ${t(c.area)} ${t(c.title)} ${t(c.hint)} ${t(c.prompt)}`.toLowerCase();
+        return hay.includes(q);
+      })
       .slice(0, 6);
-  }, [order, query, area]);
+  }, [order, query, area, t]);
 
   return (
     <section className="mx-auto mt-8 w-full max-w-3xl text-left">

@@ -1868,19 +1868,85 @@ def render_transcript(items: list[dict[str, Any]], limit: int = 120_000, per_res
     return text if len(text) <= limit else "(the oldest part of the record is left out)\n" + text[-limit:]
 
 
+_ID_PATTERN = re.compile(r"\b(?:PMID[:\s]+\d{6,9}|PMC\d{5,9}|NCT\d{8}|10\.\d{4,9}/[-._;()/:A-Za-z0-9]+|rs\d{4,12}|ENSG\d{11}|CHEMBL\d+)\b")
+_FILE_PATTERN = re.compile(r"(?:[A-Za-z]:[\\/][^\s\"'<>|]+|(?:\./|[\w.-]+/)+[\w.-]+\.(?:csv|tsv|xlsx|json|md|txt|png|jpg|svg|pdf|py|r|html|docx|pptx))")
+
+
+def deterministic_compact_summary(older: list[dict[str, Any]], max_chars: int = 3200) -> str:
+    """Zero-latency deterministic fallback compaction (Claude-style structured state snapshot).
+    Preserves the user goal, executed tools, scientific identifiers (PMID/DOI/NCT/rsID/ChEMBL),
+    generated/referenced file paths, and failure notices without requiring an extra LLM call."""
+    goals: list[str] = []
+    tools_used: list[str] = []
+    ids_seen: list[str] = []
+    files_seen: list[str] = []
+    errors: list[str] = []
+    id_set: set[str] = set()
+    file_set: set[str] = set()
+
+    for it in older:
+        kind = it.get("type")
+        if kind == "message" and it.get("role") == "user" and not _is_hint(it):
+            txt = _any_text(it).strip()
+            if txt and SUMMARY_MARK not in txt:
+                goals.append(txt[:300])
+        elif kind == "function_call":
+            name = str(it.get("name") or "tool")
+            args = str(it.get("arguments") or "").replace("\n", " ")[:120]
+            tools_used.append(f"- `{name}`({args})")
+        elif kind == "function_call_output":
+            out = str(it.get("output") or "")
+            for m in _ID_PATTERN.findall(out):
+                if m not in id_set and len(ids_seen) < 40:
+                    id_set.add(m)
+                    ids_seen.append(m)
+            for m in _FILE_PATTERN.findall(out):
+                if m not in file_set and len(files_seen) < 25:
+                    file_set.add(m)
+                    files_seen.append(m)
+            if any(tok in out for tok in ("Traceback", "Error:", "Exception:", "Failed", "blocked")):
+                first_err = next((ln.strip() for ln in out.splitlines() if ln.strip()), "")[:180]
+                if first_err and len(errors) < 8:
+                    errors.append(f"- {first_err}")
+
+    parts: list[str] = []
+    if goals:
+        parts.append("**Goal**: " + " | ".join(goals[-2:]))
+    if tools_used:
+        parts.append(f"**Done ({len(tools_used)} earlier tool steps)**:\n" + "\n".join(tools_used[-16:]))
+    if ids_seen:
+        parts.append("**Found identifiers**: " + ", ".join(ids_seen))
+    if files_seen:
+        parts.append("**Files referenced/created**: " + ", ".join(files_seen))
+    if errors:
+        parts.append("**Failed / warnings**:\n" + "\n".join(errors))
+    if not parts:
+        parts.append("**Done**: Earlier tool turns archived.")
+    text = "\n\n".join(parts)
+    return text[:max_chars]
+
+
 def compact_items(items: list[dict[str, Any]], call: Callable[..., Any], model: str, cwd: Path, n: int, budget: "Budget | None" = None) -> list[dict[str, Any]] | None:
-    """The items with the older part replaced by a summary, or None when there is nothing to summarise or the summary could not be written."""
+    """The items with the older part replaced by a summary. Uses the LLM summary first and automatically falls back
+    to deterministic structured compaction if the LLM summary call fails or returns empty."""
     b = budget or view_budget(False)
     boundary = compaction_boundary(items)
     if boundary <= 0:
         return None
+    before_tokens = view_tokens(items)
     older = items[:boundary]
     question = next((it for it in reversed(older) if it.get("type") == "message" and it.get("role") == "user" and not _is_hint(it)), None)
     ask = [{"type": "message", "role": "user", "content": [{"type": "input_text", "text": "Record of the earlier work:\n\n" + render_transcript(older, b.transcript_chars, b.transcript_result)}]}]
-    out, _ = call(model, "low", COMPACT_SYSTEM.replace("700 words", f"{b.summary_words} words"), ask, [], None)
-    summary = "".join(message_text(i) for i in out if i.get("type") == "message").strip()
+    summary = ""
+    used_fallback = False
+    try:
+        out, _ = call(model, "low", COMPACT_SYSTEM.replace("700 words", f"{b.summary_words} words"), ask, [], None)
+        summary = "".join(message_text(i) for i in out if i.get("type") == "message").strip()
+    except Exception:
+        summary = ""
     if not summary:
-        return None
+        summary = deterministic_compact_summary(older)
+        used_fallback = True
     try:
         saved = cwd / "execution_trace" / f"compacted-{n}.json"
         saved.parent.mkdir(parents=True, exist_ok=True)
@@ -1890,7 +1956,15 @@ def compact_items(items: list[dict[str, Any]], call: Callable[..., Any], model: 
         where = "The original record could not be saved."
     note = {"type": "message", "role": "user", "content": [{"type": "input_text", "text": f"{SUMMARY_MARK}\n{summary}\n\n{where}"}]}
     kept_question = [question] if question is not None and question not in items[boundary:] else []
-    return [note, *kept_question, *items[boundary:]]
+    result = [note, *kept_question, *items[boundary:]]
+    try:
+        from biomni_ui.core import perf_stats
+
+        after_tokens = view_tokens(result)
+        perf_stats.record_compaction(tokens_saved=max(0, before_tokens - after_tokens), deterministic=used_fallback)
+    except Exception:
+        pass
+    return result
 
 
 class Conversations:

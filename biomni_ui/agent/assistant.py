@@ -28,8 +28,6 @@ from pathlib import Path
 from collections import Counter
 from typing import Any
 
-from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
-
 from biomni_ui.agent import activity as live
 from biomni_ui.store import notes
 
@@ -402,6 +400,8 @@ def _direct_turn(llm: Any, project_id: str, text: str, thread: dict[str, Any] | 
         system += f"\n\nAbout the researcher:\n{background}"
     if earlier:  # the last result of this chat: a follow-up is judged against it (the model decides, not a list of words)
         system += f"\n\nEarlier in this chat, the full agent answered:\n{earlier}"
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
     msgs: list[Any] = [SystemMessage(content=system)]
     msgs += [HumanMessage(content=m["text"]) if m["role"] == "user" else AIMessage(content=m["text"]) for m in history]
     msgs.append(HumanMessage(content=text))
@@ -1937,6 +1937,8 @@ def _do_action(name: str, args: dict[str, str], project_id: str, llm: Any, by: s
 
 
 def _ask(llm: Any, system: str, history: list[dict[str, Any]], text: str) -> str:
+    from langchain_core.messages import AIMessage, HumanMessage, SystemMessage
+
     msgs: list[Any] = [SystemMessage(content=system)]
     for m in history[-HISTORY:]:
         msgs.append(HumanMessage(content=m["text"]) if m["role"] == "user" else AIMessage(content=m["text"]))

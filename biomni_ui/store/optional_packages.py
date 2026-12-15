@@ -253,9 +253,18 @@ def listing() -> dict[str, Any]:
 
 
 def uv_path() -> str | None:
-    """Locate Rust `uv` binary if installed on PATH or bundled tools folder (10-30x faster than pip)."""
+    """Locate Rust `uv` binary if installed via BIOMNI_UV_PATH, bundled tools folder, or PATH (10-30x faster than pip)."""
+    env_override = os.environ.get("BIOMNI_UV_PATH", "").strip()
+    if env_override and Path(env_override).is_file():
+        return env_override
     exe = "uv.exe" if os.name == "nt" else "uv"
-    for cand in (BIN / exe, ROOT.parent / "tools" / exe, ROOT / "tools" / exe):
+    for cand in (
+        BIN / exe,
+        ROOT / "tools" / exe,
+        ROOT / "tools" / "uv" / exe,
+        ROOT.parent / "tools" / exe,
+        ROOT.parent / "tools" / "uv" / exe,
+    ):
         if cand.is_file():
             return str(cand)
     return shutil.which("uv")

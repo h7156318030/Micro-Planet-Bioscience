@@ -2568,6 +2568,10 @@ export type PerfStats = {
   python_searches: number;
   mpb_parallel_calls: number;
   mpb_parallel_tasks: number;
+  compactions?: number;
+  deterministic_compactions?: number;
+  compaction_tokens_saved?: number;
+  startup_ms?: number | null;
   engines: {
     json: string;
     ripgrep: boolean;
@@ -2575,6 +2579,8 @@ export type PerfStats = {
     code_mode_sdk: boolean;
     prompt_caching: boolean;
     http_pooling: boolean;
+    auto_compaction?: boolean;
+    lazy_startup?: boolean;
   };
 };
 export const getPerfStats = () => get<PerfStats>("/api/perf");

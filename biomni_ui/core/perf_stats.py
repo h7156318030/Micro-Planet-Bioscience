@@ -20,6 +20,10 @@ _STATE: dict[str, Any] = {
     "python_searches": 0,
     "mpb_parallel_calls": 0,
     "mpb_parallel_tasks": 0,
+    "compactions": 0,
+    "deterministic_compactions": 0,
+    "compaction_tokens_saved": 0,
+    "startup_ms": None,
 }
 _MAX_SAMPLES = 100
 
@@ -68,6 +72,20 @@ def record_parallel(task_count: int) -> None:
         _STATE["mpb_parallel_tasks"] += max(0, int(task_count))
 
 
+def record_compaction(*, tokens_saved: int = 0, deterministic: bool = False) -> None:
+    with _LOCK:
+        _STATE["compactions"] += 1
+        if deterministic:
+            _STATE["deterministic_compactions"] += 1
+        if tokens_saved > 0:
+            _STATE["compaction_tokens_saved"] += int(tokens_saved)
+
+
+def set_startup_ms(ms: float) -> None:
+    with _LOCK:
+        _STATE["startup_ms"] = round(float(ms), 1)
+
+
 def snapshot() -> dict[str, Any]:
     from biomni_ui.core import fast_json
     from biomni_ui.agent import file_tools
@@ -94,6 +112,10 @@ def snapshot() -> dict[str, Any]:
             "python_searches": _STATE["python_searches"],
             "mpb_parallel_calls": _STATE["mpb_parallel_calls"],
             "mpb_parallel_tasks": _STATE["mpb_parallel_tasks"],
+            "compactions": _STATE["compactions"],
+            "deterministic_compactions": _STATE["deterministic_compactions"],
+            "compaction_tokens_saved": _STATE["compaction_tokens_saved"],
+            "startup_ms": _STATE["startup_ms"],
             "engines": {
                 "json": fast_json.BACKEND,
                 "ripgrep": bool(getattr(file_tools, "rg_path", lambda: None)()),
@@ -101,5 +123,7 @@ def snapshot() -> dict[str, Any]:
                 "code_mode_sdk": True,
                 "prompt_caching": True,
                 "http_pooling": True,
+                "auto_compaction": True,
+                "lazy_startup": True,
             },
         }

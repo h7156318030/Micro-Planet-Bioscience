@@ -11,11 +11,26 @@ from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
+import importlib
+
 from biomni_ui import clinical
 from biomni_ui.agent import audit, chat_api, effort, llm_calls, native_agent, research, turn
-from biomni_ui.models import codex_llm
 from biomni_ui.store import files, mounts, workdir, worklog
 from biomni_ui.store.store import Store
+
+
+class _LazyModule:
+    def __init__(self, name: str) -> None:
+        self._name = name
+        self._mod: Any = None
+
+    def __getattr__(self, attr: str) -> Any:
+        if self._mod is None:
+            self._mod = importlib.import_module(self._name)
+        return getattr(self._mod, attr)
+
+
+codex_llm: Any = _LazyModule("biomni_ui.models.codex_llm")
 
 HEARTBEAT_SECONDS = 15
 

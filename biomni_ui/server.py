@@ -27,6 +27,7 @@ import sys as _sys
 if __name__ == "__main__":
     _sys.modules.setdefault("biomni_ui.server", _sys.modules[__name__])
 
+import importlib
 import json
 import logging
 import os
@@ -37,6 +38,24 @@ import time
 import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
+
+_SERVER_IMPORT_T0 = time.perf_counter()
+
+
+class _LazyModule:
+    """Pi-style lazy module proxy: defers heavy langchain_core / langsmith imports until first actual call."""
+
+    def __init__(self, name: str) -> None:
+        self._name = name
+        self._mod: Any = None
+
+    def _load(self) -> Any:
+        if self._mod is None:
+            self._mod = importlib.import_module(self._name)
+        return self._mod
+
+    def __getattr__(self, attr: str) -> Any:
+        return getattr(self._load(), attr)
 
 from dotenv import load_dotenv
 
@@ -59,14 +78,40 @@ from pydantic import BaseModel, Field  # noqa: E402
 from typing import Any  # noqa: E402
 
 from biomni_ui.tools import agent_catalog, agent_retrieval  # noqa: E402
-from biomni_ui.agent import assist, fast_tools, research, llm_guard, mentions  # noqa: E402
-from biomni_ui.models import provider_profiles, providers as ui_providers, catalog as ui_catalog, chatgpt_api
+from biomni_ui.agent import fast_tools, research, llm_guard, mentions  # noqa: E402
+from biomni_ui.models import provider_profiles, providers as ui_providers, catalog as ui_catalog
 from biomni_ui.tools import tool_health
 from biomni_ui.store import files, inventory
 from biomni_ui.core import prefs as ui_prefs
-from biomni_ui.models.codex_llm import ChatCodex, resolve_effort, resolve_model  # noqa: E402
 from biomni_ui.models.models import DEFAULT_EFFORT, EFFORTS, ModelStore  # noqa: E402
 from biomni_ui.agent import effort as effort_levels  # noqa: E402
+
+# Lazy proxies for modules that pull in langchain_core + langsmith (~700-2000ms on cold boot).
+assist: Any = _LazyModule("biomni_ui.agent.assist")
+chatgpt_api: Any = _LazyModule("biomni_ui.models.chatgpt_api")
+_codex_llm_mod: Any = _LazyModule("biomni_ui.models.codex_llm")
+
+
+def ChatCodex(*args: Any, **kwargs: Any) -> Any:
+    return _codex_llm_mod.ChatCodex(*args, **kwargs)
+
+
+def resolve_effort(*args: Any, **kwargs: Any) -> Any:
+    return _codex_llm_mod.resolve_effort(*args, **kwargs)
+
+
+def resolve_model(*args: Any, **kwargs: Any) -> Any:
+    return _codex_llm_mod.resolve_model(*args, **kwargs)
+
+
+def _chatgpt_logged_in_fast() -> bool:
+    """Check whether ChatGPT OAuth token file exists without importing langchain_core."""
+    sec_bin = ROOT / "ui_data" / "secrets" / "chatgpt_auth.bin"
+    sec_json = ROOT / "ui_data" / "secrets" / "chatgpt_auth.json"
+    leg_json = ROOT / "ui_data" / "chatgpt_auth.json"
+    if not (sec_bin.is_file() or sec_json.is_file() or leg_json.is_file()):
+        return False
+    return bool(chatgpt_api.is_logged_in())
 from biomni_ui.core import environment  # noqa: E402
 from biomni_ui.agent.refs import RefResolver  # noqa: E402
 from biomni_ui.core import settings as ui_settings  # noqa: E402
@@ -685,7 +730,7 @@ def setup_problem() -> str | None:
     entry = _active_entry()
     if entry is not None:
         if entry.get("source") == "Codex":
-            if chatgpt_api.is_logged_in() or shutil.which("codex"):
+            if _chatgpt_logged_in_fast() or shutil.which("codex"):
                 return None
             return "ChatGPT is not logged in. Open Settings and choose Log in to ChatGPT."
         if providers.ready(entry["provider"]):
@@ -1147,7 +1192,7 @@ def _chatgpt_view() -> dict:
         pending = (
             {"user_code": dev["user_code"], "verification_url": dev["verification_url"]} if dev else None
         )
-        return {"logged_in": chatgpt_api.is_logged_in(), "pending": pending, "error": _login["error"]}
+        return {"logged_in": _chatgpt_logged_in_fast(), "pending": pending, "error": _login["error"]}
 
 
 def _login_worker(device: dict) -> None:
@@ -2780,7 +2825,7 @@ def set_model_hidden(model_id: str, body: HiddenIn):
 def connections():
     """What this installation is connected to, without exposing any secret."""
     return {
-        "chatgpt": {"logged_in": chatgpt_api.is_logged_in()},
+        "chatgpt": {"logged_in": _chatgpt_logged_in_fast()},
         "providers": providers.list(),
         "data_path": str(_config().path),
         "workdir": str(Path.cwd()),
@@ -7776,6 +7821,14 @@ def run_evalbench_api(body: EvalBenchRunIn):
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+try:
+    from biomni_ui.core import perf_stats as _perf_stats
+
+    _perf_stats.set_startup_ms((time.perf_counter() - _SERVER_IMPORT_T0) * 1000.0)
+except Exception:
+    pass
 
 
 if __name__ == "__main__":

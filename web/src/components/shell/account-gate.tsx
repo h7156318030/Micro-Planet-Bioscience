@@ -285,7 +285,7 @@ export function AccountGate() {
                   type="text"
                   value={field}
                   onChange={(e) => setField(e.target.value)}
-                  placeholder={t("e.g. Oncology, Immunology, Bioinformatics, Drug Discovery")}
+                  placeholder={t("e.g. Oncology, Bioinformatics")}
                   className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
                 />
               </label>
@@ -303,7 +303,7 @@ export function AccountGate() {
               </span>
             </label>
 
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{error}</p>}
+            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <span className="text-[11px] text-soft">
@@ -347,7 +347,7 @@ export function AccountGate() {
             </label>
 
             {info && <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{info}</p>}
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{error}</p>}
+            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
 
             <div className="flex items-center justify-between gap-3 pt-1">
               <button
@@ -381,7 +381,7 @@ export function AccountGate() {
             </div>
 
             {info && <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{info}</p>}
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{error}</p>}
+            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
 
             <div className="flex flex-wrap items-center justify-between gap-2">
               <button
