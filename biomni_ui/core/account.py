@@ -42,6 +42,7 @@ SECRET_FILE = DATA_DIR / "secrets" / "account_hmac.key"
 # Public client configuration (Supabase Publishable key is designed to be public; security is enforced by Auth + PostgreSQL RLS).
 DEFAULT_SUPABASE_URL = "https://xbtnuytyawwtzzjuekmh.supabase.co"
 DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_tjjMrYt-55_Z-EzeIW0dpA_lpPCtxEk"
+DEFAULT_EMAIL_REDIRECT_URL = "https://h7156318030.github.io/Micro-Planet-Bioscience/verified.html"
 APP_VERSION = "0.2.0"
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
@@ -380,9 +381,8 @@ def signup(
         "platform": platform.system(),
         "consent_privacy": True,
     }
-    url = f"{supabase_url()}/auth/v1/signup"
-    if redirect_to:
-        url += f"?redirect_to={quote(redirect_to, safe='')}"
+    final_redirect = (redirect_to or "").strip() or DEFAULT_EMAIL_REDIRECT_URL
+    url = f"{supabase_url()}/auth/v1/signup?redirect_to={quote(final_redirect, safe='')}"
 
     try:
         with httpx.Client(timeout=15.0) as client:
@@ -481,9 +481,8 @@ def resend_verification(*, email: str, redirect_to: str = "") -> dict[str, Any]:
     if not EMAIL_RE.match(clean_email):
         raise ValueError("Please enter a valid email address.")
     payload: dict[str, Any] = {"type": "signup", "email": clean_email}
-    url = f"{supabase_url()}/auth/v1/resend"
-    if redirect_to:
-        url += f"?redirect_to={quote(redirect_to, safe='')}"
+    final_redirect = (redirect_to or "").strip() or DEFAULT_EMAIL_REDIRECT_URL
+    url = f"{supabase_url()}/auth/v1/resend?redirect_to={quote(final_redirect, safe='')}"
     try:
         with httpx.Client(timeout=15.0) as client:
             resp = client.post(url, headers=_sb_headers(), json=payload)

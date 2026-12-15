@@ -68,11 +68,33 @@ export function AccountGate() {
     };
   }, []);
 
+  // Automatic 3-second silent verification polling while on the "verify" step:
+  // As soon as the user clicks the confirmation link on their phone or PC, this desktop window unlocks automatically!
+  useEffect(() => {
+    if (mode !== "verify" || !email.trim() || !password) return;
+    let alive = true;
+    const poll = () => {
+      signinAccount({ email: email.trim(), password })
+        .then((res) => {
+          if (alive && res.registered) setStatus(res);
+        })
+        .catch(() => {
+          // Expected while still waiting for email link click
+        });
+    };
+    const timer = setInterval(poll, 3000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, [mode, email, password]);
+
   // Do not cover the email verification callback route.
   if (pathname?.startsWith("/auth/callback")) return null;
   if (!status || status.registered || status.dev_skip) return null;
 
-  const callbackUrl = typeof window !== "undefined" ? `${window.location.origin}/auth/callback` : "";
+  // Use the public HTTPS landing page so clicking the link on ANY mobile phone or PC browser always opens cleanly (never a broken localhost page!).
+  const callbackUrl = "https://h7156318030.github.io/Micro-Planet-Bioscience/verified.html";
 
   const handleSignup = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -372,11 +394,14 @@ export function AccountGate() {
         {mode === "verify" && (
           <div className="mt-4 space-y-4">
             <div className="rounded-xl border border-accent/30 bg-accent-soft/40 p-4 text-sm text-ink">
-              <p className="font-medium">{t("Check your inbox: {email}", { email: email.trim() })}</p>
+              <div className="flex items-center gap-2 font-medium">
+                <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
+                <span>{t("Check your inbox: {email}", { email: email.trim() })}</span>
+              </div>
               <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-soft">
                 <li>{t("Open the verification email from Micro-Planet Bioscience (check spam/junk if needed).")}</li>
-                <li>{t("Click the confirmation link inside the email — works on both this computer and your phone.")}</li>
-                <li>{t("If you clicked it on this computer, this window will unlock automatically; if on your phone, click the button below.")}</li>
+                <li>{t("Click the confirmation link inside the email — works cleanly on both your phone and computer.")}</li>
+                <li>{t("This window checks automatically every 3 seconds and unlocks as soon as you verify!")}</li>
               </ol>
             </div>
 

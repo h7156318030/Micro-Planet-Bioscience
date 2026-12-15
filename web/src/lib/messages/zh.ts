@@ -4917,4 +4917,6 @@ export const zh: Record<string, string> = {
   "Too many verification emails sent recently. Please wait a few minutes or sign in if you already received the email.": "发送验证邮件过于频繁，请稍后再试；若已收到邮件可直接验证登录。",
   "Password must be at least 6 characters.": "密码长度至少为 6 位字符。",
   "Verification code or link has expired. Please request a new one.": "验证码或验证链接已过期，请重新获取。",
+  "Click the confirmation link inside the email — works cleanly on both your phone and computer.": "点击邮件中的确认链接——无论在手机还是电脑上都能正常打开并显示验证成功。",
+  "This window checks automatically every 3 seconds and unlocks as soon as you verify!": "本窗口每 3 秒自动检测一次，您在手机或电脑点击确认后会自动解锁进入工作台！",
 };
