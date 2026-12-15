@@ -1,64 +1,192 @@
-"""Unit tests for v0.2.0 account registration, offline-grace HMAC tokens & CSV export."""
+"""Unit tests for Supabase cloud authentication, tamper protection, and offline grace."""
 
 from __future__ import annotations
 
+import json
 import tempfile
+import time
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 from biomni_ui.core import account
 
 
-class TestAccountSystem(unittest.TestCase):
-    def test_register_verify_export_and_signout(self) -> None:
-        with tempfile.TemporaryDirectory() as td:
-            root = Path(td)
-            acc_f = root / "account.json"
-            csv_f = root / "users.csv"
-            sec_f = root / "hmac.key"
+def _mock_resp(status_code: int, payload: dict | list) -> MagicMock:
+    r = MagicMock()
+    r.status_code = status_code
+    r.json.return_value = payload
+    return r
 
-            # Unregistered initially
-            st0 = account.status(account_file=acc_f, secret_file=sec_f)
-            self.assertFalse(st0["registered"])
 
-            # Invalid email rejected
-            with self.assertRaises(ValueError):
-                account.register(email="bad-email", name="Alice", consent_privacy=True, account_file=acc_f, csv_path=csv_f, secret_file=sec_f)
+class TestSupabaseAccount(unittest.TestCase):
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory()
+        root = Path(self._tmp.name)
+        self.acct = root / "account.json"
+        self.pending = root / "pending_profile.json"
+        self.csv = root / "registered_users.csv"
+        self.sec = root / "account_hmac.key"
 
-            # Missing consent rejected
-            with self.assertRaises(ValueError):
-                account.register(email="alice@lab.org", name="Alice", consent_privacy=False, account_file=acc_f, csv_path=csv_f, secret_file=sec_f)
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
 
-            # Valid registration succeeds and persists
-            st1 = account.register(
-                email="Alice@Lab.org",
-                name="Dr. Alice Chen",
-                role="pi",
-                institution="Bio Institute",
-                research_field="Oncology",
-                consent_privacy=True,
-                account_file=acc_f,
-                csv_path=csv_f,
-                secret_file=sec_f,
+    def test_initial_unregistered_and_legacy_local_rejected(self) -> None:
+        st = account.status(account_file=self.acct, secret_file=self.sec)
+        self.assertFalse(st["registered"])
+        self.assertEqual(st["provider"], "supabase")
+        self.assertTrue(st["cloud_auth"])
+
+        # Legacy v0.2 unverified local-only account.json must NOT bypass real cloud auth
+        self.acct.write_text(json.dumps({"user": {"email": "fake@a.b", "tier": "free"}, "token": "mpb1.abc"}), encoding="utf-8")
+        st2 = account.status(account_file=self.acct, secret_file=self.sec)
+        self.assertFalse(st2["registered"])
+
+    def test_signup_validation(self) -> None:
+        with self.assertRaises(ValueError):
+            account.signup(email="bad-email", password="secret123", name="Dr. A", consent_privacy=True)
+        with self.assertRaises(ValueError):
+            account.signup(email="a@lab.edu", password="123", name="Dr. A", consent_privacy=True)
+        with self.assertRaises(ValueError):
+            account.signup(email="a@lab.edu", password="secret123", name="", consent_privacy=True)
+        with self.assertRaises(ValueError):
+            account.signup(email="a@lab.edu", password="secret123", name="Dr. A", consent_privacy=False)
+
+    @patch("biomni_ui.core.account.httpx.Client")
+    def test_signup_requires_email_verification_then_signin_syncs_profile(self, mock_client_cls: MagicMock) -> None:
+        client = MagicMock()
+        mock_client_cls.return_value.__enter__.return_value = client
+
+        # Step 1: signup returns user without access_token (email verification sent)
+        client.post.return_value = _mock_resp(200, {
+            "id": "uuid-1234",
+            "email": "dr.lin@tsinghua.edu.cn",
+            "identities": [{"id": "id-1"}],
+        })
+        res = account.signup(
+            email="dr.lin@tsinghua.edu.cn",
+            password="Password123!",
+            name="Dr. Lin",
+            role="pi",
+            institution="Tsinghua University",
+            research_field="Oncology",
+            consent_privacy=True,
+            redirect_to="http://localhost:13002/auth/callback",
+            account_file=self.acct,
+            pending_file=self.pending,
+            csv_path=self.csv,
+            secret_file=self.sec,
+        )
+        self.assertEqual(res["status"], "verification_required")
+        self.assertFalse(res["registered"])
+        self.assertTrue(self.pending.is_file())
+        self.assertFalse(self.acct.is_file())
+
+        # Step 2: signin before confirming email returns clear error
+        client.post.return_value = _mock_resp(400, {"error_code": "email_not_confirmed", "msg": "Email not confirmed"})
+        with self.assertRaises(ValueError) as ctx:
+            account.signin(
+                email="dr.lin@tsinghua.edu.cn",
+                password="Password123!",
+                account_file=self.acct,
+                pending_file=self.pending,
+                csv_path=self.csv,
+                secret_file=self.sec,
             )
-            self.assertTrue(st1["registered"])
-            self.assertEqual(st1["user"]["email"], "alice@lab.org")
-            self.assertEqual(st1["tier"], "free")
-            self.assertTrue(st1["entitlements"]["proactive_os_agent"])
+        self.assertIn("not verified", str(ctx.exception).lower())
 
-            # CSV export contains the registered user
-            csv_txt = account.export_registry_csv(csv_path=csv_f)
-            self.assertIn("alice@lab.org", csv_txt)
-            self.assertIn("Bio Institute", csv_txt)
+        # Step 3: after user clicks confirmation link, signin succeeds & upserts researcher_profiles
+        client.post.side_effect = [
+            _mock_resp(200, {
+                "access_token": "sb-jwt-token",
+                "refresh_token": "sb-refresh-token",
+                "expires_in": 3600,
+                "user": {
+                    "id": "uuid-1234",
+                    "email": "dr.lin@tsinghua.edu.cn",
+                    "email_confirmed_at": "2026-12-15T10:00:00Z",
+                    "user_metadata": {"name": "Dr. Lin", "role": "pi", "institution": "Tsinghua University"},
+                },
+            }),
+            _mock_resp(201, [{
+                "id": "uuid-1234",
+                "email": "dr.lin@tsinghua.edu.cn",
+                "name": "Dr. Lin",
+                "role": "pi",
+                "institution": "Tsinghua University",
+                "research_field": "Oncology",
+                "tier": "pro",
+            }]),
+        ]
+        client.get.return_value = _mock_resp(200, [])
 
-            # Tampering invalidates token cleanly
-            raw = acc_f.read_text(encoding="utf-8").replace('"tier": "free"', '"tier": "team"')
-            acc_f.write_text(raw, encoding="utf-8")
-            self.assertFalse(account.status(account_file=acc_f, secret_file=sec_f)["registered"])
+        st = account.signin(
+            email="dr.lin@tsinghua.edu.cn",
+            password="Password123!",
+            account_file=self.acct,
+            pending_file=self.pending,
+            csv_path=self.csv,
+            secret_file=self.sec,
+        )
+        self.assertTrue(st["registered"])
+        self.assertTrue(st["email_verified"])
+        self.assertEqual(st["tier"], "pro")
+        self.assertTrue(st["entitlements"]["cloud_sync"])
+        self.assertFalse(self.pending.is_file())
 
-            # Sign out cleans file
-            st2 = account.sign_out(account_file=acc_f)
-            self.assertFalse(st2["registered"])
+        # Tampering with local tier invalidates HMAC seal
+        raw = json.loads(self.acct.read_text(encoding="utf-8"))
+        raw["user"]["tier"] = "team"
+        self.acct.write_text(json.dumps(raw), encoding="utf-8")
+        self.assertFalse(account.status(account_file=self.acct, secret_file=self.sec)["registered"])
+
+    @patch("biomni_ui.core.account.httpx.Client")
+    def test_callback_verifies_token_against_supabase(self, mock_client_cls: MagicMock) -> None:
+        client = MagicMock()
+        mock_client_cls.return_value.__enter__.return_value = client
+        client.get.side_effect = [
+            _mock_resp(200, {
+                "id": "uuid-cb",
+                "email": "postdoc@nih.gov",
+                "user_metadata": {"name": "Alex", "role": "postdoc", "institution": "NIH"},
+            }),
+            _mock_resp(200, [{
+                "id": "uuid-cb",
+                "email": "postdoc@nih.gov",
+                "name": "Alex",
+                "role": "postdoc",
+                "institution": "NIH",
+                "research_field": "Immunology",
+                "tier": "free",
+            }]),
+        ]
+        client.patch.return_value = _mock_resp(200, [{
+            "id": "uuid-cb",
+            "email": "postdoc@nih.gov",
+            "name": "Alex",
+            "role": "postdoc",
+            "institution": "NIH",
+            "research_field": "Immunology",
+            "tier": "free",
+        }])
+
+        st = account.complete_callback(
+            access_token="valid-sb-jwt",
+            refresh_token="valid-rt",
+            account_file=self.acct,
+            pending_file=self.pending,
+            csv_path=self.csv,
+            secret_file=self.sec,
+        )
+        self.assertTrue(st["registered"])
+        self.assertEqual(st["user"]["email"], "postdoc@nih.gov")
+
+        # Expired offline grace locks out until re-verified
+        raw = json.loads(self.acct.read_text(encoding="utf-8"))
+        raw["user"]["grace_until"] = int(time.time()) - 10
+        raw["seal"] = account._sign_payload(raw["user"], self.sec)
+        self.acct.write_text(json.dumps(raw), encoding="utf-8")
+        self.assertFalse(account.status(account_file=self.acct, secret_file=self.sec)["registered"])
 
 
 if __name__ == "__main__":

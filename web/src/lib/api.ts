@@ -2593,10 +2593,11 @@ export const getOsOperator = () => get<OsOperatorState>("/api/os-operator");
 export const putOsOperator = (body: { enabled?: boolean; paused?: boolean }) =>
   send<OsOperatorState>("PUT", "/api/os-operator", body);
 
-/** v0.2.0 Lightweight Account Registration & Tiered Entitlements (biomni_ui/core/account.py). */
+/** v0.2.0 Real Cloud Account Authentication & Tiered Entitlements (Supabase Auth + Postgres via biomni_ui/core/account.py). */
 export type AccountUser = {
   user_id: string;
   email: string;
+  email_verified?: boolean;
   name: string;
   role: string;
   institution: string;
@@ -2604,26 +2605,48 @@ export type AccountUser = {
   tier: "free" | "pro" | "team";
   os: string;
   registered_at: number;
+  last_verified_at?: number;
   grace_until: number;
+  provider?: string;
+  cloud_synced?: boolean;
 };
 export type AccountStatus = {
   registered: boolean;
+  provider?: string;
+  cloud_auth?: boolean;
+  email_verified?: boolean;
   user: AccountUser | null;
   tier: "free" | "pro" | "team";
   entitlements: Record<string, boolean | string>;
   offline_grace_days: number;
+  offline_remaining_days?: number;
   webhook_configured: boolean;
   dev_skip: boolean;
 };
+export type AccountSignupResult =
+  | (AccountStatus & { status?: "authenticated" })
+  | { status: "verification_required"; registered: false; email: string; message: string };
+
 export const getAccountStatus = () => get<AccountStatus>("/api/account");
-export const registerAccount = (body: {
+export const signupAccount = (body: {
   email: string;
+  password: string;
   name: string;
   role: string;
   institution: string;
   research_field: string;
   consent_privacy: boolean;
-}) => send<AccountStatus>("POST", "/api/account/register", body);
+  redirect_to?: string;
+}) => send<AccountSignupResult>("POST", "/api/account/signup", body);
+export const signinAccount = (body: { email: string; password: string }) =>
+  send<AccountStatus>("POST", "/api/account/signin", body);
+export const resendVerificationEmail = (body: { email: string; redirect_to?: string }) =>
+  send<{ ok: boolean; email: string }>("POST", "/api/account/resend", body);
+export const completeAuthCallback = (body: { access_token: string; refresh_token?: string; expires_in?: number }) =>
+  send<AccountStatus>("POST", "/api/account/callback", body);
+export const verifyAuthOtp = (body: { email: string; token: string }) =>
+  send<AccountStatus>("POST", "/api/account/verify-otp", body);
+export const refreshAccountSession = () => send<AccountStatus>("POST", "/api/account/refresh", {});
 export const signOutAccount = () => send<AccountStatus>("POST", "/api/account/signout", {});
 export const accountRegistryCsvUrl = () => withToken(`${apiBase()}/api/account/registry.csv`);
 
