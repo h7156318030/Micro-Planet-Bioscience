@@ -212,7 +212,7 @@ def active_tools() -> list[dict[str, Any]]:
     (no picking step before the first move); BIOMNI_UI_EXTRA_TOOLS=1 adds search_literature, use_skill, find_tools and run_tool."""
     if os.environ.get("BIOMNI_UI_EXTRA_TOOLS", "0") == "1":
         return SEARCH_FUNCS + [t for t in ALL_TOOLS if t.get("name") != "r" or _r_on()]
-    keep = _CORE | {"find_tools", "run_tool"} | set(TOOLUNIVERSE_NAMES) | set(MEMORY_NAMES) | set(PAPER_NAMES) |(set(PAPERQA_NAMES) if _paperqa_on() else set()) | (set(MCP_NAMES) if _mcp_on() else set()) | (set(LIB_NAMES) if _libraries_on() else set()) | set(_device_names_on()) | ({"r"} if _r_on() else set()) | ({"use_skill", "find_skills"} if os.environ.get("BIOMNI_UI_SKILLS", "1") == "1" else set())  # find_tools / run_tool: the Biomni functions are found and called, not guessed  # skills: a catalog in the prompt, a manual loaded on demand
+    keep = _CORE | {"find_tools", "run_tool"} | set(FAST_CONNECTOR_NAMES) | set(TOOLUNIVERSE_NAMES) | set(MEMORY_NAMES) | set(PAPER_NAMES) |(set(PAPERQA_NAMES) if _paperqa_on() else set()) | (set(MCP_NAMES) if _mcp_on() else set()) | (set(LIB_NAMES) if _libraries_on() else set()) | set(_device_names_on()) | ({"r"} if _r_on() else set()) | ({"use_skill", "find_skills"} if os.environ.get("BIOMNI_UI_SKILLS", "1") == "1" else set())  # find_tools / run_tool / fast_connectors: zero-code-gen cached lookups  # skills: a catalog in the prompt, a manual loaded on demand
     return _with_library_paths(SEARCH_FUNCS + [t for t in ALL_TOOLS if t.get("name") in keep])
 
 
@@ -503,6 +503,90 @@ TU_RUN_SPEC: dict[str, Any] = {
 }
 ALL_TOOLS.extend([TU_SEARCH_SPEC, TU_RUN_SPEC])
 TOOLUNIVERSE_NAMES = ("tooluniverse_search", "tooluniverse_run")
+
+# v0.2.1 Declarative zero-code-gen cached biomedical connectors & high-speed research tools
+FAST_CONNECTOR_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "fast_connector",
+    "description": (
+        "Call one of 38 built-in cached biomedical/literature connectors in a single fast call (SQLite HTTP TTL cache, 0-byte repeat hits). "
+        "Pass connector_id='list' to discover all 38 connectors, or call directly: exa_web_search, pubmed_search, europepmc_search, openalex_search, "
+        "uniprot_search, uniprot_entry, pdb_entry, alphafold_prediction, ensembl_gene, gnomad_gene, clinvar_search, gwas_associations, chembl_target, "
+        "chembl_molecule, pubchem_compound, opentargets_target, openfda_drug_label, clinicaltrials_search, reactome_pathways, string_interactions, geo_search, etc."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "A short human title of this step, in the user's language."},
+            "connector_id": {"type": "string", "description": "Connector ID (e.g. 'pubmed_search', 'exa_web_search', 'uniprot_search') or 'list'."},
+            "params": {"type": "object", "description": "JSON object of parameters for the connector (e.g. {'query': 'KRAS G12C', 'limit': 10})."},
+        },
+        "required": ["title", "connector_id"],
+        "additionalProperties": False,
+    },
+}
+EXPAND_CITATIONS_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "expand_citations",
+    "description": "Traverse OpenAlex forward citations (cited_by) and backward references for a DOI or OpenAlex Work ID in one cached call.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "A short human title of this step, in the user's language."},
+            "identifier": {"type": "string", "description": "DOI (e.g. '10.1038/s41586-021-03819-2') or OpenAlex Work ID (e.g. 'W2100837269')."},
+            "limit": {"type": "integer", "description": "Max items per direction (1-30, default 10)."},
+        },
+        "required": ["title", "identifier"],
+        "additionalProperties": False,
+    },
+}
+VERIFY_DOIS_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "verify_dois",
+    "description": "Verify a batch of DOIs against CrossRef/OpenAlex (cached) to detect hallucinated or retracted citations.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "A short human title of this step, in the user's language."},
+            "dois": {"type": "array", "items": {"type": "string"}, "description": "List of DOIs to verify."},
+        },
+        "required": ["title", "dois"],
+        "additionalProperties": False,
+    },
+}
+PDF_SECTION_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "pdf_section_read",
+    "description": "Inspect a PDF's section outline (mode='outline') or read a single section by index/name (mode='read') without dumping the whole PDF.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "A short human title of this step, in the user's language."},
+            "path": {"type": "string", "description": "Path to the local PDF file."},
+            "mode": {"type": "string", "enum": ["outline", "read"], "description": "'outline' to list headings, 'read' to read one section."},
+            "section": {"type": "string", "description": "Section index (0-based) or heading keyword when mode='read'."},
+        },
+        "required": ["title", "path", "mode"],
+        "additionalProperties": False,
+    },
+}
+SCREEN_PAPERS_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "screen_papers",
+    "description": "4-way concurrent literature screening using the fast Jev System-1 classifier (with deterministic fallback) and SHA-256 checkpoint resume.",
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "A short human title of this step, in the user's language."},
+            "criteria": {"type": "string", "description": "Inclusion/exclusion screening criteria."},
+            "papers": {"type": "array", "items": {"type": "object"}, "description": "List of papers ({id, title, abstract, year})."},
+        },
+        "required": ["title", "criteria", "papers"],
+        "additionalProperties": False,
+    },
+}
+ALL_TOOLS.extend([FAST_CONNECTOR_SPEC, EXPAND_CITATIONS_SPEC, VERIFY_DOIS_SPEC, PDF_SECTION_SPEC, SCREEN_PAPERS_SPEC])
+FAST_CONNECTOR_NAMES = ("fast_connector", "expand_citations", "verify_dois", "pdf_section_read", "screen_papers")
 
 # MCP servers the user has switched on in Settings (see mcp_client.py): listed by server, then called by tool name. Offered only when at least
 # one server is on, so a user who has not connected anything never sees them.
@@ -1661,6 +1745,17 @@ def read_tool_result(cwd: Path, call_id: Any, offset: Any = 0, limit: Any = None
             if it.get("type") == "function_call_output" and str(it.get("call_id")) == str(call_id):
                 text = str(it.get("output") or "")
     if text is None:
+        try:
+            from biomni_ui.agent import tool_results as _tr
+
+            mem = _tr.read_tool_result_page(str(call_id), offset=int(offset or 0), limit=int(limit or page_size))
+            if not mem.get("error"):
+                more = f" Continue with offset={mem['nextOffset']}." if mem.get("nextOffset") is not None else " That is the end of the result."
+                end = int(mem["offset"]) + len(str(mem["text"]))
+                return f"{mem['text']}\n[characters {mem['offset']} to {end} of {mem['total_chars']}.{more}]"
+        except Exception:
+            pass
+    if text is None:
         return f"No stored result with call_id {str(call_id)[:80]!r}. Use the call_id named in the note at the cut."
     try:
         start = max(0, int(offset or 0))
@@ -2290,7 +2385,7 @@ def direct_specs(question: str | None = None) -> list[dict[str, Any]]:
 
 
 
-_PARALLEL = ("web_search", "read_webpage", "search_literature", "find_tools", "run_tool") + DIRECT_NAMES + ("tooluniverse_search", "tooluniverse_run", "mcp_search", "mcp_list", "mcp_call", "library_search", "library_read", "list_papers")  # lookups that do not touch the files or the Python session
+_PARALLEL = ("web_search", "read_webpage", "search_literature", "find_tools", "run_tool") + DIRECT_NAMES + FAST_CONNECTOR_NAMES + ("tooluniverse_search", "tooluniverse_run", "mcp_search", "mcp_list", "mcp_call", "library_search", "library_read", "list_papers")  # lookups that do not touch the files or the Python session
 
 
 def _libraries_on() -> bool:
@@ -2411,6 +2506,59 @@ def _lib_call(name: str, args: dict[str, Any]) -> str:
         return "That is not an item id from library_search."
 
 
+def _fast_connector_call(name: str, args: dict[str, Any], cwd: Path | None = None) -> str:
+    """Dispatch v0.2.1 declarative fast connectors, citation traversal, DOI verification, PDF section reader, and Jev screening."""
+    if name == "fast_connector":
+        from biomni_ui.tools import fast_connectors as _fc
+
+        cid = str(args.get("connector_id") or "").strip()
+        if not cid or cid.lower() == "list":
+            rows = _fc.list_connectors()
+            return json.dumps({"count": len(rows), "connectors": rows}, ensure_ascii=False)
+        params = args.get("params") if isinstance(args.get("params"), dict) else {}
+        try:
+            res = _fc.call_connector(cid, params)
+        except ValueError as e:
+            res = {"error": str(e)}
+        return json.dumps(res, ensure_ascii=False)
+    if name == "expand_citations":
+        from biomni_ui.tools import fast_connectors as _fc
+
+        lim = int(args.get("limit") or 10)
+        res = _fc.call_connector(
+            "expand_citations",
+            {"doi": str(args.get("identifier") or args.get("doi") or ""), "n_backward": lim, "n_forward": lim},
+        )
+        return json.dumps(res, ensure_ascii=False)
+    if name == "verify_dois":
+        from biomni_ui.tools import fast_connectors as _fc
+
+        dois = args.get("dois") if isinstance(args.get("dois"), list) else []
+        res = _fc.call_connector("verify_dois", {"dois": [str(d) for d in dois]})
+        return json.dumps(res, ensure_ascii=False)
+    if name == "pdf_section_read":
+        from biomni_ui.papers import section_reader as _sr
+
+        raw_path = str(args.get("path") or "").strip()
+        p = Path(raw_path)
+        if cwd is not None and raw_path and not p.is_absolute():
+            p = cwd / p
+        mode = str(args.get("mode") or "outline").strip().lower()
+        if mode == "read":
+            sec = args.get("section")
+            res = _sr.pdf_read_section(p, int(sec) if str(sec or "").isdigit() else str(sec or "0"))
+        else:
+            res = _sr.pdf_outline(p)
+        return json.dumps(res, ensure_ascii=False)
+    if name == "screen_papers":
+        from biomni_ui.papers import screening as _scr
+
+        papers = args.get("papers") if isinstance(args.get("papers"), list) else []
+        res = _scr.screen_papers(papers, str(args.get("criteria") or args.get("criterion") or ""))
+        return json.dumps(res, ensure_ascii=False)
+    return f"Unknown fast connector tool: {name}"
+
+
 def _fetch_one(fc: dict[str, Any]) -> Any:
     """Do one lookup (no events, no shared state), for running several at once. Returns what the sequential step needs."""
     try:
@@ -2444,6 +2592,8 @@ def _fetch_one(fc: dict[str, Any]) -> Any:
             from biomni_ui.tools import biomni_tools
 
             return biomni_tools.run_tool(str(name), {k: v for k, v in args.items() if k != "title"})
+        if name in FAST_CONNECTOR_NAMES:
+            return _fast_connector_call(str(name), args)
         if name in TOOLUNIVERSE_NAMES:
             return _tooluniverse_call(str(name), args)
         if name in MCP_NAMES:
@@ -3685,6 +3835,10 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     shown = {k: v for k, v in args.items() if k != "title"}
                     emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + f"{fc.get('name')}({json.dumps(shown, ensure_ascii=False)})"})
                     result = ahead.get(str(fc.get("call_id"))) if str(fc.get("call_id")) in ahead else _mcp_call(str(fc.get("name")), args)
+                elif fc.get("name") in FAST_CONNECTOR_NAMES:
+                    shown = {k: v for k, v in args.items() if k != "title"}
+                    emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + f"{fc.get('name')}({json.dumps(shown, ensure_ascii=False)[:600]})"})
+                    result = ahead.get(str(fc.get("call_id"))) if str(fc.get("call_id")) in ahead else _fast_connector_call(str(fc.get("name")), args, cwd)
                 elif fc.get("name") in TOOLUNIVERSE_NAMES:
                     shown = {k: v for k, v in args.items() if k != "title"}
                     emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + f"{fc.get('name')}({json.dumps(shown, ensure_ascii=False)})"})
@@ -3712,9 +3866,32 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     for old in [k for k in seen_calls if k.startswith(("read_file:", "search_files:"))]:
                         del seen_calls[old]  # files may have changed, so reading or searching them again is a new call
                 receipt = _receipt(cwd, fc, args, result, t0, made)
+                if made:
+                    try:
+                        from biomni_ui.store import provenance as _prov
+
+                        for _mf in made[:12]:
+                            _mp = cwd / _mf
+                            if _mp.is_file():
+                                _prov.record_artifact(
+                                    conversation_id=sess or "quick",
+                                    task_id=str(fc.get("call_id") or ""),
+                                    artifact_path=_mp,
+                                    tool_calls=[str(fc.get("name") or "")],
+                                    code_snippet=str(args.get("code") or args.get("command") or "")[:400],
+                                    model=str(model or ""),
+                                )
+                    except Exception:
+                        pass
                 emit({"type": "observation", "text": result, "files": made, "elapsed": round(time.time() - t0, 2), **({"receipt": receipt} if receipt else {})})
                 spill_result(cwd, fc.get("call_id"), result)
-                items.append({"type": "function_call_output", "call_id": fc.get("call_id"), "output": result})
+                try:
+                    from biomni_ui.agent import tool_results as _tr
+
+                    _frozen, _ = _tr.freeze_tool_result(str(result or ""), str(fc.get("call_id") or ""))
+                except Exception:
+                    _frozen = result
+                items.append({"type": "function_call_output", "call_id": fc.get("call_id"), "output": _frozen})
             except Exception as e:  # a tool that breaks is reported to the model like any failed step; it never ends the task
                 result = failure_text(str(fc.get("name")), e)
                 if not any(i.get("type") == "function_call_output" and i.get("call_id") == fc.get("call_id") for i in items[first_out:]):

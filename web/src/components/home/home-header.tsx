@@ -41,7 +41,7 @@ export function HomeHeader({ onCreateProject }: { onCreateProject: (name: string
     "inline-flex size-9 items-center justify-center rounded-lg text-soft transition-colors hover:bg-card hover:text-ink";
 
   return (
-    <header className="mx-auto w-full max-w-[1080px] px-5 pt-5">
+    <header className="mx-auto w-full max-w-[1080px] px-5 pt-5 pb-3">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <span className="font-serif text-[26px] font-medium leading-none tracking-[-0.02em]">Micro-Planet Bioscience</span>
         <nav aria-label={t("Home")} className="flex flex-wrap items-center gap-1">

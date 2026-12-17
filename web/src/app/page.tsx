@@ -1294,7 +1294,7 @@ export default function Home() {
 
       {/* Middle column: conversation */}
       <main className={`flex min-h-0 flex-col ${swapped ? "lg:order-2" : ""}`}>
-        <div className="flex items-center justify-between border-b border-line bg-panel px-3 py-2 lg:hidden">
+        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-line bg-panel px-3 py-2 lg:hidden">
           <button type="button" onClick={() => setDrawer("left")} className="rounded-md border border-line px-2.5 py-1 text-sm">
             ☰ {t("History")}
           </button>
@@ -1309,7 +1309,7 @@ export default function Home() {
           </button>
         </div>
         {onHome && (
-          <div className="hidden lg:block">
+          <div className="hidden shrink-0 border-b border-line/60 lg:block">
             <HomeHeader
               onCreateProject={async (name) => {
                 try {
@@ -1352,7 +1352,7 @@ export default function Home() {
           )}
           <div className={`mx-auto ${onHome ? "max-w-[1080px] space-y-3" : "max-w-[820px] space-y-6"}`} aria-label={t("Conversation")} role="log">
             {turns.length === 0 && homeMode === "projects" && (
-              <div className="pt-4">
+              <div className="pt-2">
                 <ProjectsHome
                   projects={projects.map((p) => ({ id: p.id, name: p.name, count: p.count, updated: p.updated, archived: p.archived }))}
                   sessions={convs.map((c) => ({ id: c.id, title: c.title, updated: c.updated, projectId: c.project_id ?? "quick", status: c.status ?? null, archived: Boolean(c.archived) }))}

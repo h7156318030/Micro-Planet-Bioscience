@@ -464,6 +464,18 @@ export const SKILLS_ZH: Record<string, SkillCopy> = {
     title: "虚拟细胞模型基因扰动响应预测（CRISPR）",
     description: "使用 scGPT 或 GEARS 等虚拟细胞模型预测基因敲除后的单细胞转录组响应，并与 Perturb-seq 数据对标评估。",
   },
+  "figure-style-composer": {
+    title: "顶刊级多面板科研图表编排（Nature / Cell / Science 规范）",
+    description: "按顶刊排版规范制作多面板生物医学图表：色盲友好 Okabe-Ito 配色、无重叠排版、精确统计学标注及 300 DPI 矢量与高清导出。",
+  },
+  "indication-dossier": {
+    title: "靶点与适应症尽职调查全景档案（遗传、临床与药理）",
+    description: "并行整合 OpenTargets/ClinVar/gnomAD 遗传证据、ClinicalTrials.gov 临床管线、ChEMBL/openFDA 药理数据与 DOI 核验文献，输出结构化靶点决策档案。",
+  },
+  "referee-review-prose": {
+    title: "审稿人级文献综合综述与学术润色（引文图谱 + 撤稿核验）",
+    description: "采用渐进式检索（轻量初检→双向引文图谱扩展→批量 DOI 撤稿核验→PDF 按章节精读），撰写逻辑连贯的审稿人级分析性学术综述。",
+  },
   "word-revision-with-the-researcher": {
     title: "人机协作 Word 文稿修订与批注审阅",
     description: "直接对接科研人员打开的 Word 文档：读取批注与修订，以修订追踪模式完成修改、逐条回复批注并保留待决事项。",

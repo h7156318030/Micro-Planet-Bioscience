@@ -25,7 +25,7 @@ export function ResourceNav({ current, onSelect }: { current: ResourcePage | nul
   return (
     <aside className="hidden w-56 shrink-0 flex-col overflow-y-auto border-r border-line bg-panel px-3 py-5 md:flex">
       <div className="px-3">
-        <p className="font-serif text-lg font-semibold">{t("Resource centre")}</p>
+        <h1 className="font-serif text-lg font-semibold">{t("Resource center")}</h1>
       </div>
       <nav aria-label={t("Category")} className="mt-5 space-y-0.5">
         {PAGES.map((p) =>

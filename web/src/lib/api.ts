@@ -2572,6 +2572,14 @@ export type PerfStats = {
   deterministic_compactions?: number;
   compaction_tokens_saved?: number;
   startup_ms?: number | null;
+  http_cache_hits?: number;
+  http_cache_misses?: number;
+  http_cache_hit_pct?: number;
+  http_bytes_saved?: number;
+  http_cache_entries?: number;
+  parallel_tool_batches?: number;
+  fast_connectors_count?: number;
+  external_harnesses_available?: string[];
   engines: {
     json: string;
     ripgrep: boolean;
@@ -2581,9 +2589,63 @@ export type PerfStats = {
     http_pooling: boolean;
     auto_compaction?: boolean;
     lazy_startup?: boolean;
+    http_ttl_cache?: boolean;
+    exa_search?: boolean;
+    fast_connectors?: boolean;
+    kernel_guards?: boolean;
+    admission_freeze?: boolean;
+    jev_classifier?: boolean;
   };
 };
 export const getPerfStats = () => get<PerfStats>("/api/perf");
+
+/** v0.2.1 Declarative zero-code-gen cached biomedical connectors & Execution Ports. */
+export type FastConnectorInfo = {
+  id: string;
+  domain: string;
+  description: string;
+  use_when?: string;
+  required?: string[];
+  params?: Record<string, string>;
+  scheduling?: string;
+  ttl_seconds?: number;
+};
+export type FastConnectorsCatalog = {
+  count: number;
+  domains: Record<string, number>;
+  connectors: FastConnectorInfo[];
+  cache: { entries: number; bytes: number; db_path?: string };
+};
+export type FastConnectorCallResult = {
+  ok: boolean;
+  connector_id: string;
+  elapsed_ms: number;
+  result: Record<string, unknown>;
+  cache: { entries: number; bytes: number };
+};
+export type ExecutionPortInfo = {
+  id: string;
+  label: string;
+  available: boolean;
+  binary?: string | null;
+  description?: string;
+};
+export type ExecutionPortsStatus = {
+  ports: ExecutionPortInfo[];
+  jev_provider: {
+    available: boolean;
+    provider: string | null;
+    model: string | null;
+    supported_providers?: string[];
+  };
+};
+export const getFastConnectors = () => get<FastConnectorsCatalog>("/api/fast-connectors");
+export const callFastConnector = (connectorId: string, params: Record<string, unknown> = {}) =>
+  send<FastConnectorCallResult>("POST", `/api/fast-connectors/${encodeURIComponent(connectorId)}/call`, { params });
+export const routeConnectors = (query: string) =>
+  send<{ connectors: string[]; skills: string[]; connector_docs: string }>("POST", "/api/fast-connectors/route", { query });
+export const getExecutionPorts = () => get<ExecutionPortsStatus>("/api/execution-ports");
+export const pruneHttpCache = () => send<{ ok: boolean; removed: number }>("POST", "/api/perf/cache/prune", {});
 
 /** v0.2.0 OS-Level System Operator (highest-privilege proactive agent control & audit). */
 export type OsOperatorAuditRow = { ts?: number; command?: string; decision?: string; reason?: string; tier?: string };

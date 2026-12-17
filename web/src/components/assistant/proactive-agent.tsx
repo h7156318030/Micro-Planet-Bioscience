@@ -959,6 +959,18 @@ export function ProactiveAgent() {
               </p>
             </div>
             <div className="flex shrink-0 items-center gap-0.5">
+              {standalone && !pip && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    window.location.assign("/");
+                  }}
+                  className="mr-1 inline-flex items-center gap-1 rounded-md border border-line bg-paper px-2 py-1 text-xs font-medium text-ink transition hover:border-accent"
+                  title={t("Back to the workspace")}
+                >
+                  ← {t("Back to the workspace")}
+                </button>
+              )}
               <IconButton icon="settings" label={t("What the agent may do")} onClick={() => setSettingsOpen((v) => !v)} size={15} />
               <IconButton icon="plus" label={t("New conversation")} onClick={() => step(() => startAssistantThread(GLOBAL))} size={15} />
               {standalone && talking && (

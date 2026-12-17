@@ -43,7 +43,7 @@ SECRET_FILE = DATA_DIR / "secrets" / "account_hmac.key"
 DEFAULT_SUPABASE_URL = "https://xbtnuytyawwtzzjuekmh.supabase.co"
 DEFAULT_SUPABASE_ANON_KEY = "sb_publishable_tjjMrYt-55_Z-EzeIW0dpA_lpPCtxEk"
 DEFAULT_EMAIL_REDIRECT_URL = "https://h7156318030.github.io/Micro-Planet-Bioscience/verified.html"
-APP_VERSION = "0.2.0"
+APP_VERSION = "0.2.1"
 
 EMAIL_RE = re.compile(r"^[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}$")
 ROLES = (

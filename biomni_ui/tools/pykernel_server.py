@@ -50,10 +50,107 @@ def find_tools(query: str, limit: int = 8) -> None:
 G["find_tools"] = find_tools
 try:
     from biomni_ui.tools import mpb_sdk as _mpb_sdk
+    from biomni_ui.tools import fast_connectors as _fc
+    from biomni_ui.papers import section_reader as _sr
+    from biomni_ui.papers import screening as _scr
 
     G["mpb"] = _mpb_sdk
+    G["call_connector"] = _fc.call_connector
+    G["expand_citations"] = _fc.expand_citations
+    G["verify_dois"] = _fc.verify_dois
+    G["pdf_outline"] = _sr.pdf_outline
+    G["pdf_read_section"] = _sr.pdf_read_section
+    G["screen_papers"] = _scr.screen_papers
 except Exception:
     pass
+
+
+# --- v0.2.1 Kernel-side Output Budget, PNG Canvas OOM Guard & PEP 578 Runtime Protection ---
+MAX_STEP_OUTPUT_CHARS = 128_000
+MAX_PNG_PIXELS = 16_000_000  # 4000x4000 px hard cap prevents matplotlib OOM crashes
+
+
+class _BudgetTextIO(io.StringIO):
+    """Caps stdout/stderr inside the kernel before IPC so runaway `print(df)` never floods memory or context."""
+
+    def __init__(self, limit: int = MAX_STEP_OUTPUT_CHARS) -> None:
+        super().__init__()
+        self._limit = limit
+        self._written = 0
+        self._truncated = False
+
+    def write(self, s: str) -> int:
+        if not s:
+            return 0
+        n = len(s)
+        if self._written >= self._limit:
+            self._truncated = True
+            return n
+        rem = self._limit - self._written
+        if n > rem:
+            super().write(s[:rem])
+            self._written = self._limit
+            self._truncated = True
+            return n
+        self._written += n
+        return super().write(s)
+
+    def finalize(self) -> str:
+        val = self.getvalue()
+        if self._truncated:
+            val += f"\n…[kernel output budget reached ({self._limit} chars); write full data to a file instead of printing everything]"
+        return val
+
+
+def _install_png_canvas_guard() -> None:
+    try:
+        import matplotlib.figure as _mfig
+
+        orig_savefig = _mfig.Figure.savefig
+
+        def _guarded_savefig(self, *args, **kwargs):
+            dpi = float(kwargs.get("dpi") or self.get_dpi() or 100.0)
+            w, h = self.get_size_inches()
+            if w * dpi * h * dpi > MAX_PNG_PIXELS:
+                raise ValueError(
+                    f"Figure canvas too large ({int(w * dpi)}x{int(h * dpi)} px > {MAX_PNG_PIXELS} px limit). "
+                    "Reduce figsize or dpi (e.g. dpi=300, figsize=(8, 6))."
+                )
+            return orig_savefig(self, *args, **kwargs)
+
+        _mfig.Figure.savefig = _guarded_savefig  # type: ignore[assignment]
+    except Exception:
+        pass
+
+
+def _install_runtime_audit_guard() -> None:
+    """PEP 578 audit hook blocking accidental writes/deletes to the app's own core source/runtime directories."""
+    protected = tuple(
+        os.path.normcase(os.path.abspath(p))
+        for p in (os.path.join(ROOT, "biomni_ui"), os.path.join(os.path.dirname(ROOT), "runtime"))
+        if os.path.isdir(p)
+    )
+    if not protected:
+        return
+
+    def _audit(event: str, args: tuple) -> None:
+        if event == "open" and len(args) >= 2:
+            path, mode = args[0], args[1]
+            if isinstance(path, (str, os.PathLike)) and isinstance(mode, str) and any(m in mode for m in ("w", "a", "x", "+")):
+                norm = os.path.normcase(os.path.abspath(os.fspath(path)))
+                if any(norm.startswith(p + os.sep) for p in protected):
+                    raise PermissionError(f"Blocked write to protected app runtime path: {path}")
+        elif event in ("os.remove", "os.unlink", "os.rmdir") and args:
+            path = args[0]
+            if isinstance(path, (str, os.PathLike)):
+                norm = os.path.normcase(os.path.abspath(os.fspath(path)))
+                if any(norm.startswith(p + os.sep) for p in protected):
+                    raise PermissionError(f"Blocked delete on protected app runtime path: {path}")
+
+    try:
+        sys.addaudithook(_audit)
+    except Exception:
+        pass
 
 
 def _preload() -> None:
@@ -104,6 +201,8 @@ def main() -> None:
     except Exception:
         pass
     threading.Thread(target=_preload, daemon=True).start()
+    _install_png_canvas_guard()
+    _install_runtime_audit_guard()
     proto.write(json.dumps({"ready": True}) + "\n")
     proto.flush()
     for line in sys.stdin:
@@ -128,7 +227,7 @@ def main() -> None:
             proto.write(json.dumps({"id": req.get("id"), "out": "", "err": "", "vars": _variables()}, ensure_ascii=False) + "\n")
             proto.flush()
             continue
-        out, err = io.StringIO(), io.StringIO()
+        out, err = _BudgetTextIO(), _BudgetTextIO(32_000)
         t0 = time.time()
         error = ""
         try:
@@ -141,7 +240,8 @@ def main() -> None:
             while tb is not None and tb.tb_frame.f_code.co_filename != "<step>":  # show the step's own lines, not this file's
                 tb = tb.tb_next
             error = "".join(traceback.format_exception(type(e), e, tb or e.__traceback__)).strip()
-        proto.write(json.dumps({"id": req.get("id"), "out": out.getvalue(), "err": (err.getvalue() + ("\n" + error if error else "")).strip(),
+        err_text = err.finalize()
+        proto.write(json.dumps({"id": req.get("id"), "out": out.finalize(), "err": (err_text + ("\n" + error if error else "")).strip(),
                                 "secs": round(time.time() - t0, 2)}, ensure_ascii=False) + "\n")
         proto.flush()
 

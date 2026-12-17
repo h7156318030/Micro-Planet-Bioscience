@@ -50,7 +50,7 @@ def check_storage(data_dir: Path) -> dict[str, str]:
     except OSError as e:
         return _row("storage", "Data folder", FAIL, f"Cannot write to {data_dir}: {e.strerror or e}",
                     "Give your user write access to this folder, or move the data folder.")
-    return _row("storage", "Data folder", OK, f"Writable: {data_dir}")
+    return _row("storage", "Data folder", OK, f"Writable: {data_dir}", key="Writable: {path}", vars={"path": str(data_dir)})
 
 
 def check_secrets(dpapi_ok: bool) -> dict[str, str]:

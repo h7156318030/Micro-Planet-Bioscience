@@ -24,6 +24,10 @@ _STATE: dict[str, Any] = {
     "deterministic_compactions": 0,
     "compaction_tokens_saved": 0,
     "startup_ms": None,
+    "http_cache_hits": 0,
+    "http_cache_misses": 0,
+    "http_bytes_saved": 0,
+    "parallel_tool_batches": 0,
 }
 _MAX_SAMPLES = 100
 
@@ -86,10 +90,31 @@ def set_startup_ms(ms: float) -> None:
         _STATE["startup_ms"] = round(float(ms), 1)
 
 
+def record_http_cache(*, hit: bool, saved_bytes: int = 0) -> None:
+    with _LOCK:
+        if hit:
+            _STATE["http_cache_hits"] += 1
+            if saved_bytes > 0:
+                _STATE["http_bytes_saved"] += int(saved_bytes)
+        else:
+            _STATE["http_cache_misses"] += 1
+
+
+def record_parallel_batch(count: int) -> None:
+    with _LOCK:
+        _STATE["parallel_tool_batches"] += 1
+        _STATE["mpb_parallel_tasks"] += max(0, int(count))
+
+
 def snapshot() -> dict[str, Any]:
-    from biomni_ui.core import fast_json
-    from biomni_ui.agent import file_tools
+    from biomni_ui.core import fast_json, http_cache
+    from biomni_ui.agent import file_tools, execution_port
     from biomni_ui.store import optional_packages
+    from biomni_ui.tools import fast_connectors
+    from biomni_ui.papers import screening
+
+    hc = http_cache.cache_stats()
+    ext_ports = [p for p in execution_port.list_execution_ports() if p["kind"] == "external_cli" and p["available"]]
 
     with _LOCK:
         samples = list(_STATE["ttft_samples_ms"])
@@ -98,6 +123,8 @@ def snapshot() -> dict[str, Any]:
         cache_hit_pct = round(100.0 * _STATE["cache_read_tokens"] / total_in, 1) if total_in > 0 else 0.0
         warm_total = _STATE["warm_kernel_hits"] + _STATE["cold_kernel_boots"]
         warm_hit_pct = round(100.0 * _STATE["warm_kernel_hits"] / warm_total, 1) if warm_total > 0 else 0.0
+        http_total = _STATE["http_cache_hits"] + _STATE["http_cache_misses"]
+        http_hit_pct = round(100.0 * _STATE["http_cache_hits"] / http_total, 1) if http_total > 0 else 0.0
         return {
             "llm_calls": _STATE["llm_calls"],
             "avg_ttft_ms": avg_ttft,
@@ -116,6 +143,14 @@ def snapshot() -> dict[str, Any]:
             "deterministic_compactions": _STATE["deterministic_compactions"],
             "compaction_tokens_saved": _STATE["compaction_tokens_saved"],
             "startup_ms": _STATE["startup_ms"],
+            "http_cache_hits": _STATE["http_cache_hits"],
+            "http_cache_misses": _STATE["http_cache_misses"],
+            "http_cache_hit_pct": http_hit_pct,
+            "http_bytes_saved": _STATE["http_bytes_saved"],
+            "http_cache_entries": hc["entries"],
+            "parallel_tool_batches": _STATE["parallel_tool_batches"],
+            "fast_connectors_count": len(fast_connectors.REGISTRY),
+            "external_harnesses_available": [p["id"] for p in ext_ports],
             "engines": {
                 "json": fast_json.BACKEND,
                 "ripgrep": bool(getattr(file_tools, "rg_path", lambda: None)()),
@@ -125,5 +160,11 @@ def snapshot() -> dict[str, Any]:
                 "http_pooling": True,
                 "auto_compaction": True,
                 "lazy_startup": True,
+                "http_ttl_cache": True,
+                "exa_search": True,
+                "fast_connectors": True,
+                "kernel_guards": True,
+                "admission_freeze": True,
+                "jev_classifier": screening.detect_jev_provider() is not None,
             },
         }

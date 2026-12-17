@@ -7823,6 +7823,157 @@ def run_evalbench_api(body: EvalBenchRunIn):
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+# ---------------------------------------------------------------------------
+# v0.2.1 High-Speed Research Engine APIs (38 Cached Connectors, Citation Walk,
+# Jev System-1 Screening, Artifact Provenance DAG, Execution Ports)
+# ---------------------------------------------------------------------------
+
+
+class ConnectorCallIn(BaseModel):
+    params: dict[str, Any] = Field(default_factory=dict)
+
+
+class ConnectorRouteIn(BaseModel):
+    query: str = ""
+
+
+class ExpandCitationsIn(BaseModel):
+    doi: str
+    n_backward: int = 15
+    n_forward: int = 10
+
+
+class VerifyDoisIn(BaseModel):
+    dois: list[str] = Field(default_factory=list)
+
+
+class ScreenPapersIn(BaseModel):
+    papers: list[dict[str, Any]] = Field(default_factory=list)
+    criterion: str
+    max_workers: int = 4
+
+
+@app.get("/api/fast-connectors")
+def list_fast_connectors_api():
+    from biomni_ui.core import http_cache
+    from biomni_ui.tools import fast_connectors
+
+    items = fast_connectors.list_connectors()
+    domains: dict[str, int] = {}
+    for c in items:
+        d = str(c.get("domain") or "general")
+        domains[d] = domains.get(d, 0) + 1
+    return {
+        "count": len(items),
+        "domains": domains,
+        "connectors": items,
+        "cache": http_cache.cache_stats(),
+    }
+
+
+@app.post("/api/fast-connectors/{connector_id}/call")
+def call_fast_connector_api(connector_id: str, body: ConnectorCallIn):
+    from biomni_ui.core import http_cache
+    from biomni_ui.tools import fast_connectors
+
+    t0 = time.perf_counter()
+    try:
+        res = fast_connectors.call_connector(connector_id, body.params or {})
+    except ValueError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    elapsed_ms = round((time.perf_counter() - t0) * 1000.0, 1)
+    return {
+        "ok": not (isinstance(res, dict) and bool(res.get("error"))),
+        "connector_id": connector_id,
+        "elapsed_ms": elapsed_ms,
+        "result": res,
+        "cache": http_cache.cache_stats(),
+    }
+
+
+@app.post("/api/fast-connectors/route")
+def route_connectors_api(body: ConnectorRouteIn):
+    from biomni_ui.skills import skill_router
+
+    catalog: list[dict[str, Any]] = []
+    try:
+        from biomni_ui.skills import skill_catalog
+
+        catalog = skill_catalog.list_skills()
+    except Exception:
+        catalog = []
+    return skill_router.render_routed_context(body.query or "", skill_catalog=catalog)
+
+
+@app.post("/api/literature/expand-citations")
+def expand_citations_api(body: ExpandCitationsIn):
+    from biomni_ui.tools import fast_connectors
+
+    t0 = time.perf_counter()
+    res = fast_connectors.call_connector(
+        "expand_citations",
+        {"doi": body.doi, "n_backward": body.n_backward, "n_forward": body.n_forward},
+    )
+    return {"elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1), **(res if isinstance(res, dict) else {"result": res})}
+
+
+@app.post("/api/literature/verify-dois")
+def verify_dois_api(body: VerifyDoisIn):
+    from biomni_ui.tools import fast_connectors
+
+    t0 = time.perf_counter()
+    res = fast_connectors.call_connector("verify_dois", {"dois": body.dois})
+    return {"elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1), **(res if isinstance(res, dict) else {"result": res})}
+
+
+@app.post("/api/literature/screen")
+def screen_papers_api(body: ScreenPapersIn):
+    from biomni_ui.papers import screening
+
+    t0 = time.perf_counter()
+    res = screening.screen_papers(body.papers, body.criterion, max_workers=max(1, min(body.max_workers, 8)))
+    return {"elapsed_ms": round((time.perf_counter() - t0) * 1000.0, 1), **res}
+
+
+@app.get("/api/provenance")
+def get_provenance_api(conversation_id: str = "", path: str = ""):
+    from biomni_ui.store import provenance
+
+    if path.strip():
+        rows = provenance.get_by_path(path.strip())
+    elif conversation_id.strip():
+        rows = provenance.list_for_conversation(conversation_id.strip())
+    else:
+        rows = []
+    return {"count": len(rows), "records": rows}
+
+
+@app.get("/api/execution-ports")
+def list_execution_ports_api():
+    from biomni_ui.agent import execution_port
+    from biomni_ui.papers import screening
+
+    ports = execution_port.list_execution_ports()
+    jev = screening.detect_jev_provider()
+    return {
+        "ports": ports,
+        "jev_provider": {
+            "available": bool(jev),
+            "provider": jev.get("provider") if isinstance(jev, dict) else None,
+            "model": jev.get("model") if isinstance(jev, dict) else None,
+            "supported_providers": list(screening.JEV_PROVIDERS.keys()),
+        },
+    }
+
+
+@app.post("/api/perf/cache/prune")
+def prune_http_cache_api():
+    from biomni_ui.core import http_cache
+
+    removed = http_cache.prune_expired()
+    return {"ok": True, "removed": removed, "cache": http_cache.cache_stats()}
+
+
 try:
     from biomni_ui.core import perf_stats as _perf_stats
 
