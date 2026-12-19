@@ -2807,3 +2807,22 @@ export type KiloAutoSetupResult = {
 };
 export const getKiloBest = (probe = false) => get<KiloBestReport>(`/api/models/kilo-best${probe ? "?probe=true" : ""}`);
 export const autoSetupKilo = () => send<KiloAutoSetupResult>("POST", "/api/models/kilo-auto-setup", {});
+
+/** v0.2.1 M4: Knowledge Base auto-discovery & hybrid bi-temporal memory. */
+export type DiscoveredFolder = {
+  path: string;
+  name: string;
+  scientific_files: number;
+  extensions: Record<string, number>;
+  sample_files: string[];
+  suggested_category: string;
+  confidence: number;
+};
+export const kbAutodiscover = (maxResults = 15) =>
+  get<{ folders: DiscoveredFolder[]; count: number }>(`/api/kb/autodiscover?max_results=${maxResults}`);
+export const kbHybridSearch = (query: string, includeSuperseded = false, limit = 12) =>
+  send<{ query: string; results: Array<{ source: string; id: string; title: string; text: string; score: number; is_active: boolean }>; count: number }>(
+    "POST",
+    "/api/kb/hybrid-search",
+    { query, include_superseded: includeSuperseded, limit },
+  );

@@ -5048,4 +5048,15 @@ export const zh: Record<string, string> = {
   "auth_required": "需 OAuth 授权",
   "key_required": "需填密钥",
   "unreachable": "暂不可达",
+  // M4 Knowledge Base Autodiscover
+  "Auto-discover local research folders": "自动发现本地科研文件夹",
+  "Read-only scan of Desktop, Documents, Downloads, and Zotero to find papers, regulations, protocols, and datasets.": "只读扫描桌面、文档、下载与 Zotero 目录，自动识别文献、法规、实验方案与数据集。",
+  "Scan folders": "扫描目录",
+  "Scanning…": "正在扫描…",
+  "No unmounted research folders found in Desktop, Documents, Downloads, or Zotero.": "在桌面、文档、下载与 Zotero 中未发现新的待挂载科研文件夹。",
+  "Mounted {name} into {category}. Source files are never modified.": "已将「{name}」挂载至「{category}」（绝不改动或删除原文件）。",
+  "Mounting…": "正在挂载…",
+  "regulations": "法规",
+  "protocols": "实验方案",
+  "datasets": "数据集",
 };

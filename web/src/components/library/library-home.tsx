@@ -19,6 +19,7 @@ import {
 import { FileUseBadge } from "@/components/library/use-badge";
 import { categoryLabel } from "@/components/library/category-panel";
 import { LibraryFolders } from "@/components/library/library-folders";
+import { AutodiscoverPanel } from "@/components/library/autodiscover-panel";
 import { SaveUrlForm } from "@/components/library/save-to-library";
 import { TEMPLATES } from "@/lib/templates";
 import { useI18n } from "@/lib/i18n";
@@ -214,6 +215,8 @@ export function LibraryHome({ onPapers, onCategory, onSites, onTemplates }: { on
         </p>
         <SaveUrlForm onDone={() => void load(false)} />
       </section>
+
+      <AutodiscoverPanel onMounted={() => void load(false)} />
 
       <LibraryFolders onSaved={() => void load(false)} />
     </div>
