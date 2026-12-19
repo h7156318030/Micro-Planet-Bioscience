@@ -337,9 +337,18 @@ def call_tool(server_id: str, tool: str, arguments: dict[str, Any] | None = None
         known = [s["id"] for s in enabled_servers()]
         return f"MCP server {server_id!r} is not switched on in Settings. Switched on: {', '.join(known) or 'none'}."
     try:
-        if not approved and not is_read_only(hit, tool):
+        ro = is_read_only(hit, tool)
+        if not approved and not ro:
             return WRITE_REFUSED
-        return result_text(McpSession(hit).call(tool, arguments or {}))
+        from biomni_ui.core import tool_cache
+
+        return tool_cache.get_or_run(
+            "mcp",
+            f"{server_id}:{tool}",
+            arguments or {},
+            lambda: result_text(McpSession(hit).call(tool, arguments or {})),
+            read_only_hint=ro,
+        )
     except (httpx.HTTPError, RuntimeError, ValueError) as e:
         return f"MCP call failed: {type(e).__name__}: {str(e)[:300]}"
 

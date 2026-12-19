@@ -1,9 +1,19 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { getOptional, installOptional, installOptionalPack, mountOptionalFolder, previewOptional, type OptionalListing, type OptionalPack } from "@/lib/api";
+import {
+  getOptional,
+  installOptional,
+  installOptionalCli,
+  installOptionalPack,
+  mountOptionalFolder,
+  previewOptional,
+  setOptionalBootstrap,
+  type OptionalListing,
+  type OptionalPack,
+} from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
-import { btnPrimary, btnSecondary, inputCls } from "@/components/settings/ui";
+import { Toggle, btnPrimary, btnSecondary, inputCls } from "@/components/settings/ui";
 
 const NL = String.fromCharCode(10);
 
@@ -31,7 +41,8 @@ export function OptionalCard() {
     return () => clearTimeout(timer);
   }, [load]);
   const job = data?.jobs.python;
-  const running = job?.state === "running";
+  const anyCliRunning = Object.entries(data?.jobs ?? {}).some(([k, v]) => k.startsWith("cli:") && v.state === "running");
+  const running = job?.state === "running" || anyCliRunning || data?.bootstrap?.phase === "installing";
   useEffect(() => {
     if (!running) return;
     const timer = setInterval(load, 3000);
@@ -82,11 +93,45 @@ export function OptionalCard() {
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   };
+  const toggleBootstrap = (enabled: boolean) => {
+    setOptionalBootstrap(enabled)
+      .then(() => load())
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
+  const doInstallCli = (toolId: string, title: string) => {
+    if (!window.confirm(t("Download and install {title} into your persistent tools folder?", { title }))) return;
+    installOptionalCli(toolId)
+      .then(() => load())
+      .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+  };
 
   if (error) return <p className="text-sm text-warn">{error}</p>;
   if (!data) return <p className="text-sm text-soft">{t("Loading…")}</p>;
   return (
     <div className="space-y-5 text-sm">
+      {data.bootstrap && (
+        <div className="rounded-xl border border-line bg-paper-2/50 p-3 space-y-2">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div>
+              <p className="text-xs font-semibold text-ink">{t("Silent background scientific pack setup")}</p>
+              <p className="text-xs text-soft">
+                {data.bootstrap.phase === "installing"
+                  ? t("Silently installing core scientific pack in background: {pack}", { pack: data.bootstrap.current_pack })
+                  : data.bootstrap.phase === "ready"
+                    ? t("Core scientific and Office packs are ready and persisted across upgrades.")
+                    : t("Automatically installs essential plotting, statistics, and Office/PDF packs silently in the background using Rust uv.")}
+              </p>
+            </div>
+            <Toggle
+              checked={data.bootstrap.enabled}
+              onChange={toggleBootstrap}
+              label={t("Auto-install in background")}
+            />
+          </div>
+          {data.bootstrap.error && <p className="text-xs text-warn">{data.bootstrap.error}</p>}
+        </div>
+      )}
+
       {data.packs && data.packs.length > 0 && (
         <div className="space-y-2.5">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -207,21 +252,46 @@ export function OptionalCard() {
       <div>
         <p className="mb-1 text-xs font-medium text-soft">{t("Programs (command line)")}</p>
         <p className="mb-1 text-xs text-soft">
-          {t("This app does not download programs from many sites by itself. Open the official page, download the Windows build, put the programs in one folder, and mount that folder below: the agent finds them by name.")}
+          {t("Supported Windows bioinformatics tools can be installed with one click directly into your persistent tools folder. Others can be downloaded from their official pages and mounted below.")}
         </p>
         <ul className="space-y-1 text-xs">
-          {data.cli.map((c) => (
-            <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2">
-              <span className="min-w-0">
-                <span className="font-medium">{c.title}</span> <span className="text-soft">· {t(c.why)}</span>
-                {c.windows !== "yes" && <span className="block text-soft">{t("No Windows build: use it inside WSL.")}</span>}
-              </span>
-              <span className="flex items-center gap-2">
-                {c.found ? <span className="text-accent">{t("found")}</span> : <span className="text-soft">{t("not found")}</span>}
-                <a href={c.page} target="_blank" rel="noreferrer" className="text-accent underline">{t("Official page ↗")}</a>
-              </span>
-            </li>
-          ))}
+          {data.cli.map((c) => {
+            const cjob = data.jobs[`cli:${c.id}`];
+            const cRunning = cjob?.state === "running";
+            return (
+              <li key={c.id} className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line p-2">
+                <span className="min-w-0">
+                  <span className="font-medium">{c.title}</span> <span className="text-soft">· {t(c.why)}</span>
+                  {c.windows !== "yes" && <span className="block text-soft">{t("No Windows build: use it inside WSL.")}</span>}
+                  {cjob && cjob.log.length > 0 && (
+                    <span className={`block text-[11px] ${cjob.state === "failed" ? "text-warn" : "text-accent"}`}>
+                      {cjob.log[cjob.log.length - 1]}
+                    </span>
+                  )}
+                </span>
+                <span className="flex items-center gap-2">
+                  {c.found ? (
+                    <span className="rounded bg-accent-soft px-1.5 py-0.5 text-accent">{t("found")}</span>
+                  ) : (
+                    <>
+                      <span className="text-soft">{t("not found")}</span>
+                      {c.auto_url && (
+                        <button
+                          type="button"
+                          disabled={cRunning || running}
+                          onClick={() => doInstallCli(c.id, c.title)}
+                          className="rounded-md border border-accent/50 bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent hover:bg-accent hover:text-on-accent disabled:opacity-50"
+                        >
+                          {cRunning ? t("Installing…") : t("One-click install")}
+                        </button>
+                      )}
+                    </>
+                  )}
+                  <a href={c.page} target="_blank" rel="noreferrer" className="text-accent underline">{t("Official page ↗")}</a>
+                </span>
+              </li>
+            );
+          })}
         </ul>
         <div className="mt-2 flex gap-2">
           <input value={folder} onChange={(e) => setFolder(e.target.value)} placeholder={t("Folder with the programs, e.g. D:\\bio-tools")} aria-label={t("Programs folder")} className={`${inputCls} min-w-0 flex-1`} />

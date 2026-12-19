@@ -910,15 +910,45 @@ export const getConnectors = () => get<{ connectors: Connector[] }>("/api/connec
 export type UpdateInfo = {
   channel: string; repo: string; current: string; latest: string; tag: string; available: boolean; name: string; published_at: string | null;
   notes: string; page: string; zip_url: string; manifest_url: string; checked_at: number; /** The repository has no release yet: nothing newer, which is not an error. */ no_release?: boolean;
+  installer_name?: string; installer_url?: string; installer_size?: number; installer_sha256_url?: string;
+};
+export type AutoUpdateState = {
+  phase: "idle" | "checking" | "available" | "downloading" | "ready_to_install" | "installing" | "up_to_date" | "error";
+  current: string;
+  latest: string;
+  name: string;
+  notes: string;
+  page: string;
+  installer_name: string;
+  installer_path: string;
+  sha256: string;
+  verified: boolean;
+  downloaded_bytes: number;
+  total_bytes: number;
+  percent: number;
+  checked_at: number | null;
+  last_backup: { name: string; bytes: number; files_count: number; created_at: number } | null;
+  error: string;
+  prefs: { auto_check: boolean; auto_download: boolean };
 };
 export type UpdateStatus = {
   version: string; schema: number; api: number; data_schema: number | null; source: { repo: string; channel: string };
   last_check: UpdateInfo | null; pending: { from: string; to: string; deps_changed: boolean; web_changed: boolean; state: string } | null;
-  snapshots: string[]; history: { at: number; event: string; from?: string; to?: string }[];
+  snapshots: string[]; backups?: string[]; history: { at: number; event: string; from?: string; to?: string }[];
+  auto?: AutoUpdateState;
 };
 /** The project's public GitHub repository: its address and its stars (null when GitHub cannot be reached). */
 export const getGithub = () => get<{ repo: string; url: string; stars: number | null }>("/api/github");
 export const updateStatus = () => get<UpdateStatus>("/api/update/status");
+export const getAutoUpdate = () => get<AutoUpdateState>("/api/update/auto");
+export const saveUpdatePrefs = (prefs: { auto_check?: boolean; auto_download?: boolean }) =>
+  send<{ ok: boolean; prefs: { auto_check: boolean; auto_download: boolean }; auto: AutoUpdateState }>("PUT", "/api/update/prefs", prefs);
+export const updateBackupNow = () =>
+  send<{ ok: boolean; backup: { name: string; bytes: number; files_count: number } }>("POST", "/api/update/backup");
+export const updateDownloadInstaller = () =>
+  send<{ started: boolean; auto: AutoUpdateState }>("POST", "/api/update/download-installer");
+export const updateInstallAndRestart = () =>
+  send<{ ok: boolean; mode: string; installer: string; backup: { name: string } }>("POST", "/api/update/install-and-restart", { confirm: true });
 export const updateCheck = () => send<UpdateInfo>("POST", "/api/update/check");
 export const updateDownload = () => send<{ version: string; staged: string; downloaded: { verified: boolean; bytes: number } }>("POST", "/api/update/download");
 export const updateApply = (acceptUnverified: boolean) =>
@@ -2314,17 +2344,28 @@ export const setPipelineProfile = (profile: string) => send<{ profile: string }>
 /** Optional packages and programs of the open-source Biomni that this Windows version does not ship (biomni_ui/store/optional_packages.py). */
 export type OptionalPython = { id: string; pip: string; title: string; why: string; note: string; installed: boolean; version: string };
 export type OptionalUnavailable = { id: string; title: string; why: string; reason: string; way: string };
-export type OptionalCli = { id: string; exe: string; title: string; why: string; page: string; windows: string; found: string };
+export type OptionalCli = { id: string; exe: string; title: string; why: string; page: string; windows: string; found: string; auto_url?: string };
 export type OptionalPack = {
   id: string;
   title: string;
   why: string;
   download_mb: number;
+  auto_background?: boolean;
   packages: string[];
   installed_packages: string[];
   missing_packages: string[];
   installed: boolean;
   partial: boolean;
+};
+export type OptionalBootstrap = {
+  enabled: boolean;
+  phase: "idle" | "checking" | "installing" | "ready" | "paused" | "error";
+  current_pack: string;
+  completed_packs: string[];
+  pending_packs: string[];
+  mirror: string;
+  message: string;
+  error: string;
 };
 export type OptionalMirror = { id: string; label: string; url: string };
 export type OptionalListing = {
@@ -2337,11 +2378,14 @@ export type OptionalListing = {
   folders: string[];
   jobs: Record<string, { state: string; log: string[] }>;
   bin_folder: string;
+  bootstrap?: OptionalBootstrap;
 };
 export const getOptional = () => get<OptionalListing>("/api/optional");
 export const previewOptional = (ids: string[], mirror = "official") => send<{ ok: boolean; would_install: string[]; output: string }>("POST", "/api/optional/preview", { ids, confirm: false, mirror });
 export const installOptional = (ids: string[], mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/install", { ids, confirm: true, mirror });
 export const installOptionalPack = (pack_id: string, mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/packs/install", { pack_id, confirm: true, mirror });
+export const setOptionalBootstrap = (enabled: boolean) => send<OptionalBootstrap>("PUT", "/api/optional/bootstrap", { enabled });
+export const installOptionalCli = (tool_id: string) => send<{ state: string; log: string[] }>("POST", "/api/optional/cli/install", { tool_id, confirm: true });
 export const mountOptionalFolder = (path: string, add: boolean) => send<{ folders: string[] }>("POST", "/api/optional/folders", { path, add });
 
 /** A component the app downloads or deploys on request (biomni_ui/store/components.py). */
@@ -2577,6 +2621,12 @@ export type PerfStats = {
   http_cache_hit_pct?: number;
   http_bytes_saved?: number;
   http_cache_entries?: number;
+  tool_cache_hits?: number;
+  tool_cache_misses?: number;
+  tool_cache_hit_pct?: number;
+  tool_bytes_saved?: number;
+  tool_cache_entries?: number;
+  tool_cache_by_source?: Record<string, number>;
   parallel_tool_batches?: number;
   fast_connectors_count?: number;
   external_harnesses_available?: string[];

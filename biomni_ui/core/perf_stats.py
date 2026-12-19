@@ -27,6 +27,10 @@ _STATE: dict[str, Any] = {
     "http_cache_hits": 0,
     "http_cache_misses": 0,
     "http_bytes_saved": 0,
+    "tool_cache_hits": 0,
+    "tool_cache_misses": 0,
+    "tool_bytes_saved": 0,
+    "tool_cache_hits_by_source": {},
     "parallel_tool_batches": 0,
 }
 _MAX_SAMPLES = 100
@@ -100,6 +104,18 @@ def record_http_cache(*, hit: bool, saved_bytes: int = 0) -> None:
             _STATE["http_cache_misses"] += 1
 
 
+def record_tool_cache(*, source: str, hit: bool, saved_bytes: int = 0) -> None:
+    with _LOCK:
+        if hit:
+            _STATE["tool_cache_hits"] += 1
+            if saved_bytes > 0:
+                _STATE["tool_bytes_saved"] += int(saved_bytes)
+            by_src = _STATE["tool_cache_hits_by_source"]
+            by_src[source] = int(by_src.get(source, 0)) + 1
+        else:
+            _STATE["tool_cache_misses"] += 1
+
+
 def record_parallel_batch(count: int) -> None:
     with _LOCK:
         _STATE["parallel_tool_batches"] += 1
@@ -107,13 +123,14 @@ def record_parallel_batch(count: int) -> None:
 
 
 def snapshot() -> dict[str, Any]:
-    from biomni_ui.core import fast_json, http_cache
+    from biomni_ui.core import fast_json, http_cache, tool_cache
     from biomni_ui.agent import file_tools, execution_port
     from biomni_ui.store import optional_packages
     from biomni_ui.tools import fast_connectors
     from biomni_ui.papers import screening
 
     hc = http_cache.cache_stats()
+    tc = tool_cache.cache_stats()
     ext_ports = [p for p in execution_port.list_execution_ports() if p["kind"] == "external_cli" and p["available"]]
 
     with _LOCK:
@@ -125,6 +142,8 @@ def snapshot() -> dict[str, Any]:
         warm_hit_pct = round(100.0 * _STATE["warm_kernel_hits"] / warm_total, 1) if warm_total > 0 else 0.0
         http_total = _STATE["http_cache_hits"] + _STATE["http_cache_misses"]
         http_hit_pct = round(100.0 * _STATE["http_cache_hits"] / http_total, 1) if http_total > 0 else 0.0
+        tool_total = _STATE["tool_cache_hits"] + _STATE["tool_cache_misses"]
+        tool_hit_pct = round(100.0 * _STATE["tool_cache_hits"] / tool_total, 1) if tool_total > 0 else 0.0
         return {
             "llm_calls": _STATE["llm_calls"],
             "avg_ttft_ms": avg_ttft,
@@ -148,6 +167,12 @@ def snapshot() -> dict[str, Any]:
             "http_cache_hit_pct": http_hit_pct,
             "http_bytes_saved": _STATE["http_bytes_saved"],
             "http_cache_entries": hc["entries"],
+            "tool_cache_hits": _STATE["tool_cache_hits"],
+            "tool_cache_misses": _STATE["tool_cache_misses"],
+            "tool_cache_hit_pct": tool_hit_pct,
+            "tool_bytes_saved": _STATE["tool_bytes_saved"],
+            "tool_cache_entries": tc["entries"],
+            "tool_cache_by_source": tc["by_source"],
             "parallel_tool_batches": _STATE["parallel_tool_batches"],
             "fast_connectors_count": len(fast_connectors.REGISTRY),
             "external_harnesses_available": [p["id"] for p in ext_ports],

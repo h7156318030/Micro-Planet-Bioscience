@@ -7,7 +7,7 @@ Security & commercialization architecture:
   app_version, platform) is synced to `public.researcher_profiles` in Supabase Postgres with strict
   Row Level Security (users can only read/write their own row and CANNOT self-upgrade `tier`).
 - Authoritative subscription tier (`free` / `pro` / `team`) is read directly from Supabase Postgres.
-- Local session cache is integrity-protected with an HMAC-SHA256 seal and grants a 14-day offline
+- Local session cache is integrity-protected with an HMAC-SHA256 seal and grants a 180-day (6-month) offline
   grace window so lab/hospital networks never lock out verified researchers.
 - Local PDFs, experimental datasets, and user API keys NEVER leave the user's machine.
 """
@@ -56,7 +56,7 @@ ROLES = (
     "other",
 )
 TIERS = ("free", "pro", "team")
-OFFLINE_GRACE_DAYS = 14
+OFFLINE_GRACE_DAYS = 180
 _LOCK = threading.Lock()
 
 

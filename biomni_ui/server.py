@@ -465,6 +465,21 @@ async def lifespan(_app):
     threading.Thread(target=retention.loop, args=(store, lambda: prefs_store.load()["prefs"].get("history_keep", "forever"), retention_stop),
                      daemon=True, name="retention").start()
     if not os.environ.get("BIOMNI_UI_WORKER"):
+        try:
+            from biomni_ui.store import optional_packages as _opt_boot
+
+            _opt_boot.activate_runtime_paths()
+            if not os.environ.get("BIOMNI_UI_NO_BACKGROUND"):
+                _opt_boot.start_background_pack_bootstrap()
+        except Exception:
+            pass
+        try:
+            from biomni_ui.core import updater as _updater_boot
+
+            if not os.environ.get("BIOMNI_UI_NO_BACKGROUND"):
+                _updater_boot.start_background_auto_updater()
+        except Exception:
+            pass
         _run_styles.start(schedule_stop)  # loop mode: the runs that are due, in the conversations they belong to
         _jobs_mod.START, _jobs_mod.RUNNING = _start_in_conversation, lambda conversation_id: manager.running_in(conversation_id)
         _jobs_mod.start_clock(schedule_stop)  # background jobs: one that ended with nobody reading it starts a follow-up task with its result
@@ -3724,6 +3739,65 @@ def update_rollback(body: UpdateApplyIn):
         raise HTTPException(status_code=404, detail=str(e)) from e
 
 
+class UpdatePrefsIn(BaseModel):
+    auto_check: bool | None = None
+    auto_download: bool | None = None
+
+
+@app.get("/api/update/auto")
+def update_auto_state():
+    from biomni_ui.core import updater
+
+    return updater.get_auto_state()
+
+
+@app.put("/api/update/prefs")
+def update_auto_prefs(body: UpdatePrefsIn):
+    from biomni_ui.core import updater
+
+    patch = {k: v for k, v in body.model_dump().items() if v is not None}
+    return {"ok": True, "prefs": updater.save_auto_prefs(patch), "auto": updater.get_auto_state()}
+
+
+@app.post("/api/update/backup")
+def update_backup_now():
+    from biomni_ui.core import updater
+
+    return {"ok": True, "backup": updater.create_pre_upgrade_backup()}
+
+
+@app.post("/api/update/download-installer")
+def update_download_installer():
+    from biomni_ui.core import updater
+
+    info = updater.status().get("last_check")
+    if not info or not info.get("available"):
+        try:
+            info = updater.check()
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=str(e)[:200]) from e
+    if not info.get("available"):
+        return {"started": False, "auto": updater.get_auto_state()}
+    if not info.get("installer_url"):
+        raise HTTPException(status_code=404, detail="No OS installer asset found on this release.")
+    threading.Thread(target=updater.download_installer, args=(info,), daemon=True, name="mpb-installer-dl").start()
+    return {"started": True, "auto": updater.get_auto_state()}
+
+
+@app.post("/api/update/install-and-restart")
+def update_install_and_restart(body: UpdateApplyIn):
+    from biomni_ui.core import updater
+
+    try:
+        return updater.install_and_restart(confirm=body.confirm)
+    except PermissionError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except FileNotFoundError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
 @app.get("/api/conversations/{cid}/notebook")
 def session_notebook(cid: str):
     """The session as cells (questions, code steps with output, tool calls, answers), in order. Built from stored events only."""
@@ -4423,6 +4497,39 @@ def optional_folder(body: OptionalFolder):
 
     try:
         return {"folders": optional_packages.mount_folder(body.path, body.add)}
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+class OptionalBootstrapIn(BaseModel):
+    enabled: bool
+
+
+class OptionalCliInstallIn(BaseModel):
+    tool_id: str
+    confirm: bool = True
+
+
+@app.get("/api/optional/bootstrap")
+def optional_bootstrap_get():
+    from biomni_ui.store import optional_packages
+
+    return optional_packages.bootstrap_status()
+
+
+@app.put("/api/optional/bootstrap")
+def optional_bootstrap_put(body: OptionalBootstrapIn):
+    from biomni_ui.store import optional_packages
+
+    return optional_packages.set_bootstrap_enabled(body.enabled)
+
+
+@app.post("/api/optional/cli/install")
+def optional_cli_install(body: OptionalCliInstallIn):
+    from biomni_ui.store import optional_packages
+
+    try:
+        return optional_packages.install_cli_tool(body.tool_id, confirmed=body.confirm)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
 
@@ -7968,10 +8075,16 @@ def list_execution_ports_api():
 
 @app.post("/api/perf/cache/prune")
 def prune_http_cache_api():
-    from biomni_ui.core import http_cache
+    from biomni_ui.core import http_cache, tool_cache
 
-    removed = http_cache.prune_expired()
-    return {"ok": True, "removed": removed, "cache": http_cache.cache_stats()}
+    removed_http = http_cache.prune_expired()
+    removed_tool = tool_cache.prune_expired()
+    return {
+        "ok": True,
+        "removed": removed_http + removed_tool,
+        "cache": http_cache.cache_stats(),
+        "tool_cache": tool_cache.cache_stats(),
+    }
 
 
 try:

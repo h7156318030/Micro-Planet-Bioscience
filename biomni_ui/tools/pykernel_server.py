@@ -22,6 +22,12 @@ import traceback
 ROOT = os.environ.get("BIOMNI_KERNEL_ROOT") or os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 if ROOT not in sys.path:
     sys.path.insert(0, ROOT)
+_USER_PKGS = os.path.join(ROOT, "ui_data", "packages")
+if os.path.isdir(_USER_PKGS) and _USER_PKGS not in sys.path:
+    sys.path.insert(0, _USER_PKGS)
+_USER_BIN = os.path.join(ROOT, "ui_data", "tools_bin")
+if os.path.isdir(_USER_BIN):
+    os.environ["PATH"] = _USER_BIN + os.pathsep + os.environ.get("PATH", "")
 sys.path.append(os.path.join(ROOT, "biomni_ui", "skills", "importable"))  # biomni_plugin_<id>: the capability tools, importable here as inside the app
 
 PRELOAD = ("numpy", "pandas", "matplotlib.pyplot", "scipy.stats", "biomni_ui.lit", "biomni_ui.web", "biomni_ui.dbtools", "biomni_ui.report",

@@ -177,28 +177,34 @@ def run_tool(name: str, arguments: dict[str, Any] | None = None, timeout: int = 
         problems = []
     if problems:
         return registry.refusal(name, entry, problems)
-    box: dict[str, Any] = {}
-    buf = io.StringIO()
 
-    def work() -> None:
-        try:
-            with contextlib.redirect_stdout(buf):
-                box["value"] = fn(**args)
-        except Exception as e:  # reported to the model, which may fix the arguments and retry
-            box["error"] = e
+    def _exec_live() -> str:
+        box: dict[str, Any] = {}
+        buf = io.StringIO()
 
-    th = threading.Thread(target=work, daemon=True)
-    th.start()
-    th.join(timeout)
-    if th.is_alive():
-        return f"Tool {name} did not return within {timeout} seconds, so the wait was abandoned. Try different parameters or another tool."
-    if "error" in box:
-        e = box["error"]
-        req = ", ".join(n for n, _ in entry["required"]) or "none"
-        return f"Tool {name} failed: {type(e).__name__}: {str(e)[:300]}\nRequired parameters of this tool: {req}"
-    printed = buf.getvalue().strip()
-    value = box.get("value")
-    text = "\n".join(x for x in (printed, "" if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))) if x).strip()
-    if len(text) > OUTPUT_LIMIT:
-        text = text[: OUTPUT_LIMIT - 5000] + f"\n... ({len(text) - OUTPUT_LIMIT} characters omitted in the middle) ...\n" + text[-5000:]
-    return text or "(the tool gave no output)"
+        def work() -> None:
+            try:
+                with contextlib.redirect_stdout(buf):
+                    box["value"] = fn(**args)
+            except Exception as e:  # reported to the model, which may fix the arguments and retry
+                box["error"] = e
+
+        th = threading.Thread(target=work, daemon=True)
+        th.start()
+        th.join(timeout)
+        if th.is_alive():
+            return f"Tool {name} did not return within {timeout} seconds, so the wait was abandoned. Try different parameters or another tool."
+        if "error" in box:
+            e = box["error"]
+            req = ", ".join(n for n, _ in entry["required"]) or "none"
+            return f"Tool {name} failed: {type(e).__name__}: {str(e)[:300]}\nRequired parameters of this tool: {req}"
+        printed = buf.getvalue().strip()
+        value = box.get("value")
+        text = "\n".join(x for x in (printed, "" if value is None else (value if isinstance(value, str) else json.dumps(value, ensure_ascii=False, default=str))) if x).strip()
+        if len(text) > OUTPUT_LIMIT:
+            text = text[: OUTPUT_LIMIT - 5000] + f"\n... ({len(text) - OUTPUT_LIMIT} characters omitted in the middle) ...\n" + text[-5000:]
+        return text or "(the tool gave no output)"
+
+    from biomni_ui.core import tool_cache
+
+    return tool_cache.get_or_run("biomni", name, args, _exec_live)

@@ -156,10 +156,13 @@ export function PerfCard() {
   }, [connectors, domainFilter]);
 
   const totalKernels = (stats?.warm_kernel_hits ?? 0) + (stats?.cold_kernel_boots ?? 0);
-  const totalSearches = (stats?.rg_searches ?? 0) + (stats?.python_searches ?? 0);
   const httpHits = stats?.http_cache_hits ?? 0;
   const httpMisses = stats?.http_cache_misses ?? 0;
   const httpSavedKb = ((stats?.http_bytes_saved ?? 0) / 1024).toFixed(1);
+  const toolHits = stats?.tool_cache_hits ?? 0;
+  const toolMisses = stats?.tool_cache_misses ?? 0;
+  const toolEntries = stats?.tool_cache_entries ?? 0;
+  const toolSavedKb = ((stats?.tool_bytes_saved ?? 0) / 1024).toFixed(1);
   const externalHarnesses = stats?.external_harnesses_available ?? [];
   const jevActive = Boolean(ports?.jev_provider?.available || stats?.engines.jev_classifier);
 
@@ -187,6 +190,11 @@ export function PerfCard() {
                     detail={`${stats.fast_connectors_count ?? 38}`}
                   />
                 )}
+                <EngineBadge
+                  label={t("Tool gateway cache")}
+                  active
+                  detail={`${toolEntries}`}
+                />
                 {stats.engines.exa_search !== undefined && (
                   <EngineBadge
                     label={t("Exa web search")}
@@ -299,6 +307,11 @@ export function PerfCard() {
                 }
               />
               <MetricTile
+                label={t("Tool gateway cache")}
+                value={toolHits + toolMisses > 0 ? `${stats.tool_cache_hit_pct ?? 0}%` : t("Ready")}
+                sub={t("{entries} cached · {kb} KB saved", { entries: toolEntries, kb: toolSavedKb })}
+              />
+              <MetricTile
                 label={t("Direct connectors")}
                 value={`${stats.fast_connectors_count ?? 38}`}
                 sub={t("{n} cached entries", { n: stats.http_cache_entries ?? 0 })}
@@ -308,6 +321,9 @@ export function PerfCard() {
                 value={`${stats.cache_hit_pct}%`}
                 sub={t("{n} cached tokens", { n: stats.cache_read_tokens.toLocaleString() })}
               />
+            </div>
+
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <MetricTile
                 label={t("Warm kernel hit")}
                 value={totalKernels > 0 ? `${stats.warm_kernel_hit_pct}%` : t("Ready")}
@@ -316,22 +332,10 @@ export function PerfCard() {
                   cold: stats.cold_kernel_boots,
                 })}
               />
-            </div>
-
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               <MetricTile
                 label={t("Avg TTFT")}
                 value={stats.avg_ttft_ms != null ? `${stats.avg_ttft_ms} ms` : "—"}
                 sub={t("{n} LLM calls", { n: stats.llm_calls })}
-              />
-              <MetricTile
-                label={t("Accelerated ops")}
-                value={`${stats.rg_searches + stats.mpb_parallel_tasks}`}
-                sub={t("{rg}/{total} rg · {par} parallel", {
-                  rg: stats.rg_searches,
-                  total: totalSearches,
-                  par: stats.mpb_parallel_tasks,
-                })}
               />
               <MetricTile
                 label={t("Execution ports")}

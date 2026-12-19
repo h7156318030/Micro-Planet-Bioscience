@@ -472,6 +472,18 @@ export const SKILLS_ZH: Record<string, SkillCopy> = {
     title: "靶点与适应症尽职调查全景档案（遗传、临床与药理）",
     description: "并行整合 OpenTargets/ClinVar/gnomAD 遗传证据、ClinicalTrials.gov 临床管线、ChEMBL/openFDA 药理数据与 DOI 核验文献，输出结构化靶点决策档案。",
   },
+  "office-docx-pro": {
+    title: "专业 Word 文档编排与 OOXML 无损修订（.docx）",
+    description: "基于 python-docx 与最小范围 OOXML 规范创建、修订与校验复杂 Word 科研文稿与报告，完整保留样式、表格、批注与修订结构。",
+  },
+  "office-pptx-pro": {
+    title: "科研与汇报级 PowerPoint 演示文稿生成（.pptx）",
+    description: "基于 python-pptx 构建 16:9 高颜值科研组会与管线汇报 PPT，自动嵌入 300 DPI 高清图表、保留模板母版并做防重叠排版校验。",
+  },
+  "office-xlsx-pro": {
+    title: "公式校验级 Excel 分析工作簿构建（.xlsx）",
+    description: "基于 openpyxl / XlsxWriter 构建多工作表科研与数据提取工作簿，内置动态 Excel 公式、条件格式、嵌入式图表与独立重算校验。",
+  },
   "referee-review-prose": {
     title: "审稿人级文献综合综述与学术润色（引文图谱 + 撤稿核验）",
     description: "采用渐进式检索（轻量初检→双向引文图谱扩展→批量 DOI 撤稿核验→PDF 按章节精读），撰写逻辑连贯的审稿人级分析性学术综述。",

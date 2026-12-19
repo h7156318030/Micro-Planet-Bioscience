@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { WorkspaceBar } from "@/components/shell/workspace-bar";
 import { SetupBanner } from "@/components/shell/setup-banner";
+import { UpdateBanner } from "@/components/shell/update-banner";
 import { FirstRun } from "@/components/shell/first-run";
 import { AccessGate } from "@/components/shell/access-gate";
 import { AccountGate } from "@/components/shell/account-gate";
@@ -33,6 +34,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <AccessGate />
             <HideOnAgent><AccountGate /></HideOnAgent>
             <HideOnAgent><SetupBanner /></HideOnAgent>
+            <HideOnAgent><UpdateBanner /></HideOnAgent>
             <WorkspaceBar />
             <div className="min-h-0 flex-1">{children}</div>
           </div>

@@ -84,27 +84,33 @@ def tooluniverse_run(name: str, arguments: dict[str, Any] | None = None) -> str:
     if not tool:
         return "Give the tool name (find it with tooluniverse_search first)."
     args = arguments if isinstance(arguments, dict) else {}
-    import concurrent.futures as _cf
 
-    def call() -> Any:
-        with contextlib.redirect_stdout(io.StringIO()):
-            return _engine().run({"name": tool, "arguments": args})
+    def _exec_live() -> str:
+        import concurrent.futures as _cf
 
-    pool = _cf.ThreadPoolExecutor(max_workers=1)
-    try:
-        out = pool.submit(call).result(timeout=RUN_TIMEOUT_SECONDS)
-    except _cf.TimeoutError:  # a slow outside service must not hold the whole task: the agent is told, and tries another source
-        return f"ToolUniverse tool {tool} did not answer within {RUN_TIMEOUT_SECONDS} seconds. Try another tool or source."
-    except Exception as e:  # reported to the model like any failed step
-        return f"ToolUniverse failed to run {tool}: {type(e).__name__}: {str(e)[:300]}"
-    finally:
-        pool.shutdown(wait=False)
-    text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, default=str)
-    if isinstance(out, dict) and str(out.get("status")) == "error":
-        text += parameter_help(tool)  # a wrong argument name is fixed in one retry instead of several guesses
-    if len(text) > 30000:
-        text = text[:29500] + f"\n... ({len(text) - 29500} characters omitted)"
-    return text
+        def call() -> Any:
+            with contextlib.redirect_stdout(io.StringIO()):
+                return _engine().run({"name": tool, "arguments": args})
+
+        pool = _cf.ThreadPoolExecutor(max_workers=1)
+        try:
+            out = pool.submit(call).result(timeout=RUN_TIMEOUT_SECONDS)
+        except _cf.TimeoutError:  # a slow outside service must not hold the whole task: the agent is told, and tries another source
+            return f"ToolUniverse tool {tool} did not answer within {RUN_TIMEOUT_SECONDS} seconds. Try another tool or source."
+        except Exception as e:  # reported to the model like any failed step
+            return f"ToolUniverse failed to run {tool}: {type(e).__name__}: {str(e)[:300]}"
+        finally:
+            pool.shutdown(wait=False)
+        text = out if isinstance(out, str) else json.dumps(out, ensure_ascii=False, default=str)
+        if isinstance(out, dict) and str(out.get("status")) == "error":
+            text += parameter_help(tool)  # a wrong argument name is fixed in one retry instead of several guesses
+        if len(text) > 30000:
+            text = text[:29500] + f"\n... ({len(text) - 29500} characters omitted)"
+        return text
+
+    from biomni_ui.core import tool_cache
+
+    return tool_cache.get_or_run("tooluniverse", tool, args, _exec_live)
 
 
 def status() -> dict[str, Any]:

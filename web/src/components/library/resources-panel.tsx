@@ -6,6 +6,7 @@ import { useI18n } from "@/lib/i18n";
 import { cardBox, inputCls } from "@/components/settings/ui";
 import { MountGrid, type MountItem } from "@/components/library/mount-grid";
 import { SoftwareList } from "@/components/library/software-list";
+import { OptionalCard } from "@/components/settings/optional-card";
 import { ToolUniverseCard } from "@/components/conversation/tooluniverse-card";
 import { ToolExtensions } from "@/components/library/tool-extensions";
 
@@ -134,6 +135,7 @@ export function ResourcesPanel() {
               {tabs}
               <input value={query} onChange={(e) => setQuery(e.target.value)} placeholder={t("Search")} aria-label={t("Search")} className={`${inputCls} ml-auto !w-56`} />
             </div>
+            <OptionalCard />
             {resources && !resources.ready && <p className="text-sm text-soft">{t("The agent is still loading; refresh this page shortly.")}</p>}
             <p className="text-xs text-soft">{t("Python / R / command-line software the agent can use when writing code")}</p>
             {resources?.ready && <SoftwareList libraries={resources.libraries} data={resources.data} query={query} onChanged={loadResources} />}

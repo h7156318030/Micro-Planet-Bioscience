@@ -278,10 +278,10 @@ export function SettingsShell({
                 <p className="px-2 text-sm text-soft">{t("No settings match your search.")}</p>
               ) : (
                 <ul className="space-y-0.5">
-                  {hits.map((h) => {
+                  {hits.map((h, idx) => {
                     const sectionName = t(labelOf(h.section) ?? h.section);
                     return (
-                      <li key={`${h.section}:${h.tab ?? ""}`}>
+                      <li key={`${h.section}:${h.tab ?? ""}:${h.label}:${idx}`}>
                         <button type="button" onClick={() => go(h.section, h.tab)} className="w-full rounded-lg px-2.5 py-1.5 text-left text-sm text-soft hover:bg-card hover:text-ink">
                           <span className="block text-ink">{t(h.tab ? h.label : (labelOf(h.section) ?? h.section))}</span>
                           {h.tab && (
