@@ -40,6 +40,21 @@ def get_app_store():
     return app_store.listing()
 
 
+@router.post("/api/store/probe")
+def probe_app_store():
+    from biomni_ui.connect import app_store
+
+    return app_store.probe_all()
+
+
+@router.post("/api/store/connect-free")
+def connect_free_mcp_servers(request: Request):
+    from biomni_ui.connect import app_store
+
+    redirect = str(request.base_url).rstrip("/") + "/api/mcp/oauth/callback"
+    return app_store.connect_zero_auth_all(redirect)
+
+
 class StoreConnectIn(BaseModel):
     key: str = Field(default="", max_length=500)  # for an app that takes a key the vendor gives; kept in the encrypted secrets store
 

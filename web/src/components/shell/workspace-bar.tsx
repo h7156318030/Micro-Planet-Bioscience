@@ -15,7 +15,6 @@ const MODULES: Module[] = [
   { id: "library", icon: "papers", label: "Library", match: (p) => p.startsWith("/knowledge") || p.startsWith("/papers") || p.startsWith("/library"), href: () => "/knowledge" },
   { id: "resources", icon: "resources", label: "Resource center", match: (p) => p.startsWith("/skills") || p.startsWith("/apps") || p.startsWith("/local-apps") || p.startsWith("/mounts"), href: () => "/mounts" },
   { id: "schedules", icon: "schedules", label: "Schedules", match: (p) => p.startsWith("/schedules"), href: () => "/schedules" },
-  { id: "compute", icon: "compute", label: "Compute", match: (p) => p.startsWith("/pipelines"), href: () => "/settings?section=compute" },
 ];
 
 /**

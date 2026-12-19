@@ -165,3 +165,95 @@ def connect(entry_id: str, redirect_uri: str, key: str = "") -> dict[str, Any]:
     if mcp_oauth.configured(entry_id):
         return {"status": "sign_in", "url": mcp_oauth.start(entry_id, redirect_uri), "message": ""}
     return {"status": "needs_client", "message": e.get("note", "") or "This server needs an app or client set up first."}
+
+
+def probe_entry(entry: dict[str, Any], timeout: float = 6.0) -> dict[str, Any]:
+    """Live-probe one remote MCP endpoint to verify real reachability & auth mode (Zero-Facade Policy)."""
+    import time
+    import httpx
+
+    url = str(entry.get("url") or "")
+    auth = str(entry.get("auth") or "none")
+    t0 = time.perf_counter()
+    try:
+        with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+            if auth == "none":
+                r = client.post(
+                    url,
+                    json={
+                        "jsonrpc": "2.0",
+                        "id": 1,
+                        "method": "initialize",
+                        "params": {
+                            "protocolVersion": "2024-11-05",
+                            "capabilities": {},
+                            "clientInfo": {"name": "mpb-probe", "version": "0.2.1"},
+                        },
+                    },
+                    headers={"Content-Type": "application/json", "Accept": "application/json, text/event-stream"},
+                )
+                ms = round((time.perf_counter() - t0) * 1000.0, 1)
+                return {
+                    "id": entry["id"],
+                    "auth": auth,
+                    "reachable": r.status_code == 200,
+                    "status": "verified_live" if r.status_code == 200 else "unreachable",
+                    "http_status": r.status_code,
+                    "latency_ms": ms,
+                }
+            r = client.get(url, headers={"Accept": "application/json"})
+            ms = round((time.perf_counter() - t0) * 1000.0, 1)
+            alive = r.status_code in (200, 401, 403, 405)
+            st = "key_required" if auth == "key" else "auth_required"
+            return {
+                "id": entry["id"],
+                "auth": auth,
+                "reachable": alive,
+                "status": st if alive else "unreachable",
+                "http_status": r.status_code,
+                "latency_ms": ms,
+            }
+    except Exception as ex:
+        ms = round((time.perf_counter() - t0) * 1000.0, 1)
+        return {
+            "id": entry["id"],
+            "auth": auth,
+            "reachable": False,
+            "status": "unreachable",
+            "http_status": 0,
+            "latency_ms": ms,
+            "error": type(ex).__name__,
+        }
+
+
+def probe_all(timeout: float = 6.0) -> dict[str, Any]:
+    """Concurrently probe every MCP App Store endpoint and return real reachability truth metrics."""
+    import concurrent.futures
+
+    entries = catalog()["entries"]
+    results: list[dict[str, Any]] = []
+    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as pool:
+        results = list(pool.map(lambda e: probe_entry(e, timeout=timeout), entries))
+    live_free = sum(1 for r in results if r["auth"] == "none" and r["reachable"])
+    reachable = sum(1 for r in results if r["reachable"])
+    return {
+        "total": len(results),
+        "reachable": reachable,
+        "verified_zero_auth_live": live_free,
+        "results": results,
+    }
+
+
+def connect_zero_auth_all(redirect_uri: str = "http://127.0.0.1:8765/api/mcp/oauth/callback") -> dict[str, Any]:
+    """One-click connect all verified zero-auth biomedical MCP servers (Open Targets, PubMed, bioRxiv, ClinicalTrials, ChEMBL)."""
+    results = []
+    for e in catalog()["entries"]:
+        if e.get("auth") != "none":
+            continue
+        res = connect(e["id"], redirect_uri)
+        results.append({"id": e["id"], "name": e["name"], **res})
+    return {
+        "total": len(results),
+        "connected": sum(1 for r in results if r.get("status") == "connected"),
+        "results": results,
+    }

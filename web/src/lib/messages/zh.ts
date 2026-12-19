@@ -5038,4 +5038,14 @@ export const zh: Record<string, string> = {
   "Rolled back": "已回滚至上一版本",
   "Show the tool list ({n} tools)": "展开工具列表（共 {n} 项工具）",
   "Single-cell RNA-seq (Scanpy/AnnData), bulk RNA-seq DESeq2 (PyDESeq2), pathway enrichment (GSEApy), molecular chemistry (RDKit), MyGene, and PCR primer design.": "单细胞转录组（Scanpy/AnnData）、Bulk RNA-seq 差异表达（PyDESeq2）、通路富集（GSEApy）、化学信息学（RDKit）、MyGene 与 PCR 引物设计。",
+  // M0/M1 Zero-Facade & Truth Matrix
+  "Offline — backend unreachable": "离线 — 后端未连接",
+  "Live-probe all MCPs": "实时探测全部 MCP",
+  "Probing…": "正在探测…",
+  "Connect 5 free bio MCPs": "一键直连 5 大免费科研 MCP",
+  "Live probe complete: {live}/5 zero-auth bio MCPs online · {reach}/{total} reachable": "实测完成：{live}/5 免费科研 MCP 在线 · {reach}/{total} 端点可达",
+  "Connected {n}/{total} zero-auth biomedical MCP servers.": "已成功直连并启用 {n}/{total} 个免费生物医学 MCP 服务。",
+  "auth_required": "需 OAuth 授权",
+  "key_required": "需填密钥",
+  "unreachable": "暂不可达",
 };

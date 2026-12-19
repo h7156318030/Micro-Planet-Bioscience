@@ -1,0 +1,27 @@
+# Micro-Planet Bioscience — Autonomous Progress Ledger (`v0.2.1`, M0 → M10)
+
+Branch: `feature/v0.2.1` (local only — GitHub push & Release held pending user approval).
+
+## Measured Baseline (2026-12-18)
+- `biomni/version.py`: `0.0.8` (`59` legacy LangChain imports, `10` `claude-3-*`, `66` sync `requests`)
+- `import biomni_ui.server`: `4,222.7 ms` (`484` routes in `server.py` = `8,104` lines)
+- `BIOMNI_UI_WORKERS` default: `10` (~0.5 GB each)
+- `biomni_tools`: `288` total (`223` available, `12` conditional, `38` unimportable, `8` not-found, `6` restricted, `1` missing-deps)
+- MCP App Store: `25` entries (`5` zero-auth live HTTP 200 verified, `16` OAuth DCR, `4` API key; `0` pre-connected)
+- `community_connectors.json`: `0` items
+- `src-tauri/`: `0.2.0`, `csp: null`
+
+## Milestone Status
+- [x] **Prior v0.2.1 Base (`d841954`)**: HTTP TTL cache, 38 fast connectors (`1499×`), Exa, `Jev` 4-way screening, 80/20 freeze, PDF section reader, kernel guards, reviewer loop, provenance DAG, execution ports, 3 publication skills, 2-round QA.
+- [x] **Prior Phase A (`d16b432`)**: 180-day offline grace, autonomous auto-updater + WAL backup + NSIS triple Junctions, full-ecosystem tool cache gateway (`biomni`/`tooluniverse`/`mcp`), 5 scientific packs + background `uv` bootstrap, 5 CLI 1-click installers, 3 Office Pro skills, 2-round QA.
+- [ ] **M0 — Zero-Facade Reality Check**: in progress (quarantining 53 unusable `biomni_tools`, live MCP probe + 1-click connect 5 free bio MCPs, `ffmpeg` CLI entry, `system_v2` truth-matrix router).
+- [ ] **M1 — Slim & Stop Bleeding**: in progress (removed Compute stub from primary nav, elastic workers `10 -> 0`, deleted orphaned `research-video-dialog.tsx`, `/apps` redirect, honest `/agent` offline indicator).
+- [ ] **M2 — Cold-Start Optimization & `biomni 0.0.8` Debt Cleanup**: pending.
+- [ ] **M3 — Live Progressive Skill/Connector Routing & Runtime Auto-Install**: pending.
+- [ ] **M4 — Knowledge Base Redesign, AI Autodiscover & Hybrid FTS5+Vector Memory**: pending.
+- [ ] **M5 — Proactive Agent Session Bridge, Watchers & Goal Mode**: pending.
+- [ ] **M6 — BFTS Hypothesis Tree & VLM Figure-Critic Loop**: pending.
+- [ ] **M7 — 2026 Bio-Model Hub (Boltz-2, AF3, AlphaGenome, Evo 2, ESM3, TxGemma, Cell2Sentence)**: pending.
+- [ ] **M8 — Marimo, Typst, MolViewSpec 3D, RO-Crate, MCP Apps (`ui://`), A2A Agent Card**: pending.
+- [ ] **M9 — CI Workflow, Existing Test Audit, Optional `Biomni-Eval1` Dev Script & `zh.ts` Split**: pending.
+- [ ] **M10 — Security/CSP Hardening, Resilience Tests & Tauri 2.0 Readiness**: pending.

@@ -4,12 +4,15 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import {
   addMcp,
   connectAppStore,
+  connectFreeMcpServers,
   getAppStore,
+  probeAppStore,
   setMcpEnabled,
   testMcp,
   type AppStore,
   type AppStoreItem,
   type AppStoreSource,
+  type McpProbeResult,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { btnSmall, cardBox, chipBox, chipWarn, inputCls } from "@/components/settings/ui";
@@ -172,6 +175,10 @@ export function AppStorePanel() {
   const [busy, setBusy] = useState<string | null>(null);
   const [msg, setMsg] = useState<Record<string, string>>({});
   const [keys, setKeys] = useState<Record<string, string>>({});
+  const [probing, setProbing] = useState(false);
+  const [connectingFree, setConnectingFree] = useState(false);
+  const [probeMap, setProbeMap] = useState<Record<string, McpProbeResult>>({});
+  const [probeSummary, setProbeSummary] = useState("");
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(() => {
@@ -237,23 +244,81 @@ export function AppStorePanel() {
           {t("Refresh")}
         </button>
       </div>
-      <div className="flex flex-wrap gap-2" role="tablist">
-        {(["app", "database"] as const).map((k) => (
+      <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap gap-2" role="tablist">
+          {(["app", "database"] as const).map((k) => (
+            <button
+              key={k}
+              type="button"
+              role="tab"
+              aria-selected={kind === k}
+              onClick={() => {
+                setKind(k);
+                setCategory("");
+              }}
+              className={`rounded-md border px-3 py-1.5 text-sm ${kind === k ? "border-accent bg-accent-soft text-accent" : "border-line text-soft hover:border-accent"}`}
+            >
+              {k === "app" ? t("Apps") : t("Databases and literature")}
+            </button>
+          ))}
+        </div>
+        <div className="ml-auto flex flex-wrap items-center gap-2">
           <button
-            key={k}
             type="button"
-            role="tab"
-            aria-selected={kind === k}
-            onClick={() => {
-              setKind(k);
-              setCategory("");
+            disabled={probing}
+            onClick={async () => {
+              setProbing(true);
+              setProbeSummary("");
+              try {
+                const res = await probeAppStore();
+                const map: Record<string, McpProbeResult> = {};
+                for (const r of res.results) map[r.id] = r;
+                setProbeMap(map);
+                setProbeSummary(
+                  t("Live probe complete: {live}/5 zero-auth bio MCPs online · {reach}/{total} reachable", {
+                    live: res.verified_zero_auth_live,
+                    reach: res.reachable,
+                    total: res.total,
+                  }),
+                );
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setProbing(false);
+              }
             }}
-            className={`rounded-md border px-3 py-1.5 text-sm ${kind === k ? "border-accent bg-accent-soft text-accent" : "border-line text-soft hover:border-accent"}`}
+            className={btnSmall}
           >
-            {k === "app" ? t("Apps") : t("Databases and literature")}
+            {probing ? t("Probing…") : t("Live-probe all MCPs")}
           </button>
-        ))}
+          <button
+            type="button"
+            disabled={connectingFree}
+            onClick={async () => {
+              setConnectingFree(true);
+              setProbeSummary("");
+              try {
+                const res = await connectFreeMcpServers();
+                setProbeSummary(
+                  t("Connected {n}/{total} zero-auth biomedical MCP servers.", {
+                    n: res.connected,
+                    total: res.total,
+                  }),
+                );
+                await load();
+              } catch (e) {
+                setError(e instanceof Error ? e.message : String(e));
+              } finally {
+                setConnectingFree(false);
+              }
+            }}
+            className={`${btnSmall} border-accent/50 bg-accent-soft text-accent`}
+          >
+            {connectingFree ? t("Connecting…") : t("Connect 5 free bio MCPs")}
+          </button>
+        </div>
       </div>
+      {probeSummary && <p className="rounded-md border border-emerald-500/30 bg-emerald-500/5 px-3 py-1.5 text-xs text-ink">{probeSummary}</p>}
       <div className="flex flex-wrap gap-1.5">
         <button
           type="button"
@@ -320,7 +385,26 @@ export function AppStorePanel() {
             <div key={item.id} className={`space-y-2 ${cardBox}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
-                  <div className="text-sm font-medium">{item.name}</div>
+                  <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
+                    <span>{item.name}</span>
+                    {probeMap[item.id] && (
+                      <span
+                        className={`rounded-full px-1.5 py-0.5 text-[10px] font-normal ${
+                          probeMap[item.id].status === "verified_live"
+                            ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
+                            : probeMap[item.id].reachable
+                              ? "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                              : "bg-red-500/15 text-red-700 dark:text-red-300"
+                        }`}
+                      >
+                        {probeMap[item.id].status === "verified_live"
+                          ? `● ${probeMap[item.id].latency_ms}ms`
+                          : probeMap[item.id].reachable
+                            ? `${t(probeMap[item.id].status)} · ${probeMap[item.id].latency_ms}ms`
+                            : t("unreachable")}
+                      </span>
+                    )}
+                  </div>
                   <div className="truncate text-xs text-soft">
                     {item.vendor} · {item.description}
                   </div>

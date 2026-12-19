@@ -20,8 +20,6 @@ const NAV: { id: string; href: string; icon: IconName; label: string }[] = [
   { id: "library", href: "/knowledge", icon: "papers", label: "Library" },
   { id: "resources", href: "/mounts", icon: "resources", label: "Resource center" },
   { id: "schedules", href: "/schedules", icon: "schedules", label: "Schedules" },
-  // Compute: the machines and the job queue, in the settings' compute part (opened over the workspace)
-  { id: "compute", href: "/settings?section=compute", icon: "compute", label: "Compute" },
 ];
 
 /**

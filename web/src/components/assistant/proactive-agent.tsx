@@ -856,7 +856,14 @@ export function ProactiveAgent() {
   const working = busy || taskRunning || streaming;
   const paragraphs = (s: string) => s.split("\n\n").map((part) => t(part)).join("\n\n");
   const projectName = projectId === "quick" ? t("Quick tasks") : projectNames[projectId] || projectId;
-  const statusText = working ? t("Working…") : waiting > 0 ? t("{n} waiting for your OK", { n: waiting }) : t("Ready");
+  const offline = !view && Boolean(error);
+  const statusText = offline
+    ? t("Offline — backend unreachable")
+    : working
+      ? t("Working…")
+      : waiting > 0
+        ? t("{n} waiting for your OK", { n: waiting })
+        : t("Ready");
   // A suggestion is sent as it is written, or (when it starts a sentence the researcher completes) put into the box.
   const suggest = (s: Suggestion) => {
     if (s.prefill) {
@@ -952,7 +959,7 @@ export function ProactiveAgent() {
               {/* In the window of its own the title bar already says "Proactive agent": the header repeats neither the title nor a close button. */}
               {!standalone && <p className="text-sm font-semibold leading-tight">{t("Proactive agent")}</p>}
               <p className={`flex items-center gap-1.5 ${standalone ? "text-sm text-ink" : "mt-0.5 text-xs text-soft"}`}>
-                <span className={`size-1.5 shrink-0 rounded-full ${working ? "pulse bg-accent" : waiting > 0 ? "bg-warn" : "bg-accent/60"}`} aria-hidden="true" />
+                <span className={`size-1.5 shrink-0 rounded-full ${offline ? "bg-warn" : working ? "pulse bg-accent" : waiting > 0 ? "bg-warn" : "bg-accent/60"}`} aria-hidden="true" />
                 <span className="truncate" title={t("Current project: {project}", { project: projectName })}>
                   {projectName} · {statusText}
                 </span>

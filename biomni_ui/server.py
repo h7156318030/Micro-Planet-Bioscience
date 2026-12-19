@@ -458,7 +458,7 @@ async def lifespan(_app):
     environment.start()  # what this machine can run, measured in the background
     threading.Thread(target=_warm, daemon=True, name="warm-up").start()
     threading.Thread(target=_count_history, daemon=True, name="capability-history").start()  # once: the track record of what the agent used before it was kept
-    workers = int(os.getenv("BIOMNI_UI_WORKERS", "10") or 0)  # worker processes (about 0.5 GB each); with the server's own slot this many tasks plus one run at once
+    workers = int(os.getenv("BIOMNI_UI_WORKERS", "0") or 0)  # M1: elastic on-demand default (0 pre-spawned; saves up to ~5 GB idle RAM)
     if workers > 0 and not os.environ.get("BIOMNI_UI_WORKER"):
         manager.start_workers(workers, ROOT)
     threading.Thread(target=schedules.loop, args=(schedule_store, _start_scheduled, lambda: manager.agent_ready, schedule_stop), daemon=True, name="scheduler").start()
@@ -494,6 +494,7 @@ async def lifespan(_app):
 from biomni_ui.routes import mcp_store as mcp_store_routes  # noqa: E402
 from biomni_ui.routes import assistant as assistant_routes  # noqa: E402
 from biomni_ui.routes import inbox as inbox_routes  # noqa: E402
+from biomni_ui.routes import system_v2 as system_v2_routes  # noqa: E402
 app = FastAPI(title="Micro-Planet Bioscience API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origin_regex=WEB_ORIGIN_REGEX, allow_methods=["*"], allow_headers=["*"])
 
@@ -7336,6 +7337,7 @@ def search_tooluniverse(q: str = Query(default="", max_length=200), limit: int =
 
 
 app.include_router(inbox_routes.router)  # P6-1: the inbox and the memory passes (routes/inbox.py)
+app.include_router(system_v2_routes.router)  # M0/M2: modular truth-matrix & runtime routes
 
 
 class Rating(BaseModel):

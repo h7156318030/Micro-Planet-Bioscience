@@ -8,6 +8,7 @@ import { formatBytes } from "@/lib/format-bytes";
 import { useI18n } from "@/lib/i18n";
 import { PackageInstaller } from "@/components/settings/package-installer";
 import { PerfCard } from "@/components/settings/perf-card";
+import { NotebookResources } from "@/components/settings/notebook-resources";
 
 /** The end of a server log file, for finding out why something failed. Only log files in the data folder can be chosen. */
 function LogViewer() {
@@ -144,6 +145,7 @@ export function DiagnosticsSection() {
   return (
     <div className="space-y-4">
       <PerfCard />
+      <NotebookResources />
       <Card hint={t("Checks what this computer needs to run Micro-Planet Bioscience. Nothing here changes a setting.")}>
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-3">

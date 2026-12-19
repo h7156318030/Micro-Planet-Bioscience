@@ -20,7 +20,7 @@ from pathlib import Path
 from typing import Any
 
 HEALTH_FILE = Path(__file__).resolve().parent.parent.parent / "ui_data" / "tool_health.json"
-_BAD = ("restricted", "missing-deps", "not-found")  # tools that cannot run on this machine are not offered
+_BAD = ("restricted", "missing-deps", "not-found", "unimportable")  # M0 Zero-Facade: quarantine ALL non-runnable tools so find_tools/run_tool never waste turns
 _CACHE: list[dict[str, Any]] = []
 _LOCK = threading.Lock()
 OUTPUT_LIMIT = 30000
@@ -71,6 +71,28 @@ def _entry(d: dict[str, Any], module: str, status: str) -> dict[str, Any]:
         "name": d.get("name", ""), "import": module, "description": " ".join(str(d.get("description", "")).split()),
         "required": [(p.get("name"), p.get("type", "")) for p in d.get("required_parameters", [])],
         "optional": [(p.get("name"), p.get("type", ""), p.get("default")) for p in d.get("optional_parameters", [])], "status": status,
+    }
+
+
+def health_summary() -> dict[str, Any]:
+    """Structured truth summary of Biomni specialist tools (usable vs quarantined)."""
+    tools = catalog()
+    by_status: dict[str, int] = {}
+    quarantined: list[dict[str, str]] = []
+    for t in tools:
+        st = str(t.get("status") or "unknown")
+        by_status[st] = by_status.get(st, 0) + 1
+        if any(b in st for b in _BAD):
+            quarantined.append({"name": str(t.get("name") or ""), "module": str(t.get("import") or ""), "status": st})
+    total = len(tools)
+    q_count = len(quarantined)
+    return {
+        "total": total,
+        "usable": total - q_count,
+        "quarantined": q_count,
+        "usable_pct": round(100.0 * (total - q_count) / total, 1) if total else 0.0,
+        "by_status": by_status,
+        "quarantined_sample": quarantined[:25],
     }
 
 

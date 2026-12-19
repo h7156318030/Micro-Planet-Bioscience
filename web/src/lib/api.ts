@@ -1928,6 +1928,19 @@ export type AppStore = { checked_on: string; note: string; categories: { id: str
   sources: AppStoreSource[] };
 export type AppStoreConnect = { status: "connected" | "sign_in" | "needs_client" | "needs_key" | "failed"; url?: string; message: string };
 export const getAppStore = () => get<AppStore>("/api/store");
+export type McpProbeResult = {
+  id: string;
+  auth: string;
+  reachable: boolean;
+  status: "verified_live" | "auth_required" | "key_required" | "unreachable";
+  http_status: number;
+  latency_ms: number;
+  error?: string;
+};
+export const probeAppStore = () =>
+  send<{ total: number; reachable: number; verified_zero_auth_live: number; results: McpProbeResult[] }>("POST", "/api/store/probe", {});
+export const connectFreeMcpServers = () =>
+  send<{ total: number; connected: number; results: { id: string; name: string; status: string }[] }>("POST", "/api/store/connect-free", {});
 export const connectAppStore = (id: string, key = "") => send<AppStoreConnect>("POST", `/api/store/${id}/connect`, { key });
 export const checkPlugin = (id: string) => send<{ check: PluginCheck; plugins: PluginItem[] }>("POST", `/api/plugins/${id}/check`);
 
