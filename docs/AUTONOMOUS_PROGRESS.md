@@ -14,9 +14,9 @@ Branch: `feature/v0.2.1` (local only — GitHub push & Release held pending user
 ## Milestone Status
 - [x] **Prior v0.2.1 Base (`d841954`)**: HTTP TTL cache, 38 fast connectors (`1499×`), Exa, `Jev` 4-way screening, 80/20 freeze, PDF section reader, kernel guards, reviewer loop, provenance DAG, execution ports, 3 publication skills, 2-round QA.
 - [x] **Prior Phase A (`d16b432`)**: 180-day offline grace, autonomous auto-updater + WAL backup + NSIS triple Junctions, full-ecosystem tool cache gateway (`biomni`/`tooluniverse`/`mcp`), 5 scientific packs + background `uv` bootstrap, 5 CLI 1-click installers, 3 Office Pro skills, 2-round QA.
-- [ ] **M0 — Zero-Facade Reality Check**: in progress (quarantining 53 unusable `biomni_tools`, live MCP probe + 1-click connect 5 free bio MCPs, `ffmpeg` CLI entry, `system_v2` truth-matrix router).
-- [ ] **M1 — Slim & Stop Bleeding**: in progress (removed Compute stub from primary nav, elastic workers `10 -> 0`, deleted orphaned `research-video-dialog.tsx`, `/apps` redirect, honest `/agent` offline indicator).
-- [ ] **M2 — Cold-Start Optimization & `biomni 0.0.8` Debt Cleanup**: pending.
+- [x] **M0 — Zero-Facade Reality Check (`4775eb4`)**: quarantined 53 unusable `biomni_tools` (`235` usable), live MCP probe + 1-click connect 5 free bio MCPs, `ffmpeg` CLI entry, `system_v2` truth-matrix router.
+- [x] **M1 — Slim & Stop Bleeding (`4775eb4`)**: removed Compute stub from primary nav (mounted `<NotebookResources />` under Diagnostics), elastic workers `10 -> 0`, deleted orphaned `research-video-dialog.tsx`, `/apps` redirect, honest `/agent` offline indicator.
+- [x] **M2 — Cold-Start Optimization & `biomni 0.0.8` Debt Cleanup**: lazy-proxied `fast_tools` & `research`, moved background loops & warm pool into FastAPI `lifespan()` (`biomni_ui.server` self-import `1,027.7 ms → 726.7 ms` [-29%], cumulative `3,739.4 ms → 3,225.9 ms`, 0 background threads on import); eliminated all `10` hardcoded retired `claude-3-*` defaults in `biomni/` (replaced with configurable `BIOMNI_DEFAULT_MODEL` / `BIOMNI_DEFAULT_FAST_MODEL` defaulting to `claude-sonnet-4-5` / `claude-haiku-4-5`). Tests: `test_v021_m2` 2/2 PASS.
 - [ ] **M3 — Live Progressive Skill/Connector Routing & Runtime Auto-Install**: pending.
 - [ ] **M4 — Knowledge Base Redesign, AI Autodiscover & Hybrid FTS5+Vector Memory**: pending.
 - [ ] **M5 — Proactive Agent Session Bridge, Watchers & Goal Mode**: pending.

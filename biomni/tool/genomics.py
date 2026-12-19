@@ -466,7 +466,7 @@ def annotate_celltype_scRNA(
     data_info,
     data_lake_path,
     cluster="leiden",
-    llm="claude-3-5-sonnet-20241022",
+    llm="claude-sonnet-4-5",
     composition=None,
 ):
     """Annotate cell types based on gene markers and transferred labels using LLM.
@@ -479,7 +479,7 @@ def annotate_celltype_scRNA(
     - data_dir (str): Directory containing the data files
     - data_info (str): Information about the scRNA-seq data (e.g., "homo sapiens, brain tissue, normal")
     - data_lake_path (str): Path to the data lake
-    - llm (str): Language model instance for cell type prediction, such as 'claude-3-haiku-20240307'
+    - llm (str): Language model instance for cell type prediction, such as 'claude-haiku-4-5'
     - composition (pd.DataFrame, optional): Transferred cell type composition for each cluster
     Returns:
     - str: Steps performed and file paths where results were saved

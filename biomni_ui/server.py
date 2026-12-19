@@ -78,7 +78,7 @@ from pydantic import BaseModel, Field  # noqa: E402
 from typing import Any  # noqa: E402
 
 from biomni_ui.tools import agent_catalog, agent_retrieval  # noqa: E402
-from biomni_ui.agent import fast_tools, research, llm_guard, mentions  # noqa: E402
+from biomni_ui.agent import llm_guard, mentions  # noqa: E402
 from biomni_ui.models import provider_profiles, providers as ui_providers, catalog as ui_catalog
 from biomni_ui.tools import tool_health
 from biomni_ui.store import files, inventory
@@ -86,10 +86,12 @@ from biomni_ui.core import prefs as ui_prefs
 from biomni_ui.models.models import DEFAULT_EFFORT, EFFORTS, ModelStore  # noqa: E402
 from biomni_ui.agent import effort as effort_levels  # noqa: E402
 
-# Lazy proxies for modules that pull in langchain_core + langsmith (~700-2000ms on cold boot).
+# Lazy proxies for modules that pull in heavy transitive deps (~1-2.3s on cold boot).
 assist: Any = _LazyModule("biomni_ui.agent.assist")
 chatgpt_api: Any = _LazyModule("biomni_ui.models.chatgpt_api")
 _codex_llm_mod: Any = _LazyModule("biomni_ui.models.codex_llm")
+fast_tools: Any = _LazyModule("biomni_ui.agent.fast_tools")
+research: Any = _LazyModule("biomni_ui.agent.research")
 
 
 def ChatCodex(*args: Any, **kwargs: Any) -> Any:
@@ -147,28 +149,30 @@ if _upgrade["ran"]:
     print(f"data upgraded from schema {_upgrade['from']} to {_upgrade['to']} (backup: {_upgrade['backup']})", flush=True)
 store = Store(ROOT / "ui_data" / "biomni_ui.db", mark_interrupted=(__name__ == "__main__"))  # only the running server marks interrupted tasks (see store.py)
 skills = SkillStore(ROOT / "skills", ROOT / "ui_data" / "skills_state.json")
-if not (os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKGROUND")):  # the consolidation pass runs in the server, not in a worker process
+schedule_store = schedules.ScheduleStore(ROOT / "ui_data" / "schedules.json")
+schedule_stop = threading.Event()
+retention_stop = threading.Event()  # S6-3: archives conversations older than the setting in Settings → Personalisation
+
+
+def _start_background_services() -> None:
+    """Start background loops & warm pool inside lifespan so importing server.py stays fast and side-effect-free."""
+    if os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKGROUND"):
+        return
     from biomni_ui.agent import dream as _dream
     from biomni_ui.tools import pykernel as _pykernel
 
     _dream.start_schedule(skills, lambda: manager.agent().llm if manager.agent_ready else None)
     _pykernel.start_warm_pool()  # pre-warm one standby Python kernel in the background for < 20ms first-step startup
-schedule_store = schedules.ScheduleStore(ROOT / "ui_data" / "schedules.json")
-if not (os.environ.get("BIOMNI_UI_WORKER") or os.environ.get("BIOMNI_UI_NO_BACKGROUND")):  # the inbox checks run in the server, next to the schedules
     from biomni_ui.automation import proactive as _proactive
 
     _proactive.start_loop(schedule_store)
     from biomni_ui.agent import idle as _idle
 
-    _idle.set_file_source(lambda pid: _project_file_source(pid))  # the project file index reads the project's files (see idle.py)
-    _idle.start_loop(lambda: _proactive_llm())  # the proactive agent's background work, on the 主动模型 role (see idle.py)
+    _idle.set_file_source(lambda pid: _project_file_source(pid))
+    _idle.start_loop(lambda: _proactive_llm())
     from biomni_ui.agent import assistant as _assistant_summary
 
-    # The agent's own second report of a finished task, on the 主动模型. Set only where the background work runs (not in tests, not in the workers): a test that
-    # imports this module must never call a model.
     _assistant_summary.SUMMARIZER = lambda title, answer, state: assist.report(_proactive_llm(), title, answer, state)
-schedule_stop = threading.Event()
-retention_stop = threading.Event()  # S6-3: archives conversations older than the setting in Settings → Personalisation
 
 
 def _make_agent():
@@ -448,6 +452,8 @@ def _count_history() -> None:
 
 @asynccontextmanager
 async def lifespan(_app):
+    # Start background loops & warm pool now (deferred from import time for fast cold boot & clean tests).
+    _start_background_services()
     # Build the agent in the background so the first task does not pay the start-up cost.
     catalog.warm()
     if not os.environ.get("BIOMNI_UI_WORKER"):

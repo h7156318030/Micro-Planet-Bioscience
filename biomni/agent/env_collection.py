@@ -16,7 +16,7 @@ class PaperTaskExtractor(base_agent):
 
     def __init__(
         self,
-        llm="claude-3-7-sonnet-20250219",
+        llm="claude-sonnet-4-5",
         cheap_llm=None,
         tools=None,
         chunk_size=4000,

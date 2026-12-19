@@ -4,7 +4,7 @@ from biomni.llm import get_llm
 
 
 class base_agent:
-    def __init__(self, llm="claude-3-haiku-20240307", cheap_llm=None, tools=None, temperature=0.7):
+    def __init__(self, llm="claude-haiku-4-5", cheap_llm=None, tools=None, temperature=0.7):
         self.tools = tools
         self.llm = get_llm(llm, temperature)
         if cheap_llm is None:
@@ -22,7 +22,7 @@ class base_agent:
 class FunctionGenerator(base_agent):
     """Agent that generates executable Python code scripts given a task description."""
 
-    def __init__(self, llm="claude-3-7-sonnet-20250219", cheap_llm=None, temperature=0.7):
+    def __init__(self, llm="claude-sonnet-4-5", cheap_llm=None, temperature=0.7):
         """Initialize the PaperTaskExtractor agent.
 
         Args:

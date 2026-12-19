@@ -56,7 +56,9 @@ def _query_llm_for_api(prompt, schema, system_template):
         model = default_config.llm
         api_key = default_config.api_key
     except ImportError:
-        model = "claude-3-5-haiku-20241022"
+        import os
+
+        model = os.getenv("BIOMNI_DEFAULT_FAST_MODEL", "claude-haiku-4-5")
         api_key = None
 
     try:

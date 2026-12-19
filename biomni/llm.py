@@ -46,9 +46,9 @@ def get_llm(
         if api_key is None:
             api_key = config.api_key or "EMPTY"
 
-    # Use defaults if still not specified
+    # Use defaults if still not specified (M2: replaced retired claude-3-* default)
     if model is None:
-        model = "claude-3-5-sonnet-20241022"
+        model = os.getenv("BIOMNI_DEFAULT_MODEL", "claude-sonnet-4-5")
     if temperature is None:
         temperature = 0.7
     if api_key is None:
