@@ -42,6 +42,8 @@ def is_protected(rel: Path) -> bool:
     """True for anything an update must leave alone: the user's data, environment, run records and secrets."""
     if rel.parts and rel.parts[0] in TOP_PROTECTED:
         return True
+    if len(rel.parts) >= 2 and rel.parts[0] == "skills" and rel.parts[1] in {"custom", "user", "local"}:
+        return True
     if any(part in ANY_DEPTH_PROTECTED for part in rel.parts):
         return True
     name = rel.name

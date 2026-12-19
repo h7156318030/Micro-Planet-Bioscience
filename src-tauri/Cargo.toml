@@ -1,6 +1,6 @@
 [package]
 name = "micro-planet-bioscience"
-version = "0.2.0"
+version = "0.2.1"
 description = "Micro-Planet Bioscience — Tauri v2 Rust Desktop Shell, Native Floating Orb & OS-Level System Operator"
 authors = ["Micro-Planet Bioscience"]
 edition = "2021"
