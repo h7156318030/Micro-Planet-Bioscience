@@ -5059,4 +5059,10 @@ export const zh: Record<string, string> = {
   "regulations": "法规",
   "protocols": "实验方案",
   "datasets": "数据集",
+  // M7 2026 Bio-Model Hub
+  "Bio-Models": "生物基座模型",
+  "2026 Bio-Model Hub": "2026 新一代生物基座模型枢纽",
+  "Zero-bloat adapters for structure, DNA, protein, therapeutics, and single-cell foundation models. No multi-GB weights bundled locally.": "轻量化适配器覆盖结构、DNA、蛋白质、药物发现与单细胞基座模型，绝不塞入数十 GB 本地权重。",
+  "endpoint_required": "需配置端点",
+  "Test connection": "测试连通性",
 };

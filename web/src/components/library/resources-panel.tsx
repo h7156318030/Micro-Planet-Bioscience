@@ -9,8 +9,9 @@ import { SoftwareList } from "@/components/library/software-list";
 import { OptionalCard } from "@/components/settings/optional-card";
 import { ToolUniverseCard } from "@/components/conversation/tooluniverse-card";
 import { ToolExtensions } from "@/components/library/tool-extensions";
+import { BioModelHub } from "@/components/library/bio-model-hub";
 
-type Tab = "tools" | "packages" | "extension";
+type Tab = "tools" | "packages" | "extension" | "biohub";
 
 /** The ready-made specialist functions (Biomni's, and ours) that the agent finds with find_tools and runs with run_tool: listed here so they can be read, searched and checked. */
 function FunctionList({ items }: { items: ResourceItem[] }) {
@@ -109,6 +110,7 @@ export function ResourcesPanel() {
       {pill("tools", t("Tools"), nBase)}
       {pill("packages", t("Packages"), resources?.libraries.filter((i) => i.installed !== false).length)}
       {pill("extension", t("Extension"), nExtension)}
+      {pill("biohub", t("Bio-Models"), 7)}
     </div>
   );
 
@@ -139,6 +141,12 @@ export function ResourcesPanel() {
             {resources && !resources.ready && <p className="text-sm text-soft">{t("The agent is still loading; refresh this page shortly.")}</p>}
             <p className="text-xs text-soft">{t("Python / R / command-line software the agent can use when writing code")}</p>
             {resources?.ready && <SoftwareList libraries={resources.libraries} data={resources.data} query={query} onChanged={loadResources} />}
+          </>
+        )}
+        {tab === "biohub" && (
+          <>
+            <div className="flex flex-wrap items-center gap-2">{tabs}</div>
+            <BioModelHub />
           </>
         )}
       </div>

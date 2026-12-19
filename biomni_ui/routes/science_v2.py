@@ -46,3 +46,22 @@ def api_science_figure_critic(body: dict[str, Any] = Body(...)) -> dict[str, Any
     if not path:
         raise HTTPException(status_code=400, detail="path is required")
     return figure_critic.inspect_figure(path, round_num=round_num)
+
+
+@router.get("/api/bio-hub")
+def api_bio_hub_list() -> dict[str, Any]:
+    from biomni_ui.models import bio_hub
+
+    items = bio_hub.list_models()
+    ready = sum(1 for m in items if m["status"] == "ready")
+    return {"models": items, "total": len(items), "ready": ready}
+
+
+@router.post("/api/bio-hub/{model_id}/probe")
+def api_bio_hub_probe(model_id: str) -> dict[str, Any]:
+    from biomni_ui.models import bio_hub
+
+    res = bio_hub.probe_model(model_id)
+    if res.get("status") == "not_found":
+        raise HTTPException(status_code=404, detail=res.get("error"))
+    return res

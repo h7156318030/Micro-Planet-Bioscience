@@ -2826,3 +2826,27 @@ export const kbHybridSearch = (query: string, includeSuperseded = false, limit =
     "/api/kb/hybrid-search",
     { query, include_superseded: includeSuperseded, limit },
   );
+
+/** v0.2.1 M7: 2026 Bio-Model Hub. */
+export type BioHubModel = {
+  id: string;
+  name: string;
+  modality: string;
+  provider: string;
+  description: string;
+  env_endpoint: string;
+  env_key: string;
+  docs_url: string;
+  capabilities: string[];
+  endpoint_configured: boolean;
+  key_configured: boolean;
+  status: string;
+  note: string;
+};
+export const getBioHubModels = () => get<{ models: BioHubModel[]; total: number; ready: number }>("/api/bio-hub");
+export const probeBioHubModel = (id: string) =>
+  send<{ ok: boolean; model_id: string; status: string; latency_ms?: number; http_status?: number; error?: string }>(
+    "POST",
+    `/api/bio-hub/${encodeURIComponent(id)}/probe`,
+    {},
+  );
