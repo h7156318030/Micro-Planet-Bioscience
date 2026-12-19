@@ -65,3 +65,45 @@ def api_bio_hub_probe(model_id: str) -> dict[str, Any]:
     if res.get("status") == "not_found":
         raise HTTPException(status_code=404, detail=res.get("error"))
     return res
+
+
+@router.get("/.well-known/agent.json")
+def api_a2a_agent_card() -> dict[str, Any]:
+    from biomni_ui.export import rocrate
+
+    return rocrate.a2a_agent_card()
+
+
+@router.post("/api/export/marimo")
+def api_export_marimo(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    from biomni_ui.export import marimo_export
+
+    src = marimo_export.build_marimo_notebook(str(body.get("title") or "Research Notebook"), list(body.get("cells") or []))
+    return {"filename": "notebook.py", "content": src}
+
+
+@router.post("/api/export/mvsj")
+def api_export_mvsj(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    from biomni_ui.export import molviewspec
+
+    try:
+        scene = molviewspec.build_mvsj_scene(
+            pdb_id=body.get("pdb_id"),
+            structure_url=body.get("structure_url"),
+            highlight_residues=list(body.get("highlight_residues") or []),
+            label=body.get("label"),
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e))
+    return scene
+
+
+@router.post("/api/export/rocrate")
+def api_export_rocrate(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    from biomni_ui.export import rocrate
+
+    return rocrate.build_rocrate_metadata(
+        name=str(body.get("name") or "Research Bundle"),
+        description=str(body.get("description") or ""),
+        files=list(body.get("files") or []),
+    )
