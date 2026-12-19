@@ -1295,6 +1295,15 @@ def system_prompt(style: str = "curl", catalog: str = "", subagents: bool = True
         text = without_subagents(text)
     if catalog:
         text += "\n\nSkill catalogue (each line is a name and its scope. Load the full manual with use_skill by id only when the task matches exactly and you cannot write a given API call or procedure; if it does not match, do not load it):\n" + catalog
+    if question:
+        try:
+            from biomni_ui.skills import skill_router as _sr
+
+            _routed = _sr.render_routed_context(question)
+            if _routed.get("prompt_snippet"):
+                text += "\n\n" + str(_routed["prompt_snippet"])
+        except Exception:
+            pass
     return text
 
 
@@ -3884,6 +3893,21 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     except Exception:
                         pass
                 emit({"type": "observation", "text": result, "files": made, "elapsed": round(time.time() - t0, 2), **({"receipt": receipt} if receipt else {})})
+                if "ModuleNotFoundError" in str(result or "") or "No module named" in str(result or ""):
+                    try:
+                        from biomni_ui.store import optional_packages as _opt_mp
+
+                        _mp_info = _opt_mp.detect_missing_pack(str(result or ""))
+                        if _mp_info:
+                            emit({
+                                "type": "notice",
+                                "kind": "missing_pack",
+                                "pack_id": _mp_info.get("pack_id"),
+                                "module": _mp_info.get("module"),
+                                "text": f"Missing package '{_mp_info.get('module')}' belongs to optional pack '{_mp_info.get('title', _mp_info.get('pack_id'))}'. Install it with one click in Skills -> Tools -> Packages.",
+                            })
+                    except Exception:
+                        pass
                 spill_result(cwd, fc.get("call_id"), result)
                 try:
                     from biomni_ui.agent import tool_results as _tr
