@@ -503,6 +503,7 @@ from biomni_ui.routes import inbox as inbox_routes  # noqa: E402
 from biomni_ui.routes import system_v2 as system_v2_routes  # noqa: E402
 from biomni_ui.routes import knowledge_v2 as knowledge_v2_routes  # noqa: E402
 from biomni_ui.routes import proactive_v2 as proactive_v2_routes  # noqa: E402
+from biomni_ui.routes import science_v2 as science_v2_routes  # noqa: E402
 app = FastAPI(title="Micro-Planet Bioscience API", lifespan=lifespan)
 app.add_middleware(CORSMiddleware, allow_origin_regex=WEB_ORIGIN_REGEX, allow_methods=["*"], allow_headers=["*"])
 
@@ -7348,6 +7349,7 @@ app.include_router(inbox_routes.router)  # P6-1: the inbox and the memory passes
 app.include_router(system_v2_routes.router)  # M0/M2: modular truth-matrix & runtime routes
 app.include_router(knowledge_v2_routes.router)  # M4: KB autodiscover & hybrid bi-temporal memory
 app.include_router(proactive_v2_routes.router)  # M5: live session bridge & folder watchers
+app.include_router(science_v2_routes.router)  # M6/M7/M8: BFTS, figure critic, bio-model hub, exports
 
 
 class Rating(BaseModel):
