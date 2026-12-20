@@ -19,8 +19,6 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Callable
 
-from biomni_ui import lit, web
-
 API = "https://clinicaltrials.gov/api/v2/studies"
 FIELDS = ("NCTId,BriefTitle,OverallStatus,Phase,LeadSponsorName,Condition,InterventionName,EnrollmentCount,StartDate,PrimaryCompletionDate,"
           "WhyStopped,HasResults,PrimaryOutcomeMeasure,OfficialTitle")
@@ -44,8 +42,24 @@ def subject_of(prompt: str) -> str:
     return " ".join(s.split())
 
 
+def _lit():
+    if "lit" not in globals():
+        from biomni_ui import lit as _m
+
+        globals()["lit"] = _m
+    return globals()["lit"]
+
+
+def _web():
+    if "web" not in globals():
+        from biomni_ui import web as _m
+
+        globals()["web"] = _m
+    return globals()["web"]
+
+
 def _search(params: dict[str, Any]) -> list[dict[str, Any]]:
-    data = lit._json(API, params={**params, "pageSize": 30, "format": "json", "fields": FIELDS})
+    data = _lit()._json(API, params={**params, "pageSize": 30, "format": "json", "fields": FIELDS})
     return data.get("studies", [])
 
 
@@ -180,7 +194,7 @@ def gather(question: str, llm, emit: Callable[[dict[str, Any]], None] = lambda e
     if not found[name] or re.search(r"[一-鿿]", name):
         # a Chinese name matches nothing in an English registry: find out what it is and what the registry calls it
         # (the plain name only: extra words drag the search engine towards unrelated pages)
-        web_text = step(f'web_search("{name}")', lambda: web.web_search(name, 8))
+        web_text = step(f'web_search("{name}")', lambda: _web().web_search(name, 8))
         info = resolve_aliases(llm, name, web_text)
         step(f'resolve_aliases("{name}")', lambda: f"{info.get('what', '')} (type: {info.get('kind')}); English names / codes: {', '.join(info['aliases']) or 'none'}")
         for alias in info["aliases"]:
@@ -188,7 +202,7 @@ def gather(question: str, llm, emit: Callable[[dict[str, Any]], None] = lambda e
                 run_query(alias)
     ctr_text = ""
     if re.search(r"[一-鿿]", name) or info["aliases"]:
-        ctr_text = step(f'web_search("{name} 临床试验 登记号")', lambda: web.web_search(f"{name} 临床试验 登记号", 6))
+        ctr_text = step(f'web_search("{name} 临床试验 登记号")', lambda: _web().web_search(f"{name} 临床试验 登记号", 6))
 
     if failed and all(n == 4 for n in failed.values()) and not any(found.values()):
         raise RegistryUnavailable("ClinicalTrials.gov did not respond")
@@ -257,3 +271,11 @@ def clinical_lookup(question: str) -> str:
 
 from biomni_ui.store import connectors as _connectors  # noqa: E402
 _connectors.guard(globals())  # the switch of each database connector is checked on every call
+
+
+def __getattr__(name: str) -> Any:
+    if name == "lit":
+        return _lit()
+    if name == "web":
+        return _web()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

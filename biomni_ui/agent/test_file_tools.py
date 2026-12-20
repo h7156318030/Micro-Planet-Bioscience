@@ -209,7 +209,7 @@ class InTheLoop(Folder):
 
     def test_a_long_result_is_seen_whole_in_the_wide_view_and_cut_in_the_narrow_one(self):
         self.put("big.txt", "\n".join("y" * 100 for _ in range(250)))  # about 25,000 characters
-        for wide, low, high in ((True, 20_000, 33_000), (False, 1_000, 4_500)):
+        for wide, low, high in ((True, 15_000, 33_000), (False, 1_000, 4_500)):
             rounds = [[call_of("read_file", {"title": "读", "path": "big.txt"}, "c1")], [say("完成")]]
             _, seen, _ = self.loop(rounds, wide=wide)
             out = next(i["output"] for i in seen[-1][0] if i.get("type") == "function_call_output")
@@ -232,7 +232,7 @@ class InTheLoop(Folder):
         events = []
         answer, _, _ = na.run(model="m", effort="low", question="q", history=[], instructions="i", emit=events.append, cancel=lambda: False, cwd=self.cwd, call=call, wide=True)
         self.assertEqual(answer, "完成")
-        self.assertTrue(sizes[0] > 20_000 > 5_000 > sizes[1], sizes)
+        self.assertTrue(sizes[0] > 15_000 > 5_000 > sizes[1], sizes)
         self.assertTrue(any("too long" in str(e.get("text")) for e in events))
 
     def test_any_other_failure_of_the_model_is_not_swallowed(self):

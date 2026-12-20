@@ -13,21 +13,36 @@ import time
 import xml.etree.ElementTree as ET
 from typing import Any
 
-import requests
-from requests.adapters import HTTPAdapter
-
+from biomni_ui.core import http_cache
 from biomni_ui.core import literature_access as _access
 
-def _make_session(trust_env: bool = True) -> requests.Session:
-    s = requests.Session()
-    s.trust_env = trust_env
-    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
-    s.mount("https://", adapter)
-    s.mount("http://", adapter)
-    return s
 
-_SESSION = _make_session(True)
-_DIRECT_SESSION = _make_session(False)
+class _RequestsCompat:
+    """Patch-friendly shim routing HTTP calls through the pooled httpx client."""
+
+    @property
+    def RequestException(self) -> tuple[type[BaseException], ...]:
+        import httpx
+
+        return (httpx.HTTPError, http_cache.ResearchHttpError, OSError)
+
+    @property
+    def HTTPError(self) -> tuple[type[BaseException], ...]:
+        import httpx
+        import requests as _real_requests
+
+        return (httpx.HTTPError, _real_requests.HTTPError, http_cache.ResearchHttpError)
+
+    @staticmethod
+    def get(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_get(url, **kwargs)
+
+    @staticmethod
+    def post(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_post(url, **kwargs)
+
+
+requests = _RequestsCompat()
 
 EUTILS = "https://eutils.ncbi.nlm.nih.gov/entrez/eutils/"
 OPENALEX = "https://api.openalex.org/"
@@ -38,11 +53,11 @@ MAX_GROUPS = 6
 MAX_PER_GROUP = 8
 
 
-_CACHE: dict[str, tuple[float, requests.Response]] = {}
+_CACHE: dict[str, tuple[float, Any]] = {}
 CACHE_SECONDS = 15 * 60
 
 
-def _get(url: str, **kw: Any) -> requests.Response:
+def _get(url: str, **kw: Any) -> Any:
     """GET with a short in-memory cache (the same search twice in a session costs nothing) and one retry on 429/5xx."""
     headers = kw.pop("headers", {})
     key = url + "?" + repr(sorted((kw.get("params") or {}).items()))
@@ -55,11 +70,8 @@ def _get(url: str, **kw: Any) -> requests.Response:
         return hit[1]
     r = None
     for attempt in range(2):
-        try:
-            r = _SESSION.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
-        except requests.RequestException:
-            r = _DIRECT_SESSION.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
-        if r.status_code in (429, 500, 502, 503) and attempt == 0:
+        r = requests.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
+        if getattr(r, "status_code", 200) in (429, 500, 502, 503) and attempt == 0:
             time.sleep(1.5)
             continue
         break

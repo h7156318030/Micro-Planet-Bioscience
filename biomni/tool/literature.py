@@ -2,12 +2,24 @@ import os
 import re
 import time
 from io import BytesIO
+from typing import Any
 from urllib.parse import urljoin
 
 import PyPDF2
-import requests
 from bs4 import BeautifulSoup
 from googlesearch import search
+
+
+def _http_get(url: str, **kwargs: Any) -> Any:
+    try:
+        from biomni_ui.core import http_cache
+
+        return http_cache.pooled_get(url, **kwargs)
+    except ImportError:
+        import httpx
+
+        with httpx.Client(follow_redirects=True, timeout=kwargs.pop("timeout", 30.0)) as client:
+            return client.get(url, **kwargs)
 
 
 def fetch_supplementary_info_from_doi(doi: str, output_dir: str = "supplementary_info"):
@@ -27,18 +39,18 @@ def fetch_supplementary_info_from_doi(doi: str, output_dir: str = "supplementary
     # CrossRef API to resolve DOI to a publisher page
     crossref_url = f"https://doi.org/{doi}"
     headers = {"User-Agent": "Mozilla/5.0"}
-    response = requests.get(crossref_url, headers=headers)
+    response = _http_get(crossref_url, headers=headers)
 
     if response.status_code != 200:
         log_message = f"Failed to resolve DOI: {doi}. Status Code: {response.status_code}"
         research_log.append(log_message)
         return {"log": research_log, "files": []}
 
-    publisher_url = response.url
+    publisher_url = str(response.url)
     research_log.append(f"Resolved DOI to publisher page: {publisher_url}")
 
     # Fetch publisher page
-    response = requests.get(publisher_url, headers=headers)
+    response = _http_get(publisher_url, headers=headers)
     if response.status_code != 200:
         log_message = f"Failed to access publisher page for DOI {doi}."
         research_log.append(log_message)
@@ -70,7 +82,7 @@ def fetch_supplementary_info_from_doi(doi: str, output_dir: str = "supplementary
     downloaded_files = []
     for link in supplementary_links:
         file_name = os.path.join(output_dir, link.split("/")[-1])
-        file_response = requests.get(link, headers=headers)
+        file_response = _http_get(link, headers=headers)
         if file_response.status_code == 200:
             with open(file_name, "wb") as f:
                 f.write(file_response.content)
@@ -310,7 +322,7 @@ def extract_url_content(url: str) -> str:
         Text content of the webpage
 
     """
-    response = requests.get(url, headers={"User-Agent": "Mozilla/5.0"})
+    response = _http_get(url, headers={"User-Agent": "Mozilla/5.0"})
 
     # Check if the response is in text format
     if "text/plain" in response.headers.get("Content-Type", "") or "application/json" in response.headers.get(
@@ -350,11 +362,13 @@ def extract_pdf_content(url: str) -> str:
         The extracted text content from the PDF
 
     """
+    import httpx
+
     try:
         # Check if the URL ends with .pdf
         if not url.lower().endswith(".pdf"):
             # If not, try to find a PDF link on the page
-            response = requests.get(url, timeout=30)
+            response = _http_get(url, timeout=30)
             if response.status_code == 200:
                 # Look for PDF links in the HTML content
                 pdf_links = re.findall(r'href=[\'"]([^\'"]+\.pdf)[\'"]', response.text)
@@ -370,7 +384,7 @@ def extract_pdf_content(url: str) -> str:
                     return f"No PDF file found at {url}. Please provide a direct link to a PDF file."
 
         # Download the PDF
-        response = requests.get(url, timeout=30)
+        response = _http_get(url, timeout=30)
 
         # Check if we actually got a PDF file (by checking content type or magic bytes)
         content_type = response.headers.get("Content-Type", "").lower()
@@ -397,7 +411,7 @@ def extract_pdf_content(url: str) -> str:
 
         return text
 
-    except requests.exceptions.RequestException as e:
+    except httpx.HTTPError as e:
         return f"Error downloading PDF: {str(e)}"
     except Exception as e:
         return f"Error extracting text from PDF: {str(e)}"

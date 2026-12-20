@@ -5,6 +5,12 @@ from pathlib import Path
 
 from biomni_ui.core import pdf_structure
 
+try:
+    import pymupdf  # noqa: F401
+    _HAS_PYMUPDF = True
+except ImportError:
+    _HAS_PYMUPDF = False
+
 TABLE = [["Group", "N", "Median OS (months)"], ["Treated", "120", "25.1"], ["Control", "118", "16.3"]]
 FILLER = ("Patients were followed from the date of diagnosis until death or the last contact. Hazard ratios were estimated with a Cox model "
           "adjusted for age, stage and treatment centre. ")
@@ -52,6 +58,7 @@ def make_paper(path: Path, with_caption: bool = True, two_columns: bool = True) 
     return path
 
 
+@unittest.skipUnless(_HAS_PYMUPDF, "pymupdf (_extra DLL) cannot load in this environment")
 class OnATwoColumnPaper(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -106,6 +113,7 @@ class OnATwoColumnPaper(unittest.TestCase):
         self.assertEqual(self.result["warnings"], [])
 
 
+@unittest.skipUnless(_HAS_PYMUPDF, "pymupdf (_extra DLL) cannot load in this environment")
 class OtherLayouts(unittest.TestCase):
     def setUp(self):
         self._tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
@@ -156,6 +164,7 @@ class OtherLayouts(unittest.TestCase):
         self.assertEqual(pdf_structure.extract(str(path))["tables"], [])
 
 
+@unittest.skipUnless(_HAS_PYMUPDF, "pymupdf (_extra DLL) cannot load in this environment")
 class Scoring(unittest.TestCase):
     """The evaluation script scores a paper against a hand-written answer, using the acceptance lines."""
 

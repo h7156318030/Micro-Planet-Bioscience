@@ -19,13 +19,15 @@ import tempfile
 import threading
 import time
 from pathlib import Path
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from biomni_ui.agent import effort as effort_levels
-from langchain_core.callbacks import CallbackManagerForLLMRun
-from langchain_core.language_models.chat_models import BaseChatModel
-from langchain_core.messages import AIMessage, BaseMessage
-from langchain_core.outputs import ChatGeneration, ChatResult
+
+if TYPE_CHECKING:
+    from langchain_core.callbacks import CallbackManagerForLLMRun
+    from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import AIMessage, BaseMessage
+    from langchain_core.outputs import ChatGeneration, ChatResult
 
 _ROLE_LABEL = {"system": "SYSTEM", "human": "USER", "ai": "ASSISTANT"}
 
@@ -231,92 +233,105 @@ def resolve_effort(effort: str | None) -> str:
     return effort_levels.floor(effort)  # a stored "low" is raised to the starting tier
 
 
-class ChatCodex(BaseChatModel):
-    model: str | None = None
-    timeout: int = 600
-    codex_bin: str | None = None
-    stop_sequences: list[str] | None = None
-    reasoning_effort: str = "high"  # low | medium | high | xhigh
+def _make_chat_codex_cls() -> type:
+    from langchain_core.callbacks import CallbackManagerForLLMRun
+    from langchain_core.language_models.chat_models import BaseChatModel
+    from langchain_core.messages import AIMessage, AIMessageChunk, BaseMessage
+    from langchain_core.outputs import ChatGeneration, ChatGenerationChunk, ChatResult
 
-    @property
-    def _llm_type(self) -> str:
-        return "codex-cli"
+    class ChatCodex(BaseChatModel):
+        model: str | None = None
+        timeout: int = 600
+        codex_bin: str | None = None
+        stop_sequences: list[str] | None = None
+        reasoning_effort: str = "high"  # low | medium | high | xhigh
 
-    def _run_once(self, exe: str, prompt: str) -> tuple[str, list[str]]:
-        """One `codex exec`. Returns (reply text, names of CLI-side tools it used)."""
-        with tempfile.TemporaryDirectory(prefix="biomni-codex-") as work:
-            out_file = Path(work) / "last.txt"
-            cmd = [
-                exe, "exec",
-                "--skip-git-repo-check", "--ephemeral",
-                "-s", "read-only",
-                "-C", work,
-                "--json",
-                "-o", str(out_file),
-            ]
-            cmd += ["-m", resolve_model(self.model), "-c", f'model_reasoning_effort="{resolve_effort(self.reasoning_effort)}"']
-            # Switch off the CLI's own tools so the model has to use Biomni's (measured: with these flags the run
-            # emits only agent_message items; without them it web-searches and skips the host's database tools).
-            cmd += ["-c", 'web_search="disabled"']
-            for feature in CLI_TOOL_FEATURES:
-                cmd += ["--disable", feature]
-            cmd.append("-")
-            proc = subprocess.run(
-                cmd,
-                input=prompt,
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                timeout=self.timeout,
-                env={**os.environ},
-            )
-            if not out_file.exists():
-                raise RuntimeError(explain_failure(proc.returncode, proc.stderr or "", proc.stdout or ""))
-            record_activity(proc.stdout or "")
-            return out_file.read_text(encoding="utf-8").strip(), cli_tool_uses(proc.stdout or "")
+        @property
+        def _llm_type(self) -> str:
+            return "codex-cli"
 
-    def _stream(self, messages: list[BaseMessage], stop: list[str] | None = None, run_manager: Any = None, **kwargs: Any):
-        """Token streaming when the ChatGPT backend is used (P1-1). The CLI path has no streaming: its whole reply comes as one piece."""
-        from langchain_core.messages import AIMessageChunk
-        from langchain_core.outputs import ChatGenerationChunk
+        def _run_once(self, exe: str, prompt: str) -> tuple[str, list[str]]:
+            """One `codex exec`. Returns (reply text, names of CLI-side tools it used)."""
+            with tempfile.TemporaryDirectory(prefix="biomni-codex-") as work:
+                out_file = Path(work) / "last.txt"
+                cmd = [
+                    exe, "exec",
+                    "--skip-git-repo-check", "--ephemeral",
+                    "-s", "read-only",
+                    "-C", work,
+                    "--json",
+                    "-o", str(out_file),
+                ]
+                cmd += ["-m", resolve_model(self.model), "-c", f'model_reasoning_effort="{resolve_effort(self.reasoning_effort)}"']
+                # Switch off the CLI's own tools so the model has to use Biomni's (measured: with these flags the run
+                # emits only agent_message items; without them it web-searches and skips the host's database tools).
+                cmd += ["-c", 'web_search="disabled"']
+                for feature in CLI_TOOL_FEATURES:
+                    cmd += ["--disable", feature]
+                cmd.append("-")
+                proc = subprocess.run(
+                    cmd,
+                    input=prompt,
+                    capture_output=True,
+                    text=True,
+                    encoding="utf-8",
+                    timeout=self.timeout,
+                    env={**os.environ},
+                )
+                if not out_file.exists():
+                    raise RuntimeError(explain_failure(proc.returncode, proc.stderr or "", proc.stdout or ""))
+                record_activity(proc.stdout or "")
+                return out_file.read_text(encoding="utf-8").strip(), cli_tool_uses(proc.stdout or "")
 
-        from biomni_ui.models import chatgpt_api
+        def _stream(self, messages: list[BaseMessage], stop: list[str] | None = None, run_manager: Any = None, **kwargs: Any):
+            """Token streaming when the ChatGPT backend is used (P1-1). The CLI path has no streaming: its whole reply comes as one piece."""
+            from biomni_ui.models import chatgpt_api
 
-        if chatgpt_api.is_logged_in():
-            yield from chatgpt_api.ChatCodexAPI(
-                model=self.model, timeout=self.timeout, reasoning_effort=self.reasoning_effort,
-                stop_sequences=self.stop_sequences,
-            )._stream(messages, stop, run_manager, **kwargs)
-            return
-        result = self._generate(messages, stop, run_manager, **kwargs)
-        yield ChatGenerationChunk(message=AIMessageChunk(content=str(result.generations[0].message.content)))
+            if chatgpt_api.is_logged_in():
+                yield from chatgpt_api.ChatCodexAPI(
+                    model=self.model, timeout=self.timeout, reasoning_effort=self.reasoning_effort,
+                    stop_sequences=self.stop_sequences,
+                )._stream(messages, stop, run_manager, **kwargs)
+                return
+            result = self._generate(messages, stop, run_manager, **kwargs)
+            yield ChatGenerationChunk(message=AIMessageChunk(content=str(result.generations[0].message.content)))
 
-    def _generate(
-        self,
-        messages: list[BaseMessage],
-        stop: list[str] | None = None,
-        run_manager: CallbackManagerForLLMRun | None = None,
-        **kwargs: Any,
-    ) -> ChatResult:
-        from biomni_ui.models import chatgpt_api
+        def _generate(
+            self,
+            messages: list[BaseMessage],
+            stop: list[str] | None = None,
+            run_manager: CallbackManagerForLLMRun | None = None,
+            **kwargs: Any,
+        ) -> ChatResult:
+            from biomni_ui.models import chatgpt_api
 
-        if chatgpt_api.is_logged_in():
-            # Preferred: the ChatGPT backend as a plain model (no CLI, so no plugins / MCP tools of its own).
-            return chatgpt_api.ChatCodexAPI(
-                model=self.model, timeout=self.timeout, reasoning_effort=self.reasoning_effort,
-                stop_sequences=self.stop_sequences,
-            )._generate(messages, stop, run_manager, **kwargs)
+            if chatgpt_api.is_logged_in():
+                # Preferred: the ChatGPT backend as a plain model (no CLI, so no plugins / MCP tools of its own).
+                return chatgpt_api.ChatCodexAPI(
+                    model=self.model, timeout=self.timeout, reasoning_effort=self.reasoning_effort,
+                    stop_sequences=self.stop_sequences,
+                )._generate(messages, stop, run_manager, **kwargs)
 
-        exe = self.codex_bin or shutil.which("codex")
-        if not exe:
-            raise RuntimeError("The codex command was not found. Install and log in to the Codex CLI first.")
+            exe = self.codex_bin or shutil.which("codex")
+            if not exe:
+                raise RuntimeError("The codex command was not found. Install and log in to the Codex CLI first.")
 
-        text, used = self._run_once(exe, render_prompt(messages))
-        if used:
-            # gpt-6-luna often searches the web itself instead of using the host's tools, even when told not to.
-            # Retrying does not change that (measured) and doubles the wait, so only record it; the answer's
-            # sources are checked against PubMed / Crossref / the page itself in the UI instead.
-            _log_violation(used)
+            text, used = self._run_once(exe, render_prompt(messages))
+            if used:
+                # gpt-6-luna often searches the web itself instead of using the host's tools, even when told not to.
+                # Retrying does not change that (measured) and doubles the wait, so only record it; the answer's
+                # sources are checked against PubMed / Crossref / the page itself in the UI instead.
+                _log_violation(used)
 
-        text = truncate_at_stop(text, [*(stop or []), *(self.stop_sequences or [])])
-        return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
+            text = truncate_at_stop(text, [*(stop or []), *(self.stop_sequences or [])])
+            return ChatResult(generations=[ChatGeneration(message=AIMessage(content=text))])
+
+    return ChatCodex
+
+
+def __getattr__(name: str) -> Any:
+    if name == "ChatCodex":
+        cls = _make_chat_codex_cls()
+        globals()["ChatCodex"] = cls
+        return cls
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")

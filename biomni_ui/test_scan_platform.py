@@ -8,11 +8,17 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-SPEC = importlib.util.spec_from_file_location("scan_platform", Path(__file__).resolve().parents[1] / "scripts" / "scan_platform.py")
-scan = importlib.util.module_from_spec(SPEC)
-SPEC.loader.exec_module(scan)
+_SCAN_PATH = Path(__file__).resolve().parents[1] / "scripts" / "scan_platform.py"
+if _SCAN_PATH.is_file():
+    SPEC = importlib.util.spec_from_file_location("scan_platform", _SCAN_PATH)
+    scan = importlib.util.module_from_spec(SPEC)
+    assert SPEC is not None and SPEC.loader is not None
+    SPEC.loader.exec_module(scan)
+else:
+    scan = None
 
 
+@unittest.skipUnless(scan is not None, "scripts/scan_platform.py is not present in this checkout")
 class Scan(unittest.TestCase):
     def test_the_source_has_no_undefined_names_or_redefinitions(self):
         found = scan.static_checks()

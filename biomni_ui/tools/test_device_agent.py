@@ -71,7 +71,14 @@ class Gate(unittest.TestCase):
 
 
 class Automatic(unittest.TestCase):
-    """The automatic mode cannot ask: browsing is allowed (the switch is the consent), sensitive steps and the computer are not."""
+    """The automatic mode cannot ask: browsing is allowed (the switch is the consent), sensitive steps and the computer are not (unless in `system` tier)."""
+
+    def setUp(self):
+        from biomni_ui.agent import action_rules
+
+        p = mock.patch.object(action_rules, "current_tier", return_value="auto")
+        p.start()
+        self.addCleanup(p.stop)
 
     def test_opening_reading_and_ordinary_clicks_are_allowed_without_asking(self):
         for tool in ("Browser: open pages on www.baidu.com", "Browser: use the page on www.baidu.com"):

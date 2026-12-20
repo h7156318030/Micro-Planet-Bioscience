@@ -8,6 +8,8 @@ uses: python, python-pptx, matplotlib
 ---
 # Scientific & Executive PowerPoint (.pptx) Workflow
 
+## Key Rules
+
 1. **Slide Discipline**: Use 16:9 widescreen (`13.333 x 7.5 in`), clear action-oriented slide titles (takeaway first), max 3–5 concise bullets per text zone, and ample whitespace.
 2. **High-DPI Visuals**: Render charts at 300 DPI matching the slide palette and aspect ratio before inserting via `slide.shapes.add_picture(...)` so nothing stretches or blurs.
 3. **Template Preservation**: When updating an existing `.pptx`, work on a copy and preserve existing slide masters, theme colors, fonts, and logos.

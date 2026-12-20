@@ -134,6 +134,8 @@ class RunnerBranches(unittest.TestCase):
         return m, Task("查王小明", "conv_branch_test")
 
     def _lane(self, inner, ran):
+        from biomni_ui.store import mounts
+
         m, task = self._manager()
         agent = type("A", (), {"llm": inner})()
 
@@ -141,9 +143,13 @@ class RunnerBranches(unittest.TestCase):
             ran.update(kw)
             return "答案。", [], 1
 
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch("biomni_ui.store.workdir.results_base", return_value=Path(d)), \
-                mock.patch.object(na, "run", side_effect=fake_run):
-            return m._native_lane(agent, task), task
+        token = mounts._active.set(None)
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch("biomni_ui.store.workdir.results_base", return_value=Path(d)), \
+                    mock.patch.object(na, "run", side_effect=fake_run):
+                return m._native_lane(agent, task), task
+        finally:
+            mounts._active.reset(token)
 
     def test_a_chat_completions_model_gets_the_loop_with_our_search_functions(self):
         from pydantic import SecretStr

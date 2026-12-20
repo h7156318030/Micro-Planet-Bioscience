@@ -4,11 +4,15 @@ import tempfile
 import unittest
 from pathlib import Path
 
-import pymupdf
+try:
+    import pymupdf
+    from biomni_ui.results import pdf_review as pr
+except ImportError:
+    pymupdf = None
+    pr = None
 
-from biomni_ui.results import pdf_review as pr
 
-
+@unittest.skipUnless(pymupdf is not None and pr is not None, "pymupdf (_extra DLL) cannot load in this environment")
 class Review(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)

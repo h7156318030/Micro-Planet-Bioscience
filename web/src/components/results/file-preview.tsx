@@ -12,16 +12,25 @@ import { ALIGNMENT_EXTS, AlignmentView, ImageWithSpots, NOTEBOOK_EXTS, NotebookV
 import { TRACK_EXTS, TrackView } from "@/components/results/tracks";
 import { CHEM_EXTS, MoleculesView } from "@/components/results/molecules";
 import { EDITABLE_EXTS, ManuscriptEditor } from "@/components/results/manuscript";
+import { MolViewSpecView } from "@/components/results/molviewspec-view";
+import { McpAppFileView } from "@/components/results/mcp-app-frame";
 
 /** Lets any artifact link in the page open the preview instead of a new tab. */
 export const PreviewContext = createContext<((a: Artifact) => void) | null>(null);
 export const usePreview = () => useContext(PreviewContext);
 
-type ViewerKind = "notebook" | "alignment" | "structure" | "track" | "chem";
+type ViewerKind = "notebook" | "alignment" | "structure" | "track" | "chem" | "molviewspec" | "mcpui";
+
+function isMcpUiArtifact(file: Artifact): boolean {
+  const lower = file.name.toLowerCase();
+  return lower.endsWith(".mcp-ui.html") || file.path.startsWith("ui://") || file.name.startsWith("ui://");
+}
 
 /** Which native view a result file gets, if any (components/results/). */
 function viewerKind(file: Artifact): ViewerKind | null {
+  if (isMcpUiArtifact(file)) return "mcpui";
   const ext = file.name.slice(file.name.lastIndexOf(".") + 1).toLowerCase();
+  if (ext === "mvsj") return "molviewspec";
   if (NOTEBOOK_EXTS.includes(ext)) return "notebook";
   if (ALIGNMENT_EXTS.includes(ext)) return "alignment";
   if (STRUCTURE_EXTS.includes(ext)) return "structure";
@@ -33,6 +42,10 @@ function viewerKind(file: Artifact): ViewerKind | null {
 /** The native view of a file. Keyed by the path, so a view never keeps the text of the file before it. */
 function NativeView({ kind, file }: { kind: ViewerKind; file: Artifact }) {
   switch (kind) {
+    case "mcpui":
+      return <McpAppFileView key={file.path} file={file} />;
+    case "molviewspec":
+      return <MolViewSpecView key={file.path} file={file} />;
     case "notebook":
       return <NotebookView key={file.path} file={file} />;
     case "alignment":
@@ -291,6 +304,8 @@ export function FilePreview({
             <div className="h-full min-h-[70vh] p-2">
               <PdfPane key={file.path} source={{ path: file.path }} viewerUrl={fileUrl(file.path)} title={file.name} fill />
             </div>
+          ) : isMcpUiArtifact(file) ? (
+            raw ? <TextBody file={file} /> : <McpAppFileView key={file.path} file={file} />
           ) : file.kind === "html" ? (
             <iframe src={fileUrl(file.path)} title={file.name} sandbox="" className="h-full min-h-[70vh] w-full bg-white" />
           ) : isSpreadsheet(file.name) || /\.(docx|docm)$/i.test(file.name) ? (

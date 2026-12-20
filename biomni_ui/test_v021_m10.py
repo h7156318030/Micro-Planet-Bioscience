@@ -23,6 +23,26 @@ class TestM10SecurityAndResilience(unittest.TestCase):
         self.assertIn("default-src 'self'", csp)
         self.assertIn("object-src 'none'", csp)
         self.assertIn("frame-ancestors 'none'", csp)
+
+        directives: dict[str, list[str]] = {}
+        for part in csp.split(";"):
+            tokens = part.strip().split()
+            if tokens:
+                directives[tokens[0]] = tokens[1:]
+        connect_tokens = directives.get("connect-src", [])
+        self.assertTrue(connect_tokens, "connect-src directive missing in Tauri CSP")
+        self.assertNotIn("https:", connect_tokens, "connect-src must be strictly loopback-only (no https:)")
+        self.assertNotIn("http:", connect_tokens, "connect-src must be strictly loopback-only (no http:)")
+        self.assertNotIn("*", connect_tokens, "connect-src must not allow wildcard *")
+        allowed_loopback = {
+            "'self'",
+            "http://127.0.0.1:*",
+            "http://localhost:*",
+            "ws://127.0.0.1:*",
+            "ws://localhost:*",
+        }
+        self.assertTrue(set(connect_tokens) <= allowed_loopback, f"Non-loopback connect-src tokens: {connect_tokens}")
+
         cargo = (ROOT / "src-tauri" / "Cargo.toml").read_text(encoding="utf-8")
         self.assertIn('version = "0.2.1"', cargo)
 
@@ -39,14 +59,21 @@ class TestM10SecurityAndResilience(unittest.TestCase):
             self.assertTrue(updater.is_protected(Path(rel)), f"Expected protected path: {rel}")
 
     def test_zh_ts_zero_duplicate_keys(self) -> None:
-        lines = (ROOT / "web" / "src" / "lib" / "messages" / "zh.ts").read_text(encoding="utf-8").splitlines()
-        seen: dict[str, list[int]] = defaultdict(list)
-        for i, line in enumerate(lines, 1):
-            m = re.match(r'\s*"((?:\\.|[^"\\])*)"\s*:', line)
-            if m:
-                seen[m.group(1)].append(i)
+        msg_dir = ROOT / "web" / "src" / "lib" / "messages"
+        files = [msg_dir / "zh.ts"]
+        zh_sub = msg_dir / "zh"
+        if zh_sub.is_dir():
+            files.extend(sorted(zh_sub.glob("*.ts")))
+        seen: dict[str, list[tuple[str, int]]] = defaultdict(list)
+        for path in files:
+            if not path.is_file():
+                continue
+            for i, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+                m = re.match(r'\s*"((?:\\.|[^"\\])*)"\s*:', line)
+                if m:
+                    seen[m.group(1)].append((path.name, i))
         dups = {k: v for k, v in seen.items() if len(v) > 1}
-        self.assertEqual(dups, {}, f"Duplicate keys in zh.ts: {dups}")
+        self.assertEqual(dups, {}, f"Duplicate keys in zh messages: {dups}")
 
 
 if __name__ == "__main__":

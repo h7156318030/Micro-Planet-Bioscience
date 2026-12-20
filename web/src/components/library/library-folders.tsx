@@ -27,11 +27,11 @@ export function LibraryFolders({ onSaved }: { onSaved?: () => void } = {}) {
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
   }, []);
 
-  const save = (body: { root?: string; category?: string; extra?: "sites" | "research_templates"; path?: string }, done: string) => {
+  const save = (body: { root?: string; category?: string; extra?: "sites" | "research_templates" | "paper_pdfs"; path?: string }, done: string) => {
     setBusy(true);
     setError(null);
     setNote(null);
-    putLibraryPaths(body)
+    putLibraryPaths(body as Parameters<typeof putLibraryPaths>[0])
       .then((r) => {
         apply(r);
         setNote(done);
@@ -107,9 +107,13 @@ export function LibraryFolders({ onSaved }: { onSaved?: () => void } = {}) {
                 </button>
               </div>
               <p className="mt-1 text-xs text-soft">
-                {c.id === "sites"
+                {(c.id as string) === "sites"
                   ? t("The websites are kept in the app; a copy is written to this folder (sites.json and sites.md) for backup or sharing.")
-                  : t("Your own research templates are kept in this folder (research-templates.json). Changing the folder copies them to the new one.")}
+                  : (c.id as string) === "research_templates"
+                    ? t("Your own research templates are kept in this folder (research-templates.json). Changing the folder copies them to the new one.")
+                    : (c.id as string) === "paper_pdfs"
+                      ? t("Downloaded paper PDFs are kept in this folder. Changing the folder copies existing PDFs to the new one.")
+                      : ""}
               </p>
             </li>
           );

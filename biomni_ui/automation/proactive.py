@@ -171,6 +171,48 @@ def watch_changes(schedule_store: Any) -> list[dict[str, Any]]:
     return out
 
 
+def _watcher_already(fingerprint: str) -> bool:
+    if not fingerprint:
+        return False
+    db = _db()
+    try:
+        return db.execute(
+            "SELECT 1 FROM inbox WHERE kind = 'kb_watcher_update' AND link LIKE ? LIMIT 1",
+            (f'%"fingerprint": "{fingerprint}"%',),
+        ).fetchone() is not None
+    finally:
+        db.close()
+
+
+def watcher_changes(
+    folders: list[dict[str, Any]] | None = None,
+    *,
+    snapshot_file: str | Path | None = None,
+    baseline_on_first: bool = True,
+) -> list[dict[str, Any]]:
+    """Detect newly added scientific files across watched folders and emit deduplicated inbox items."""
+    from biomni_ui.automation import watchers
+
+    res = watchers.scan_folders(folders, snapshot_file=snapshot_file, persist=True, baseline_on_first=baseline_on_first)
+    emitted: list[dict[str, Any]] = []
+    for card in res.get("suggestions") or []:
+        fp = str(card.get("fingerprint") or "")
+        if fp and _watcher_already(fp):
+            continue
+        link = {
+            "folder_path": card.get("folder_path", ""),
+            "folder_name": card.get("folder_name", ""),
+            "files": card.get("files") or [],
+            "action": card.get("action", "index_and_summarize"),
+            "requires_approval": True,
+            "fingerprint": fp,
+        }
+        item = add("kb_watcher_update", card["title"], card["summary"], link)
+        if item:
+            emitted.append(card)
+    return emitted
+
+
 def memory_pass_items() -> int:
     """A line in the inbox for each memory pass that changed something and has no line yet. Returns how many were added."""
     db = _db()
@@ -309,7 +351,7 @@ def review(schedule_store: Any | None = None) -> dict[str, int]:
     from biomni_ui.automation import proactive_jobs
 
     with _lock:
-        counts = {"watch": 0, "memory": 0, "self_review": 0}
+        counts = {"watch": 0, "memory": 0, "self_review": 0, "kb_watcher_update": 0}
         if schedule_store is not None and proactive_jobs.allowed("watch"):
             counts["watch"] = len(watch_changes(schedule_store))
         if proactive_jobs.allowed("memory"):
@@ -318,6 +360,11 @@ def review(schedule_store: Any | None = None) -> dict[str, int]:
             failed_items(time.time() - 24 * 3600)
         if proactive_jobs.allowed("self_review"):
             counts["self_review"] = int(self_review())
+        if proactive_jobs.allowed("kb_watcher_update"):
+            try:
+                counts["kb_watcher_update"] = len(watcher_changes())
+            except Exception as e:
+                print(f"watcher check failed: {type(e).__name__}: {e}")
 
         for name, n in counts.items():
             if n:

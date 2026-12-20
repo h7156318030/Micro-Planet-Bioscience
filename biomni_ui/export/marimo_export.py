@@ -37,7 +37,7 @@ def build_marimo_notebook(title: str, cells: list[dict[str, Any]]) -> str:
         lines.append("@app.cell")
         if kind == "markdown":
             lines.append("def _(mo):")
-            esc = body.replace('"""', '\\"\\"\\"')
+            esc = body.replace("\\", "\\\\").replace('"""', '\\"\\"\\"')
             lines.append(f'    mo.md("""\n{esc}\n    """)')
             lines.append("    return")
         else:

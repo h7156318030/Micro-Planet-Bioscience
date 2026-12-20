@@ -7,6 +7,7 @@ import { Card, alertError, btnSecondary } from "@/components/settings/ui";
 import { formatBytes } from "@/lib/format-bytes";
 import { useI18n } from "@/lib/i18n";
 import { PackageInstaller } from "@/components/settings/package-installer";
+import { RInstaller } from "@/components/settings/r-installer";
 import { PerfCard } from "@/components/settings/perf-card";
 import { NotebookResources } from "@/components/settings/notebook-resources";
 
@@ -185,6 +186,13 @@ export function DiagnosticsSection() {
                         <PackageInstaller packages={c.install} onDone={load} />
                       </div>
                     )}
+                    {c.id === "r" &&
+                      c.status !== "ok" &&
+                      c.key === "Rscript is not installed, so R packages such as Seurat or DESeq2 are unavailable." && (
+                        <div className="mt-2">
+                          <RInstaller onDone={load} />
+                        </div>
+                      )}
                   </div>
                 </li>
               ))}

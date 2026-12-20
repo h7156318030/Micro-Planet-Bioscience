@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { addComment, fileUrl, listComments, type Artifact, type Comment } from "@/lib/api";
+import { exportMvsj } from "@/lib/api/export-v2";
 import { parseSpot, spotFromClick, spotQuote, type Spot } from "@/lib/figure-spot";
 import { CodeBlock } from "@/components/conversation/code";
 import { Markdown } from "@/components/ui/markdown";
@@ -18,6 +19,7 @@ export const STRUCTURE_EXTS = ["pdb", "cif", "mmcif", "sdf", "mol", "mol2", "xyz
 export function useFileText(path: string) {
   const [state, setState] = useState<{ path: string; text?: string; error?: string } | null>(null);
   useEffect(() => {
+    if (!path) return;
     let alive = true;
     fetch(fileUrl(path))
       .then((r) => {
@@ -225,6 +227,7 @@ export function StructureView({ file }: { file: Artifact }) {
   const [showLigand, setShowLigand] = useState(true);
   const [spinning, setSpinning] = useState(false);
   const [darkBg, setDarkBg] = useState(false);
+  const [exportingMvsj, setExportingMvsj] = useState(false);
 
   const applyStyling = (viewer: ThreeDmolViewer, mol: ThreeDmol, style: MolStyle, color: MolColor, ligand: boolean, dark: boolean) => {
     viewer.setBackgroundColor?.(dark ? "#0f172a" : "#ffffff");
@@ -302,6 +305,30 @@ export function StructureView({ file }: { file: Artifact }) {
     a.click();
   };
 
+  const downloadMvsj = async () => {
+    setExportingMvsj(true);
+    setError(null);
+    try {
+      const pdbMatch = /^([A-Za-z0-9]{4})\.(pdb|cif|mmcif)$/i.exec(file.name);
+      const scene = await exportMvsj({
+        pdb_id: pdbMatch ? pdbMatch[1].toUpperCase() : undefined,
+        structure_url: pdbMatch ? undefined : fileUrl(file.path),
+        label: file.name,
+      });
+      const blob = new Blob([JSON.stringify(scene, null, 2)], { type: "application/json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${file.name.replace(/\.[^.]+$/, "")}.mvsj`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingMvsj(false);
+    }
+  };
+
   return (
     <div className="flex h-full min-h-[60vh] flex-col">
       <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2 text-xs">
@@ -358,13 +385,23 @@ export function StructureView({ file }: { file: Artifact }) {
         >
           {t("Reset view")}
         </button>
-        <button
-          type="button"
-          onClick={exportPng}
-          className="ml-auto rounded-md border border-line bg-card px-2 py-1 font-medium text-ink hover:bg-paper-2"
-        >
-          {t("Export PNG")}
-        </button>
+        <div className="ml-auto flex items-center gap-1.5">
+          <button
+            type="button"
+            disabled={exportingMvsj}
+            onClick={downloadMvsj}
+            className="rounded-md border border-line bg-card px-2 py-1 font-medium text-ink hover:bg-paper-2 disabled:opacity-50"
+          >
+            {exportingMvsj ? t("Exporting…") : t("Export .mvsj")}
+          </button>
+          <button
+            type="button"
+            onClick={exportPng}
+            className="rounded-md border border-line bg-card px-2 py-1 font-medium text-ink hover:bg-paper-2"
+          >
+            {t("Export PNG")}
+          </button>
+        </div>
       </div>
       <div ref={box} className="relative min-h-[55vh] flex-1" />
       <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line px-4 py-2 text-xs text-soft">

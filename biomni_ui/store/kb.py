@@ -386,10 +386,40 @@ def items(kind: str = "", level: str | None = None, ref_id: str | None = None, l
 def agent_search(query: str, limit: int = 10) -> str:
     """library_search for the agent: the matching items, each with its id and a snippet."""
     rows = search(query, limit=limit)
+    seen = {r["id"] for r in rows}
+    if len(rows) < limit:
+        try:
+            from biomni_ui.store import hybrid_memory
+
+            hybrid_hits = hybrid_memory.hybrid_search(
+                query,
+                note_items=[],
+                include_superseded=False,
+                limit=limit,
+            )
+            for h in hybrid_hits:
+                if h.get("source") != "kb":
+                    continue
+                hid = str(h.get("id") or "")
+                if not hid or hid in seen:
+                    continue
+                raw = h.get("raw") or {}
+                rows.append({
+                    "id": hid,
+                    "kind": str(raw.get("kind") or h.get("kind") or "file"),
+                    "title": str(raw.get("title") or h.get("title") or ""),
+                    "subtitle": str(raw.get("subtitle") or ""),
+                    "snippet": str(raw.get("snippet") or h.get("snippet") or ""),
+                })
+                seen.add(hid)
+                if len(rows) >= limit:
+                    break
+        except Exception:  # noqa: BLE001 - fallback to exact search results
+            pass
     if not rows:
         return f"Nothing in the knowledge base matches {query!r}."
     lines = [f"Items in the knowledge base matching {query!r}:"]
-    for r in rows:
+    for r in rows[:limit]:
         where = {"paper": "paper", "file": "file", "page": "Notion page"}.get(r["kind"], r["kind"])
         snip = f" — …{r['snippet']}…" if r["snippet"] else ""
         lines.append(f"- [{r['id']}] ({where}) {r['title']} — {r['subtitle']}{snip}")

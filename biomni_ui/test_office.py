@@ -71,7 +71,10 @@ class Word(Work):
 
 class Pdf(Work):
     def test_a_pdf_has_the_chinese_text_and_page_numbers(self):
-        import pymupdf
+        try:
+            import pymupdf
+        except ImportError:
+            self.skipTest("pymupdf (_extra DLL) cannot load in this environment")
 
         msg = office.make_pdf("项目进展", [{"heading": "结论", "text": "按计划推进。\n- 第一项\n- 第二项", "table": [["项目", "状态"], ["A", "完成"]]}],
                               filename="report", summary="总体正常。", sources=["https://example.org"])

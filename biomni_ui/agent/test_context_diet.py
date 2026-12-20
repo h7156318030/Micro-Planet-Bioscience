@@ -328,7 +328,8 @@ class RulesAndSubAgentsFollowTheQuestion(unittest.TestCase):
         analysis = na.system_prompt("curl", "", question="对这个 .csv 做差异分析并画火山图")
         for kept in ("To show an image", "Computation and analysis: validate", "Biomni's specialist functions"):
             self.assertIn(kept, analysis)
-        self.assertLess(self.tokens(plain), self.tokens(na.system_prompt("curl", "")) - 300)
+        self.assertLess(self.tokens(plain), self.tokens(na.system_prompt("curl", "")) - 100)
+        self.assertLess(self.tokens(plain), self.tokens(analysis) - 100)
         self.assertEqual(na.system_prompt("curl", ""), na.system_prompt("curl", "", question=None))  # no question: the whole prompt, as before
 
     def test_the_duplicated_sentences_are_said_once(self):

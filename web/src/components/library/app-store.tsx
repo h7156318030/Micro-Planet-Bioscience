@@ -21,6 +21,24 @@ import { btnSmall, cardBox, chipBox, chipWarn, inputCls } from "@/components/set
 // allows: one step (the app registers itself, then the sign-in opens), a client the researcher sets up first, a key the vendor gives, or
 // nothing to sign in to. Below the cards: the sources library (where to find more apps) and a form to add an address by hand.
 
+type LocalizedCategory = AppStore["categories"][number] & { title_en?: string };
+type LocalizedPack = AppStore["packs"][number] & { title_en?: string; what_en?: string; skill_en?: string };
+type LocalizedItem = AppStoreItem & {
+  name_en?: string;
+  vendor_en?: string;
+  description_en?: string;
+  capabilities_en?: string;
+  note_en?: string;
+};
+type LocalizedSource = AppStoreSource & { name_en?: string; what_en?: string };
+type LocalizedStore = Omit<AppStore, "categories" | "packs" | "items" | "sources"> & {
+  note_en?: string;
+  categories: LocalizedCategory[];
+  packs: LocalizedPack[];
+  items: LocalizedItem[];
+  sources: LocalizedSource[];
+};
+
 /** The button and the state label of one card, from its state. */
 function actionFor(item: AppStoreItem, t: (s: string) => string): { label: string; disabled: boolean } {
   switch (item.state) {
@@ -43,8 +61,8 @@ function sourceLabel(s: AppStoreSource, t: (s: string) => string): string {
   return t("No official address found");
 }
 
-function SourcesLibrary({ sources }: { sources: AppStoreSource[] }) {
-  const { t } = useI18n();
+function SourcesLibrary({ sources }: { sources: LocalizedSource[] }) {
+  const { t, lang } = useI18n();
   if (sources.length === 0) return null;
   return (
     <div className="space-y-3">
@@ -58,12 +76,12 @@ function SourcesLibrary({ sources }: { sources: AppStoreSource[] }) {
         {sources.map((s) => (
           <div key={s.id} className={`space-y-1.5 ${cardBox}`}>
             <div className="flex items-start justify-between gap-2">
-              <div className="min-w-0 text-sm font-medium">{s.name}</div>
+              <div className="min-w-0 text-sm font-medium">{lang === "en" && s.name_en ? s.name_en : s.name}</div>
               <span className={`${chipBox} shrink-0 text-[11px] ${s.status === "none" || s.status === "pending" ? "border-warn text-warn" : ""}`}>
                 {sourceLabel(s, t)}
               </span>
             </div>
-            <p className="text-xs text-ink">{s.what}</p>
+            <p className="text-xs text-ink">{lang === "en" && s.what_en ? s.what_en : s.what}</p>
             <a href={s.url} target="_blank" rel="noreferrer" className="text-xs text-accent underline">
               {t("Open")}
             </a>
@@ -167,8 +185,8 @@ function ManualAdd({ onAdded }: { onAdded: () => void }) {
 }
 
 export function AppStorePanel() {
-  const { t } = useI18n();
-  const [store, setStore] = useState<AppStore | null>(null);
+  const { t, lang } = useI18n();
+  const [store, setStore] = useState<LocalizedStore | null>(null);
   const [query, setQuery] = useState("");
   const [category, setCategory] = useState("");
   const [kind, setKind] = useState<"app" | "database">("app");
@@ -184,7 +202,7 @@ export function AppStorePanel() {
   const load = useCallback(() => {
     getAppStore()
       .then((s) => {
-        setStore(s);
+        setStore(s as LocalizedStore);
         setError(null);
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
@@ -206,11 +224,13 @@ export function AppStorePanel() {
     const q = query.trim().toLowerCase();
     return (store?.items ?? []).filter(
       (i) =>
-        kindCats.has(i.category) && (!category || i.category === category) && (!q || `${i.name} ${i.vendor} ${i.description}`.toLowerCase().includes(q)),
+        kindCats.has(i.category) &&
+        (!category || i.category === category) &&
+        (!q || `${i.name} ${i.name_en ?? ""} ${i.vendor} ${i.vendor_en ?? ""} ${i.description} ${i.description_en ?? ""}`.toLowerCase().includes(q)),
     );
   }, [store, query, category, kindCats]);
 
-  const connect = async (item: AppStoreItem) => {
+  const connect = async (item: LocalizedItem) => {
     setBusy(item.id);
     setMsg((m) => ({ ...m, [item.id]: "" }));
     try {
@@ -219,9 +239,11 @@ export function AppStorePanel() {
         window.open(r.url, "_blank", "noopener");
         setMsg((m) => ({ ...m, [item.id]: t("Finish the sign-in in the new page, then press refresh here.") }));
       } else if (r.status === "needs_client") {
-        setMsg((m) => ({ ...m, [item.id]: r.message || t("Set up the client first; the note explains how.") }));
+        const noteText = lang === "en" && item.note_en ? item.note_en : r.message;
+        setMsg((m) => ({ ...m, [item.id]: noteText || t("Set up the client first; the note explains how.") }));
       } else if (r.status === "needs_key") {
-        setMsg((m) => ({ ...m, [item.id]: r.message || t("Enter the key first.") }));
+        const noteText = lang === "en" && item.note_en ? item.note_en : r.message;
+        setMsg((m) => ({ ...m, [item.id]: noteText || t("Enter the key first.") }));
       } else if (r.status === "failed") {
         setMsg((m) => ({ ...m, [item.id]: `${t("Could not connect.")} ${r.message}` }));
       } else {
@@ -334,24 +356,26 @@ export function AppStorePanel() {
             onClick={() => setCategory(c.id)}
             className={`rounded-full border px-3 py-1 text-xs ${category === c.id ? "border-accent text-accent" : "border-line text-soft"}`}
           >
-            {c.title}
+            {lang === "en" && c.title_en ? c.title_en : c.title}
           </button>
         ))}
       </div>
       {error && <p className="text-sm text-warn">{error}</p>}
-      {store?.note && <p className="text-xs text-soft">{store.note}</p>}
+      {(lang === "en" && store?.note_en ? store.note_en : store?.note) && (
+        <p className="text-xs text-soft">{lang === "en" && store?.note_en ? store.note_en : store?.note}</p>
+      )}
       {packs.length > 0 && (
         <div className="space-y-2">
           <h3 className="text-sm font-medium">{t("Life packs")}</h3>
           <div className="grid gap-3 md:grid-cols-2">
             {packs.map((p) => (
               <div key={p.id} className={`space-y-2 ${cardBox}`}>
-                <div className="text-sm font-medium">{p.title}</div>
+                <div className="text-sm font-medium">{lang === "en" && p.title_en ? p.title_en : p.title}</div>
                 <p className="text-xs text-ink">
-                  {t("What it can do")}：{p.what}
+                  {t("What it can do")}：{lang === "en" && p.what_en ? p.what_en : p.what}
                 </p>
                 <p className="text-xs text-soft">
-                  {t("How the agent uses it")}：{p.skill}
+                  {t("How the agent uses it")}：{lang === "en" && p.skill_en ? p.skill_en : p.skill}
                 </p>
                 <div className="flex flex-wrap gap-2">
                   {p.members.map((mid) => {
@@ -366,7 +390,7 @@ export function AppStorePanel() {
                         onClick={() => connect(it)}
                         className={`${btnSmall} disabled:opacity-50`}
                       >
-                        {it.name} · {act.label}
+                        {lang === "en" && it.name_en ? it.name_en : it.name} · {act.label}
                       </button>
                     );
                   })}
@@ -381,12 +405,17 @@ export function AppStorePanel() {
           const act = actionFor(item, t);
           const needsKey = item.auth === "key" && item.state !== "connected";
           const keyMissing = needsKey && !(keys[item.id] ?? "").trim();
+          const itemName = lang === "en" && item.name_en ? item.name_en : item.name;
+          const itemVendor = lang === "en" && item.vendor_en ? item.vendor_en : item.vendor;
+          const itemDesc = lang === "en" && item.description_en ? item.description_en : item.description;
+          const itemCaps = lang === "en" && item.capabilities_en ? item.capabilities_en : item.capabilities;
+          const itemNote = lang === "en" && item.note_en ? item.note_en : item.note;
           return (
             <div key={item.id} className={`space-y-2 ${cardBox}`}>
               <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-1.5 text-sm font-medium">
-                    <span>{item.name}</span>
+                    <span>{itemName}</span>
                     {probeMap[item.id] && (
                       <span
                         className={`rounded-full px-1.5 py-0.5 text-[10px] font-normal ${
@@ -398,7 +427,7 @@ export function AppStorePanel() {
                         }`}
                       >
                         {probeMap[item.id].status === "verified_live"
-                          ? `● ${probeMap[item.id].latency_ms}ms`
+                          ? `● ${t("verified_live")} · ${probeMap[item.id].latency_ms}ms`
                           : probeMap[item.id].reachable
                             ? `${t(probeMap[item.id].status)} · ${probeMap[item.id].latency_ms}ms`
                             : t("unreachable")}
@@ -406,7 +435,7 @@ export function AppStorePanel() {
                     )}
                   </div>
                   <div className="truncate text-xs text-soft">
-                    {item.vendor} · {item.description}
+                    {itemVendor} · {itemDesc}
                   </div>
                 </div>
                 <button
@@ -424,14 +453,14 @@ export function AppStorePanel() {
                   value={keys[item.id] ?? ""}
                   onChange={(e) => setKeys((k) => ({ ...k, [item.id]: e.target.value }))}
                   placeholder={t("Paste the key")}
-                  aria-label={`${item.name}: ${t("Paste the key")}`}
+                  aria-label={`${itemName}: ${t("Paste the key")}`}
                   autoComplete="off"
                   className={inputCls}
                 />
               )}
-              {item.capabilities && (
+              {itemCaps && (
                 <p className="text-xs text-ink">
-                  {t("What it can do")}：{item.capabilities}
+                  {t("What it can do")}：{itemCaps}
                 </p>
               )}
               <div className="flex flex-wrap gap-1.5 text-[11px]">
@@ -449,7 +478,7 @@ export function AppStorePanel() {
                         : t("No sign-in")}
                 </span>
               </div>
-              {item.note && (item.state === "needs_client" || needsKey) && <p className="text-xs text-soft">{item.note}</p>}
+              {itemNote && (item.state === "needs_client" || needsKey) && <p className="text-xs text-soft">{itemNote}</p>}
               {msg[item.id] && <p className="text-xs text-soft">{msg[item.id]}</p>}
               <a href={item.source} target="_blank" rel="noreferrer" className="text-xs text-accent underline">
                 {t("Vendor's page")}

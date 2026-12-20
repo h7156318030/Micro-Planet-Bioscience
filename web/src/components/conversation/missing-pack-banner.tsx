@@ -1,73 +1,173 @@
 "use client";
 
-import { useState } from "react";
-import { installOptionalPack, type AgentEvent } from "@/lib/api";
+import { useEffect, useRef, useState } from "react";
+import { getOptional, installOptionalPack, type AgentEvent } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-type PackHint = { module: string; packId: string; title: string; downloadMb: number };
+export type PackHint = { module: string; packId: string; title: string; downloadMb: number };
+
+const PACK_META: Record<string, { title: string; downloadMb: number }> = {
+  analysis: { title: "Analysis & Plotting Pack", downloadMb: 120 },
+  "office-extra": { title: "Extended Office & PDF Reading Pack", downloadMb: 85 },
+  genomics: { title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 190 },
+  "literature-ai": { title: "ToolUniverse 2700+, Voice & Browser Automation Pack", downloadMb: 140 },
+  "singlecell-extra": { title: "Advanced Bio-Modeling & Drug Discovery Pack", downloadMb: 160 },
+};
 
 const MODULE_MAP: Record<string, { packId: string; title: string; downloadMb: number }> = {
-  matplotlib: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  scipy: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  sklearn: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  statsmodels: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  lifelines: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  seaborn: { packId: "analysis", title: "Analysis & Plotting Pack", downloadMb: 120 },
-  scanpy: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  anndata: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  pydeseq2: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  gseapy: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  rdkit: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  primer3: { packId: "genomics", title: "Genomics, Single-Cell & Cheminformatics Pack", downloadMb: 180 },
-  pptx: { packId: "office-extra", title: "Extended Office, PDF Annotation & ToolUniverse Pack", downloadMb: 150 },
-  xlsxwriter: { packId: "office-extra", title: "Extended Office, PDF Annotation & ToolUniverse Pack", downloadMb: 150 },
-  fitz: { packId: "office-extra", title: "Extended Office, PDF Annotation & ToolUniverse Pack", downloadMb: 150 },
-  pymupdf: { packId: "office-extra", title: "Extended Office, PDF Annotation & ToolUniverse Pack", downloadMb: 150 },
-  tooluniverse: { packId: "office-extra", title: "Extended Office, PDF Annotation & ToolUniverse Pack", downloadMb: 150 },
+  matplotlib: { packId: "analysis", ...PACK_META.analysis },
+  pylab: { packId: "analysis", ...PACK_META.analysis },
+  scipy: { packId: "analysis", ...PACK_META.analysis },
+  sklearn: { packId: "analysis", ...PACK_META.analysis },
+  "scikit-learn": { packId: "analysis", ...PACK_META.analysis },
+  statsmodels: { packId: "analysis", ...PACK_META.analysis },
+  lifelines: { packId: "analysis", ...PACK_META.analysis },
+  seaborn: { packId: "analysis", ...PACK_META.analysis },
+  plotly: { packId: "analysis", ...PACK_META.analysis },
+  pptx: { packId: "office-extra", ...PACK_META["office-extra"] },
+  "python-pptx": { packId: "office-extra", ...PACK_META["office-extra"] },
+  xlsxwriter: { packId: "office-extra", ...PACK_META["office-extra"] },
+  fitz: { packId: "office-extra", ...PACK_META["office-extra"] },
+  pymupdf: { packId: "office-extra", ...PACK_META["office-extra"] },
+  pdfplumber: { packId: "office-extra", ...PACK_META["office-extra"] },
+  reportlab: { packId: "office-extra", ...PACK_META["office-extra"] },
+  scanpy: { packId: "genomics", ...PACK_META.genomics },
+  anndata: { packId: "genomics", ...PACK_META.genomics },
+  pydeseq2: { packId: "genomics", ...PACK_META.genomics },
+  gseapy: { packId: "genomics", ...PACK_META.genomics },
+  rdkit: { packId: "genomics", ...PACK_META.genomics },
+  primer3: { packId: "genomics", ...PACK_META.genomics },
+  "primer3-py": { packId: "genomics", ...PACK_META.genomics },
+  mygene: { packId: "genomics", ...PACK_META.genomics },
+  tooluniverse: { packId: "literature-ai", ...PACK_META["literature-ai"] },
+  edge_tts: { packId: "literature-ai", ...PACK_META["literature-ai"] },
+  "edge-tts": { packId: "literature-ai", ...PACK_META["literature-ai"] },
+  playwright: { packId: "literature-ai", ...PACK_META["literature-ai"] },
+  decoupler: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
+  pyranges: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
+  pyhmmer: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
+  tdc: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
+  pytdc: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
+  openbabel: { packId: "singlecell-extra", ...PACK_META["singlecell-extra"] },
 };
 
 const MOD_RE = /No module named ['"]([A-Za-z0-9_.-]+)['"]/;
 
+function normMod(name: string): string {
+  return name.replace(/[-_.]+/g, "-").toLowerCase();
+}
+
 export function detectMissingPackFromEvents(events: AgentEvent[]): PackHint | null {
   for (let i = events.length - 1; i >= 0; i--) {
     const ev = events[i] as Record<string, unknown>;
+    if (ev.type === "notice" && ev.kind === "missing_pack") {
+      const packId = String(ev.pack_id ?? "").trim();
+      const mod = String(ev.module ?? "").trim().toLowerCase();
+      const byPack = PACK_META[packId];
+      if (byPack) {
+        return { module: mod || packId, packId, ...byPack };
+      }
+      const byMod = MODULE_MAP[mod] ?? MODULE_MAP[normMod(mod)];
+      if (byMod) {
+        return { module: mod, ...byMod };
+      }
+    }
     const txt = String(ev.text ?? ev.output ?? ev.error ?? "");
     const m = MOD_RE.exec(txt);
     if (!m) continue;
     const mod = m[1].split(".")[0].toLowerCase();
-    const info = MODULE_MAP[mod];
+    const info = MODULE_MAP[mod] ?? MODULE_MAP[normMod(mod)];
     if (info) return { module: mod, ...info };
   }
   return null;
 }
 
+const POLL_MS = 1500;
+
 /** Inline one-click scientific pack installer surfaced automatically when a run hits ModuleNotFoundError. */
 export function MissingPackBanner({
   events,
   onRetry,
+  onResume,
 }: {
   events: AgentEvent[];
   onRetry?: () => void;
+  onResume?: () => void;
 }) {
   const { t } = useI18n();
   const [mirror, setMirror] = useState("official");
-  const [state, setState] = useState<"idle" | "installing" | "started" | "error">("idle");
-  const [msg, setMsg] = useState("");
+  const [state, setState] = useState<"idle" | "installing" | "failed">("idle");
+  const [logTail, setLogTail] = useState<string[]>([]);
+  const [errorMsg, setErrorMsg] = useState("");
   const [dismissed, setDismissed] = useState(false);
+  const pollRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const resumeRef = useRef(onResume ?? onRetry);
+  resumeRef.current = onResume ?? onRetry;
+
+  const stopPolling = () => {
+    if (pollRef.current !== null) {
+      clearInterval(pollRef.current);
+      pollRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopPolling();
+  }, []);
 
   const hint = detectMissingPackFromEvents(events);
   if (!hint || dismissed) return null;
 
-  const install = async () => {
-    setState("installing");
-    setMsg("");
+  const checkJob = async () => {
     try {
-      await installOptionalPack(hint.packId, mirror);
-      setState("started");
-      setMsg(t("Installing {pack} in the background. Once finished, click Retry to continue.", { pack: t(hint.title) }));
+      const listing = await getOptional();
+      const job = listing.jobs?.python;
+      if (!job) return;
+      const lines = Array.isArray(job.log) ? job.log : [];
+      if (lines.length > 0) setLogTail(lines.slice(-8));
+      if (job.state === "done") {
+        stopPolling();
+        setState("idle");
+        setDismissed(true);
+        resumeRef.current?.();
+      } else if (job.state === "failed") {
+        stopPolling();
+        setState("failed");
+        setErrorMsg(lines.slice(-8).join("\n") || t("Pack installation failed."));
+      }
     } catch (e) {
-      setState("error");
-      setMsg(e instanceof Error ? e.message : String(e));
+      stopPolling();
+      setState("failed");
+      setErrorMsg(e instanceof Error ? e.message : String(e));
+    }
+  };
+
+  const installAndResume = async () => {
+    stopPolling();
+    setState("installing");
+    setErrorMsg("");
+    setLogTail([]);
+    try {
+      const res = await installOptionalPack(hint.packId, mirror);
+      const initialLog = Array.isArray(res.log) ? res.log : [];
+      if (initialLog.length > 0) setLogTail(initialLog.slice(-8));
+      if (res.state === "done") {
+        setState("idle");
+        setDismissed(true);
+        resumeRef.current?.();
+        return;
+      }
+      if (res.state === "failed") {
+        setState("failed");
+        setErrorMsg(initialLog.slice(-8).join("\n") || t("Pack installation failed."));
+        return;
+      }
+      pollRef.current = setInterval(() => {
+        void checkJob();
+      }, POLL_MS);
+    } catch (e) {
+      setState("failed");
+      setErrorMsg(e instanceof Error ? e.message : String(e));
     }
   };
 
@@ -83,6 +183,7 @@ export function MissingPackBanner({
           <select
             aria-label={t("Download source")}
             value={mirror}
+            disabled={state === "installing"}
             onChange={(e) => setMirror(e.target.value)}
             className="rounded border border-line bg-paper px-2 py-1 text-xs"
           >
@@ -93,26 +194,41 @@ export function MissingPackBanner({
           <button
             type="button"
             disabled={state === "installing"}
-            onClick={() => void install()}
+            onClick={() => void installAndResume()}
             className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-white dark:text-black disabled:opacity-50"
           >
-            {state === "installing" ? t("Starting…") : t("Install pack now")}
+            {state === "installing" ? t("Installing & Resuming…") : t("Install & Resume")}
           </button>
-          {state === "started" && onRetry && (
-            <button
-              type="button"
-              onClick={onRetry}
-              className="rounded-md border border-line bg-paper px-2.5 py-1 text-xs hover:bg-card"
-            >
-              {t("Retry task")}
-            </button>
-          )}
-          <button type="button" onClick={() => setDismissed(true)} className="px-1.5 py-1 text-soft hover:text-ink">
+          <button
+            type="button"
+            aria-label={t("Dismiss")}
+            onClick={() => {
+              stopPolling();
+              setDismissed(true);
+            }}
+            className="px-1.5 py-1 text-soft hover:text-ink"
+          >
             ✕
           </button>
         </div>
       </div>
-      {msg && <p className={`mt-1.5 ${state === "error" ? "text-warn" : "text-soft"}`}>{msg}</p>}
+      {state === "installing" && (
+        <div className="mt-2 space-y-1">
+          <p className="text-soft">
+            {t("Installing {pack} in the background; task will resume automatically once ready.", { pack: t(hint.title) })}
+          </p>
+          {logTail.length > 0 && (
+            <pre className="max-h-28 overflow-y-auto whitespace-pre-wrap rounded border border-line bg-paper p-2 font-mono text-[11px] text-soft">
+              {logTail.slice(-4).join("\n")}
+            </pre>
+          )}
+        </div>
+      )}
+      {state === "failed" && errorMsg && (
+        <pre role="alert" className="mt-2 max-h-36 overflow-y-auto whitespace-pre-wrap rounded border border-warn/40 bg-paper p-2 font-mono text-[11px] text-warn">
+          {errorMsg}
+        </pre>
+      )}
     </div>
   );
 }

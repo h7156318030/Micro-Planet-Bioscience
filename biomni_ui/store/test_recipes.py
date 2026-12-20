@@ -35,7 +35,7 @@ class Content(Base):
         self.assertEqual((r["model"]["name"], r["model"]["effort"], r["model"]["host"], r["model"]["protocol"]), ("model-a", "high", "api.example.test", "chat"))
         self.assertEqual(r["task"]["tools_off"], ["web_search"])
         self.assertEqual(r["roles"]["subagent_max"], 3)
-        self.assertIn(r["permissions"]["action_tier"], ("manual", "auto", "full"))
+        self.assertIn(r["permissions"]["action_tier"], ("manual", "auto", "full", "system"))
         self.assertIn(r["permissions"]["network"]["mode"], ("off", "allowlist", "strict"))
         self.assertIn("python", r["environment"])
         self.assertIn("app_version", r["environment"])

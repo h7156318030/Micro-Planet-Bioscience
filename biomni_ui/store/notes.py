@@ -339,13 +339,27 @@ def is_profile(item: dict[str, Any]) -> bool:
     return str(item.get("category") or "").strip().lower() in PROFILE_CATEGORIES
 
 
+def _active_bitemporal(items: list[dict[str, Any]]) -> list[dict[str, Any]]:
+    """Filter out superseded notes via bi-temporal resolution without modifying original dicts."""
+    if len(items) <= 1:
+        return items
+    try:
+        from biomni_ui.store import hybrid_memory
+
+        resolved = hybrid_memory.resolve_bitemporal_notes(items)
+        active_ids = {str(n.get("id") or "") for n in resolved if n.get("is_active")}
+        return [i for i in items if str(i.get("id") or "") in active_ids]
+    except Exception:  # noqa: BLE001
+        return items
+
+
 def profile_items(project_id: str | None = None, enabled: bool = True, budget: int | None = None) -> list[dict[str, Any]]:
     """The always-on profile notes for a task: the approved notes in a profile category (all-project ones and the task's project), newest
     first, within the budget. Empty when memory is off or there is none."""
     if not enabled:
         return []
     limit = int(budget) if budget else PROFILE_CHARS
-    items = [i for i in list_items(APPROVED) if is_profile(i) and (i["project_id"] is None or i["project_id"] == project_id)]
+    items = _active_bitemporal([i for i in list_items(APPROVED) if is_profile(i) and (i["project_id"] is None or i["project_id"] == project_id)])
     chosen, used = [], 0
     for i in sorted(items, key=lambda i: -i["created"]):
         if used + len(i["text"]) + 2 > limit:
@@ -380,7 +394,7 @@ def pick(query: str, project_id: str | None = None, enabled: bool = True, budget
     if not enabled:
         return []
     limit = int(budget) if budget else RECALL_CHARS
-    items = [i for i in list_items(APPROVED) if i["project_id"] is None or i["project_id"] == project_id]
+    items = _active_bitemporal([i for i in list_items(APPROVED) if i["project_id"] is None or i["project_id"] == project_id])
     if not items:
         return []
     habits = [i for i in items if i["category"] == HABIT][-HABIT_COUNT:]

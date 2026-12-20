@@ -85,7 +85,7 @@ function Marked({ text, words }: { text: string; words: string[] }) {
  * it). The agent searches the same files. Other materials also keeps the Notion pages.
  */
 /** `project` is the project the person works in; `scope` says which level of the library is open: "project" (level 1: the folders this project uses) or "master" (level 2: all folders). */
-export function CategoryPanel({ category, categories, onChanged, project = null, scope = "master" }: { category: LibraryCategory; categories: LibraryCategory[]; onChanged: () => void; project?: { id: string; name: string } | null; scope?: "project" | "master" }) {
+export function CategoryPanel({ category, categories, onChanged, project = null, scope = "master", refreshKey = 0 }: { category: LibraryCategory; categories: LibraryCategory[]; onChanged: () => void; project?: { id: string; name: string } | null; scope?: "project" | "master"; refreshKey?: number }) {
   const { t } = useI18n();
   const router = useRouter();
   const [libs, setLibs] = useState<FileLibrary[] | null>(null);
@@ -155,7 +155,7 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
     getModels()
       .then((m) => setAccess(m.roles.library_access))
       .catch((e) => setMsg(failure(e)));
-  }, [loadFolders]);
+  }, [loadFolders, refreshKey]);
 
   useEffect(() => {
     const timer = setTimeout(() => setQuery(typed), 250);
@@ -231,8 +231,8 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
   const fileInput = useRef<HTMLInputElement>(null);
 
   const deleteFolder = (l: FileLibrary) => {
-    if (!window.confirm(tr("Delete the folder “{name}” from the library? It goes to the trash and can be brought back. The folder and its files on your computer are not touched.", { name: l.name }))) return;
-    act(() => removeLibrary(l.id), t("Moved to the trash.")).then(() => setSel("all"));
+    if (!window.confirm(tr("Remove the folder “{name}” from the library? It moves to Trash (recoverable) and 0 source disk files are deleted.", { name: l.name }))) return;
+    act(() => removeLibrary(l.id), t("Removed from library (0 disk files deleted; recoverable from Trash).")).then(() => setSel("all"));
   };
 
   const setAccessTo = (v: boolean) =>
@@ -329,8 +329,16 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
                 </button>
               </form>
             ) : (
-              <div key={l.id} className="group relative">
-                <button type="button" className={navItem(active === l.id)} onClick={() => setSel(l.id)} title={l.path}>
+              <div
+                key={l.id}
+                draggable
+                onDragStart={(e) => {
+                  e.dataTransfer.setData("text/x-library-folder", l.id);
+                  e.dataTransfer.effectAllowed = "move";
+                }}
+                className="group relative cursor-grab active:cursor-grabbing"
+              >
+                <button type="button" className={navItem(active === l.id)} onClick={() => setSel(l.id)} title={`${l.path} — ${t("Drag to a category to move")}`}>
                   <span className="truncate">{l.name}</span>
                   <span className="shrink-0 text-xs text-soft group-hover:invisible group-focus-within:invisible">{l.files}</span>
                 </button>
@@ -338,7 +346,7 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
                   <button type="button" onClick={() => setFolderRename({ id: l.id, name: l.name })} title={t("Rename the folder")} aria-label={t("Rename the folder")} className="grid size-6 place-items-center rounded text-soft hover:bg-panel hover:text-ink">
                     ✎
                   </button>
-                  <button type="button" onClick={() => deleteFolder(l)} title={t("Delete the folder")} aria-label={t("Delete the folder")} className="grid size-6 place-items-center rounded text-soft hover:bg-panel hover:text-warn">
+                  <button type="button" onClick={() => deleteFolder(l)} title={t("Remove from library (source disk files are never deleted)")} aria-label={t("Remove from library (source disk files are never deleted)")} className="grid size-6 place-items-center rounded text-soft hover:bg-panel hover:text-warn">
                     ✕
                   </button>
                 </span>
@@ -467,7 +475,7 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
                   type="button"
                   disabled={busy}
                   onClick={() => {
-                    if (window.confirm(tr("Delete the category “{name}”? Its folders move to Other materials; the folders and their files are kept.", { name: categoryLabel(category, t) })))
+                    if (window.confirm(tr("Delete the category “{name}”? Its folders move to Other materials; 0 source disk files are deleted.", { name: categoryLabel(category, t) })))
                       act(() => deleteLibraryCategory(category.id), t("Category deleted."));
                   }}
                   className="text-soft hover:text-warn"
@@ -538,8 +546,8 @@ export function CategoryPanel({ category, categories, onChanged, project = null,
                 <button type="button" disabled={busy} onClick={() => setFolderRename({ id: current.id, name: current.name })} className={btnSmall}>
                   {t("Rename")}
                 </button>
-                <button type="button" disabled={busy} onClick={() => deleteFolder(current)} className="rounded-md px-2 py-1 text-xs text-soft hover:text-warn disabled:opacity-40">
-                  {t("Delete")}
+                <button type="button" disabled={busy} onClick={() => deleteFolder(current)} title={t("Remove from library (source disk files are never deleted)")} className="rounded-md px-2 py-1 text-xs text-soft hover:text-warn disabled:opacity-40">
+                  {t("Remove from library")}
                 </button>
               </div>
             )}

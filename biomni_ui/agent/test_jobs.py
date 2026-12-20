@@ -5,8 +5,10 @@ import time
 import unittest
 from pathlib import Path
 
-from biomni_ui.agent import jobs
+from biomni_ui.agent import jobs, native_agent as na
 from biomni_ui.store import notes
+
+_HAS_BASH = na.bash_path() is not None
 
 
 def wait_for(job_id, states=("done", "failed", "stopped", "lost"), seconds=15):
@@ -39,6 +41,7 @@ class Base(unittest.TestCase):
         self._tmp.cleanup()
 
 
+@unittest.skipUnless(_HAS_BASH, "bash.exe (Git for Windows) is not installed on this host")
 class Run(Base):
     def test_a_command_starts_at_once_and_its_end_and_output_are_kept(self):
         job = jobs.start("c1", "quick", "Say hi", "echo hello-job; exit 0", self.cwd)
@@ -93,6 +96,7 @@ class Offered(unittest.TestCase):
 
 
 class Report(Base):
+    @unittest.skipUnless(_HAS_BASH, "bash.exe (Git for Windows) is not installed on this host")
     def test_a_job_that_ended_is_given_to_the_running_task_once(self):
         job = jobs.start("c1", "quick", "Fast", "echo result-42", self.cwd)
         wait_for(job["id"])
@@ -101,6 +105,7 @@ class Report(Base):
         self.assertIn("result-42", jobs.notice_text(ended))
         self.assertEqual(jobs.take_finished("c1"), [])
 
+    @unittest.skipUnless(_HAS_BASH, "bash.exe (Git for Windows) is not installed on this host")
     def test_when_no_task_is_running_the_result_starts_a_follow_up_task(self):
         job = jobs.start("c1", "quick", "Fast", "echo result-42", self.cwd)
         wait_for(job["id"])
@@ -110,6 +115,7 @@ class Report(Base):
         self.assertIn("result-42", self.started[0][1])
         self.assertEqual(jobs.tick(), 0)  # told once
 
+    @unittest.skipUnless(_HAS_BASH, "bash.exe (Git for Windows) is not installed on this host")
     def test_while_the_task_still_runs_the_clock_leaves_the_result_to_it(self):
         job = jobs.start("c1", "quick", "Fast", "echo x", self.cwd)
         wait_for(job["id"])

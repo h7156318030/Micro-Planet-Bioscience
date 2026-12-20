@@ -35,7 +35,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
             <HideOnAgent><AccountGate /></HideOnAgent>
             <HideOnAgent><SetupBanner /></HideOnAgent>
             <HideOnAgent><UpdateBanner /></HideOnAgent>
-            <WorkspaceBar />
+            <HideOnAgent><WorkspaceBar /></HideOnAgent>
             <div className="min-h-0 flex-1">{children}</div>
           </div>
           {/* Proactive OS-level agent floating orb & live voice chat */}

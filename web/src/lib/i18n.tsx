@@ -13,7 +13,26 @@ export type Lang = "en" | "zh";
 export type Translate = (text: string, vars?: Record<string, string | number>) => string;
 
 const STORAGE_KEY = "biomni.lang";
-const DICTIONARIES: Record<Lang, Record<string, string>> = { en: {}, zh };
+const EN_STATUS_LABELS: Record<string, string> = {
+  auth_required: "OAuth required",
+  endpoint_required: "Endpoint required",
+  key_required: "API key required",
+  verified_live: "Live",
+  ready: "Ready",
+  online: "Online",
+  configured: "Configured",
+  offline: "Offline",
+  unreachable: "Unreachable",
+  not_found: "Not found",
+  not_added: "Not added",
+  needs_client: "Client setup required",
+  needs_sign_in: "Sign-in required",
+  needs_key: "API key required",
+  connected: "Connected",
+  added_off: "Disabled",
+};
+
+const DICTIONARIES: Record<Lang, Record<string, string>> = { en: EN_STATUS_LABELS, zh };
 
 /** The language currently on screen. Plain functions (outside React components) read it with tr(). */
 let activeLang: Lang = "en";

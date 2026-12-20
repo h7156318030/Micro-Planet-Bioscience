@@ -143,6 +143,10 @@ class Streaming(unittest.TestCase):
 
 class StepModel(unittest.TestCase):
     def setUp(self):
+        from biomni_ui.store import mounts
+
+        token = mounts._active.set(None)
+        self.addCleanup(mounts._active.reset, token)
         self.tmp = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
         self.addCleanup(self.tmp.cleanup)
 

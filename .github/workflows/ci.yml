@@ -33,17 +33,17 @@ jobs:
       - name: Check zh.ts duplicate keys & privacy scan
         run: |
           python - <<'PY'
-          import re, subprocess
+          import glob, re
           from collections import defaultdict
-          lines = open("web/src/lib/messages/zh.ts", encoding="utf-8").read().splitlines()
           seen = defaultdict(list)
-          for i, l in enumerate(lines, 1):
-              m = re.match(r'\s*"((?:\\.|[^"\\])*)"\s*:', l)
-              if m:
-                  seen[m.group(1)].append(i)
+          for path in sorted(glob.glob("web/src/lib/messages/zh/*.ts") + ["web/src/lib/messages/zh.ts"]):
+              with open(path, encoding="utf-8") as fh:
+                  for i, l in enumerate(fh, 1):
+                      for m in re.finditer(r'"((?:\\.|[^"\\])*)"\s*:\s*"((?:\\.|[^"\\])*)"', l):
+                          seen[m.group(1)].append(f"{path}:{i}")
           dups = {k: v for k, v in seen.items() if len(v) > 1}
-          assert not dups, f"Duplicate keys in zh.ts: {dups}"
-          print(f"zh.ts OK: {len(seen)} unique keys, 0 duplicates")
+          assert not dups, f"Duplicate keys in zh translations: {dups}"
+          print(f"zh translations OK: {len(seen)} unique keys, 0 duplicates")
           PY
       - name: Cold-start benchmark
         env:

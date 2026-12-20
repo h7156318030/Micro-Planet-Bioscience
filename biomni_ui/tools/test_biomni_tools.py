@@ -63,9 +63,9 @@ class Running(unittest.TestCase):
 class LoopTools(unittest.TestCase):
     def test_the_loop_has_search_shell_and_the_function_finder_by_default(self):
         # The browser and computer switches are the user's own Settings, so this check holds them off: it is about the default tool list.
-        with mock.patch.object(na, "_device_names_on", return_value=()), mock.patch.object(na, "_r_on", return_value=False):  # the r tool is offered only where R is installed
+        with mock.patch.object(na, "_device_names_on", return_value=()), mock.patch.object(na, "_r_on", return_value=False), mock.patch.object(na, "_libraries_on", return_value=True):  # library tools appear when library_access & KB items are present
             names = [t.get("type") if t.get("type") == "web_search" else t.get("name") for t in na.active_tools()]
-        # What every task has by default. Others come with the person's own setup (the MCP apps, the library folders, Paper Q&A, R), so the check is that the core is there and that the
+        # What every task has by default. Others come with the person's own setup (the MCP apps, Paper Q&A, R), so the check is that the core is there and that the
         # browser and the computer, which are the person's switches, are not.
         core = {"web_search", "bash", "python", "todo", "find_tools", "run_tool", "use_skill", "find_skills", "ask_user", "delegate_task", "propose_memory", "memory_search",
                 "tooluniverse_search", "tooluniverse_run", "save_paper", "list_papers", "library_search", "library_read", "update_profile", "job_start", "job_status", "job_stop"}

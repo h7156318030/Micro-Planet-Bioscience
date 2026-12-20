@@ -326,6 +326,7 @@ class TheRealCatalog(unittest.TestCase):
                 self.assertRegex(a["sha256"], r"^[0-9a-f]{64}$")
                 self.assertRegex(a["url"], r"^https://(huggingface\.co|unpkg\.com|raw\.githubusercontent\.com)/")
 
+    @unittest.skipUnless(component.PACKAGE.is_dir(), "third_party/aipoch/package is not present in this checkout")
     def test_the_package_pins_what_the_installation_needs(self):
         deps = component.package_dependencies()
         self.assertTrue({"zod", "papaparse", "fflate", "sharp"} <= set(deps))

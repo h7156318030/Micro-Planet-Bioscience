@@ -10,32 +10,35 @@ from __future__ import annotations
 import re
 from typing import Any
 
-import requests
-from requests.adapters import HTTPAdapter
-
 from biomni_ui import lit
+from biomni_ui.core import http_cache
+
+
+class _RequestsCompat:
+    """Patch-friendly shim routing HTTP calls through the pooled httpx client."""
+
+    @property
+    def RequestException(self) -> tuple[type[BaseException], ...]:
+        import httpx
+
+        return (httpx.HTTPError, http_cache.ResearchHttpError, OSError)
+
+    @staticmethod
+    def get(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_get(url, **kwargs)
+
+    @staticmethod
+    def post(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_post(url, **kwargs)
+
+
+requests = _RequestsCompat()
 
 TIMEOUT = 25
 
 
-def _make_session(trust_env: bool = True) -> requests.Session:
-    s = requests.Session()
-    s.trust_env = trust_env
-    adapter = HTTPAdapter(pool_connections=16, pool_maxsize=32)
-    s.mount("https://", adapter)
-    s.mount("http://", adapter)
-    return s
-
-
-_SESSION = _make_session(True)
-_DIRECT_SESSION = _make_session(False)
-
-
 def _post(url: str, body: dict[str, Any]) -> dict[str, Any]:
-    try:
-        r = _SESSION.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
-    except requests.RequestException:
-        r = _DIRECT_SESSION.post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
+    r = http_cache.pooled_post(url, json=body, headers={**lit.UA, "Accept": "application/json"}, timeout=TIMEOUT)
     r.raise_for_status()
     return r.json()
 
@@ -416,11 +419,20 @@ def enrichr_enrichment(genes: str, library: str = "GO_Biological_Process_2023", 
     if library not in ENRICHR_LIBRARIES:
         return f"Unknown Enrichr library {library}. Use one of: {', '.join(ENRICHR_LIBRARIES)}."
     try:
-        added = requests.post(ENRICHR + "addList", files={"list": (None, "\n".join(symbols)), "description": (None, "biomni")},
-                              headers=lit.UA, timeout=TIMEOUT)
+        added = requests.post(
+            ENRICHR + "addList",
+            files={"list": (None, "\n".join(symbols)), "description": (None, "biomni")},
+            headers=lit.UA,
+            timeout=TIMEOUT,
+        )
         added.raise_for_status()
         list_id = added.json()["userListId"]
-        r = requests.get(ENRICHR + "enrich", params={"userListId": list_id, "backgroundType": library}, headers=lit.UA, timeout=TIMEOUT)
+        r = requests.get(
+            ENRICHR + "enrich",
+            params={"userListId": list_id, "backgroundType": library},
+            headers=lit.UA,
+            timeout=TIMEOUT,
+        )
         r.raise_for_status()
         data = r.json().get(library) or []
     except Exception as e:
@@ -492,8 +504,12 @@ def hpa_expression(gene: str) -> str:
     if not re.match(r"^[A-Z0-9][A-Z0-9.\-]{1,30}$", sym):
         return "Give one human gene symbol, e.g. TP53."
     try:
-        r = requests.get("https://www.proteinatlas.org/api/search_download.php",
-                         params={"search": sym, "format": "json", "columns": "g,eg,rnats,rnatsm", "compress": "no"}, headers=lit.UA, timeout=TIMEOUT)
+        r = requests.get(
+            "https://www.proteinatlas.org/api/search_download.php",
+            params={"search": sym, "format": "json", "columns": "g,eg,rnats,rnatsm", "compress": "no"},
+            headers=lit.UA,
+            timeout=TIMEOUT,
+        )
         r.raise_for_status()
         rows = r.json()
     except Exception as e:

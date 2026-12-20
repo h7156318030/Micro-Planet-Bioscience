@@ -2,8 +2,7 @@
 
 from __future__ import annotations
 
-import requests
-
+from biomni_ui.core import http_cache
 from biomni_ui.core.cache import ttl_cache
 
 CIVIC_API = "https://civicdb.org/api/graphql"
@@ -24,11 +23,17 @@ def civic_gene_variants(gene: str, max_results: int = 20) -> str:
         % (symbol.replace('"', ""), n)
     )
     try:
-        r = requests.post(CIVIC_API, json={"query": query}, timeout=30)
+        r = http_cache.pooled_post(CIVIC_API, json={"query": query}, timeout=30)
         r.raise_for_status()
         data = r.json()
-    except (requests.RequestException, ValueError) as e:
+    except (http_cache.ResearchHttpError, ValueError, OSError) as e:
         return f"CIViC query failed: {type(e).__name__}: {str(e)[:160]}"
+    except Exception as e:
+        import httpx
+
+        if isinstance(e, httpx.HTTPError):
+            return f"CIViC query failed: {type(e).__name__}: {str(e)[:160]}"
+        raise
     if data.get("errors"):
         return f"CIViC returned an error: {str(data['errors'][0].get('message', ''))[:200]}"
     gene_node = (data.get("data") or {}).get("gene")

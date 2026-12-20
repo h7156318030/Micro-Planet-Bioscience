@@ -53,10 +53,10 @@ function EngineBadge({ label, active, detail }: { label: string; active: boolean
 
 function MetricTile({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-line bg-paper-2/50 px-3 py-2">
+    <div className="min-w-0 rounded-lg border border-line bg-paper-2/50 px-3 py-2">
       <div className="text-xs text-ink-2">{label}</div>
-      <div className="mt-0.5 text-base font-semibold tabular-nums">{value}</div>
-      {sub && <div className="mt-0.5 whitespace-nowrap text-[11px] text-ink-2 tabular-nums">{sub}</div>}
+      <div className="mt-0.5 break-words text-base font-semibold tabular-nums">{value}</div>
+      {sub && <div className="mt-0.5 break-words text-[11px] leading-snug text-ink-2 tabular-nums">{sub}</div>}
     </div>
   );
 }
@@ -261,7 +261,7 @@ export function PerfCard() {
               </>
             )}
           </div>
-          <div className="flex shrink-0 items-center gap-2">
+          <div className="flex shrink-0 flex-wrap items-center gap-2">
             <button
               type="button"
               onClick={runCacheSpeedTest}
@@ -296,7 +296,7 @@ export function PerfCard() {
 
         {stats && (
           <>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <MetricTile
                 label={t("HTTP cache hit")}
                 value={httpHits + httpMisses > 0 ? `${stats.http_cache_hit_pct ?? 0}%` : t("Ready")}
@@ -323,7 +323,7 @@ export function PerfCard() {
               />
             </div>
 
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
               <MetricTile
                 label={t("Warm kernel hit")}
                 value={totalKernels > 0 ? `${stats.warm_kernel_hit_pct}%` : t("Ready")}

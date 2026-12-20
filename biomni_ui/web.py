@@ -9,7 +9,28 @@ import re
 import time
 from typing import Any
 
-import requests
+from biomni_ui.core import http_cache
+
+
+class _RequestsCompat:
+    """Patch-friendly shim routing HTTP calls through the pooled httpx client."""
+
+    @property
+    def RequestException(self) -> tuple[type[BaseException], ...]:
+        import httpx
+
+        return (httpx.HTTPError, http_cache.ResearchHttpError, OSError)
+
+    @staticmethod
+    def get(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_get(url, **kwargs)
+
+    @staticmethod
+    def post(url: str, **kwargs: Any) -> Any:
+        return http_cache.pooled_post(url, **kwargs)
+
+
+requests = _RequestsCompat()
 
 
 UA = {"User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
@@ -19,16 +40,11 @@ _CACHE: dict[str, tuple[float, Any]] = {}
 CACHE_SECONDS = 15 * 60
 
 
-def _fetch(url: str) -> requests.Response:
+def _fetch(url: str) -> Any:
     hit = _CACHE.get(url)
     if hit and time.time() - hit[0] < CACHE_SECONDS:
         return hit[1]
-    try:
-        r = requests.get(url, headers=UA, timeout=TIMEOUT)
-    except requests.RequestException:
-        with requests.Session() as s:
-            s.trust_env = False  # some hosts fail through the system proxy
-            r = s.get(url, headers=UA, timeout=TIMEOUT)
+    r = requests.get(url, headers=UA, timeout=TIMEOUT)
     r.raise_for_status()
     if len(_CACHE) > 100:
         _CACHE.clear()
@@ -69,7 +85,7 @@ EXA_MCP_URL = "https://mcp.exa.ai/mcp"
 _MCP_HEADERS = {"Accept": "application/json, text/event-stream", "Content-Type": "application/json"}
 
 
-def _mcp_result(response: requests.Response) -> dict[str, Any]:
+def _mcp_result(response: Any) -> dict[str, Any]:
     """The JSON-RPC result of a Streamable HTTP reply (plain JSON or one server-sent event)."""
     import json
 
@@ -165,12 +181,7 @@ PDF_SECONDS = 45
 def _download_pdf(url: str) -> bytes:
     if url in _PDF_CACHE:
         return _PDF_CACHE[url]
-    try:
-        r = requests.get(url, headers=UA, timeout=60, stream=True)
-    except requests.RequestException:
-        with requests.Session() as s:
-            s.trust_env = False
-            r = s.get(url, headers=UA, timeout=60, stream=True)
+    r = requests.get(url, headers=UA, timeout=60, stream=True)
     r.raise_for_status()
     data, size = [], 0
     for chunk in r.iter_content(1 << 20):

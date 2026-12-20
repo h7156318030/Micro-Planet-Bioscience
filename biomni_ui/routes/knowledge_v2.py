@@ -34,11 +34,14 @@ def api_kb_hybrid_search(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
 
 
 @router.get("/api/kb/memory-timeline")
-def api_kb_memory_timeline() -> dict[str, Any]:
+def api_kb_memory_timeline(project_id: str | None = Query(default=None)) -> dict[str, Any]:
     try:
         from biomni_ui.store import notes
 
         items = notes.list_items()
+        if project_id not in (None, "", "all"):
+            norm_pid = None if project_id == "quick" else project_id
+            items = [i for i in items if i.get("project_id") is None or i.get("project_id") == norm_pid]
     except Exception:
         items = []
     resolved = hybrid_memory.resolve_bitemporal_notes(items)

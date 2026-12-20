@@ -9,6 +9,12 @@ from biomni_ui.agent import refs
 from biomni_ui.papers import papers, papers_match
 from biomni_ui.store import libraries, notes
 
+try:
+    import fitz  # noqa: F401
+    _HAS_FITZ = True
+except ImportError:
+    _HAS_FITZ = False
+
 PDF = b"%PDF-1.4\n%fake\n" + b"x" * 300
 
 
@@ -158,6 +164,7 @@ class Folder(Base):
             self.assertEqual(papers.pdf_dir(), default)
 
 
+@unittest.skipUnless(_HAS_FITZ, "pymupdf/fitz (_extra DLL) cannot load in this environment")
 class Match(Base):
     def test_a_pdf_is_matched_by_the_doi_it_carries(self):
         res = papers_match.import_pdf("download (3).pdf", make_pdf("Some article  doi:10.1000/ABC  Nature 2025"), create=False)
@@ -217,6 +224,7 @@ class Links(Base):
             with self.assertRaises(ValueError):
                 papers.download_pdf("not an address")
 
+    @unittest.skipUnless(_HAS_FITZ, "pymupdf/fitz (_extra DLL) cannot load in this environment")
     def test_pasted_links_are_attached_to_their_papers_by_the_doi_in_the_pdf(self):
         pdf = make_pdf("Some article  doi:10.1000/abc  Nature 2025")
         text = "see https://pub.example/a.pdf and\nhttps://pub.example/missing.pdf please"

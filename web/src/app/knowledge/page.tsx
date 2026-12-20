@@ -6,6 +6,7 @@ import {
   deleteLibraryCategory,
   setLibraryCategoryTop,
   getLibraryCategories,
+  moveLibrary,
   renameLibraryCategory,
   reorderLibraryCategories,
   kbRebuild,
@@ -77,6 +78,8 @@ export default function LibraryPage() {
   const [newName, setNewName] = useState<string | null>(null);
   // the categories can be dragged into another order, renamed and deleted from their row
   const [dragId, setDragId] = useState<string | null>(null);
+  const [dropCatId, setDropCatId] = useState<string | null>(null);
+  const [panelRefresh, setPanelRefresh] = useState(0);
   const [renamingId, setRenamingId] = useState<{ id: string; name: string } | null>(null);
   const reorder = (from: string, before: string) => {
     if (from === before) return;
@@ -278,15 +281,41 @@ export default function LibraryPage() {
                     e.dataTransfer.effectAllowed = "move";
                     setDragId(c.id);
                   }}
-                  onDragEnd={() => setDragId(null)}
-                  onDragOver={(e) => dragId && dragId !== c.id && e.preventDefault()}
+                  onDragEnd={() => {
+                    setDragId(null);
+                    setDropCatId(null);
+                  }}
+                  onDragOver={(e) => {
+                    if (dragId && dragId !== c.id) {
+                      e.preventDefault();
+                    } else if (e.dataTransfer.types.includes("text/x-library-folder")) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                      if (dropCatId !== c.id) setDropCatId(c.id);
+                    }
+                  }}
+                  onDragLeave={() => {
+                    if (dropCatId === c.id) setDropCatId(null);
+                  }}
                   onDrop={(e) => {
                     e.preventDefault();
+                    setDropCatId(null);
+                    const libId = e.dataTransfer.getData("text/x-library-folder");
+                    if (libId) {
+                      moveLibrary(libId, c.id)
+                        .then(() => {
+                          setPanelRefresh((n) => n + 1);
+                          reloadCategories();
+                          setNote(t("Moved folder to {name}.", { name: categoryLabel(c, t) }));
+                        })
+                        .catch((err) => setNote(err instanceof Error ? err.message : String(err)));
+                      return;
+                    }
                     if (dragId) reorder(dragId, c.id);
                     setDragId(null);
                   }}
-                  className={`group relative ${dragId === c.id ? "opacity-40" : ""}`}
-                  title={t("Drag to change the order")}
+                  className={`group relative rounded-lg ${dragId === c.id ? "opacity-40" : ""} ${dropCatId === c.id ? "bg-accent-soft ring-2 ring-accent" : ""}`}
+                  title={t("Drag to change the order, or drop a folder here to move it")}
                 >
                   <button type="button" className={row(master && catId === c.id)} onClick={() => openCategory(c.id, "master")}>
                     <span className="truncate">{categoryLabel(c, t)}</span>
@@ -315,7 +344,7 @@ export default function LibraryPage() {
                         title={t("Delete")}
                         aria-label={t("Delete")}
                         onClick={() => {
-                          if (!window.confirm(t("Delete the category “{name}”? Its folders move to Other materials; nothing is deleted from this computer.", { name: categoryLabel(c, t) }))) return;
+                          if (!window.confirm(t("Delete the category “{name}”? Its folders move to Other materials; 0 source disk files are deleted.", { name: categoryLabel(c, t) }))) return;
                           deleteLibraryCategory(c.id)
                             .then((r) => {
                               setCategories(r.categories);
@@ -467,7 +496,7 @@ export default function LibraryPage() {
       {!papersIsOpen && category ? (
         // A folder category is its own panel: its folders on the left, its files on the right.
         <div className="flex min-w-0 flex-1">
-          <CategoryPanel key={`${category.id}:${scope}:${currentProject}`} category={category} categories={categories} onChanged={reloadCategories} project={currentProject && projectName ? { id: currentProject, name: projectName } : null} scope={scope} />
+          <CategoryPanel key={`${category.id}:${scope}:${currentProject}`} category={category} categories={categories} onChanged={reloadCategories} project={currentProject && projectName ? { id: currentProject, name: projectName } : null} scope={scope} refreshKey={panelRefresh} />
         </div>
       ) : section.kind === "papers" ? (
         // The paper table uses the whole width and scrolls inside itself, as a reference manager does.

@@ -79,6 +79,14 @@ def cached_r() -> dict[str, Any] | None:
         return _state["r"]
 
 
+def refresh_r() -> dict[str, Any]:
+    """Re-probe Rscript availability and update the cached R state immediately."""
+    r = probe_r()
+    with _lock:
+        _state["r"] = r
+    return r
+
+
 def line() -> str:
     """The measured facts for the task's instructions, or nothing before the probe has finished."""
     with _lock:

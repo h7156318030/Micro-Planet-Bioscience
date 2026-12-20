@@ -61,17 +61,18 @@ ACTIONS: dict[str, dict[str, Any]] = {
     "media": {"label": "Read a picture, video or sound file", "args": ["path", "question"]},  # the app's own folders only
     "desktop": {"label": "Do one step on this computer", "args": ["kind", "value"]},  # open, type, key or click, one per yes
     "draft": {"label": "Save a draft", "args": ["title", "body"]},  # a text the agent prepared; it is saved to the drafts folder only after a yes
+    "handoff": {"label": "Hand off to workspace or draft", "args": ["target", "prompt"]},  # M5: session bridge handoff (respects ALWAYS_ASK)
 }
 ARG_LIMITS = {"prompt": 2000, "query": 300, "text": 300, "item": 200, "title": 200, "parent": 200, "status": 12, "progress": 4,
               "kind": 12, "due": 10, "entry_id": 80, "server": 80, "tool": 120, "arguments": 4000,
               "collection_id": 40, "name": 80, "paper_ids": 6000, "question": 500, "path": 400, "value": 300,
-              "body": 8000}  # characters kept for each argument
+              "body": 8000, "target": 32}  # characters kept for each argument
 
 LEVELS = ("auto", "ask", "off")
 DEFAULT_PERMISSIONS = {"files": "auto", "progress": "auto", "reading": "auto", "lessons": "auto", "note": "auto", "digest": "ask", "task": "ask",
                        "nudge": "auto", "restart": "ask", "plan": "auto", "plan_update": "ask", "plan_add": "ask", "connect": "ask", "mcp_write": "ask", "classify": "ask",
-                       "screen": "ask", "media": "ask", "desktop": "ask", "draft": "ask"}
-ALWAYS_ASK = {"digest", "connect", "mcp_write", "screen", "desktop", "draft"}  # the screen and the desktop are never automatic  # sends words outside this computer, or changes a connected app: never automatic (P3-2)
+                       "screen": "ask", "media": "ask", "desktop": "ask", "draft": "ask", "handoff": "ask"}
+ALWAYS_ASK = {"digest", "connect", "mcp_write", "screen", "desktop", "draft", "handoff"}  # the screen and the desktop are never automatic  # sends words outside this computer, or changes a connected app: never automatic (P3-2)
 NO_ASK = {"nudge"}  # a reminder to a task is either sent or off: it is never proposed for a yes
 STUCK_ACTIONS = {"nudge", "restart"}  # set together by the option for stuck tasks
 
@@ -243,6 +244,15 @@ def _turn_context(project_id: str, now: float, text: str = "") -> str:
     running = live_state(now)
     if running:
         lines += ["", "Running now, in the projects you may act in:"] + running
+    try:
+        from biomni_ui.agent import session_bridge
+
+        snap = session_bridge.build_bridge_snapshot(project_id=None if project_id == "quick" else project_id)
+        bridge_block = session_bridge.render_bridge_prompt(snap)
+        if bridge_block:
+            lines += ["", bridge_block]
+    except Exception:
+        pass
     return "\n".join(lines)
 
 
@@ -326,6 +336,15 @@ def _memory_context(project_id: str | None, question: str) -> str:
         if titles:
             parts.append("## Newest saved papers\n" + "\n".join(f"- {t}" for t in titles))
     except Exception:  # the papers are optional
+        pass
+    try:
+        from biomni_ui.agent import session_bridge
+
+        scope = None if project_id in (None, "", "quick") else project_id
+        bridge_block = session_bridge.render_bridge_prompt(session_bridge.build_bridge_snapshot(project_id=scope))
+        if bridge_block:
+            parts.append(bridge_block)
+    except Exception:
         pass
     return "\n\n".join(parts)
 
@@ -619,7 +638,7 @@ def _run_mcp_write(args: dict[str, str]) -> dict[str, Any]:
         raise ValueError("The arguments are not a JSON object.")
     out = mcp_client.call_tool(args.get("server", ""), args.get("tool", ""), arguments, approved=True)
     return {"text": out[:1500], "link": None, "task": None}
-PROJECT_FREE = {"connect", "mcp_write", "classify", "screen", "media", "desktop", "draft"}  # actions that belong to the whole app, not to a project: they run in Quick tasks too
+PROJECT_FREE = {"connect", "mcp_write", "classify", "screen", "media", "desktop", "draft", "handoff"}  # actions that belong to the whole app, not to a project: they run in Quick tasks too
 
 
 def _catalog_entry(query: str) -> dict[str, Any] | None:
@@ -1021,6 +1040,42 @@ def agent_tool(name: str, args: dict[str, Any], project_id: str, conversation_id
                 {"action": {"name": "draft", "args": {"title": title, "body": body}, "label": ACTIONS["draft"]["label"], "by": "agent"},
                  "status": "pending", "result": ""}, time.time())
         return "The draft waits in the chat for the researcher's yes. Nothing was sent or saved; do not say it was."
+    if name == "handoff":
+        from biomni_ui.agent import session_bridge
+
+        if _level("handoff") == "off":
+            return "Handoff is turned off in the agent's settings."
+        target = clean.get("target", "") or "workspace"
+        prompt = clean.get("prompt", "")[: ARG_LIMITS["prompt"]]
+        try:
+            payload = session_bridge.build_handoff_payload(
+                prompt=prompt,
+                target=target,
+                project_id=None if project_id == "quick" else project_id,
+                requires_approval=True,
+            )
+        except ValueError as e:
+            return str(e)
+        thread_id = _chat_thread(conversation_id, thread_id)
+        if thread_id is not None:
+            _append(
+                thread_id,
+                "assistant",
+                f"工作区交接待确认（目标：{payload['target']}）：\n\n{payload['prompt'][:400]}",
+                {
+                    "action": {
+                        "name": "handoff",
+                        "args": {"target": payload["target"], "prompt": payload["prompt"]},
+                        "label": ACTIONS["handoff"]["label"],
+                        "by": "agent",
+                    },
+                    "status": "pending",
+                    "result": "",
+                    "handoff": payload,
+                },
+                time.time(),
+            )
+        return f"Proposed handoff ({payload['target']}). It waits for confirmation; nothing was dispatched yet."
     return f"{name} is not offered here."
 
 
@@ -1784,6 +1839,8 @@ def run_action(name: str, args: dict[str, str], project_id: str, llm: Any, by: s
         return {"text": said, "link": None, "task": None}
     if name == "draft":  # a draft the researcher said yes to: saved to the drafts folder, never sent
         return _save_draft(args, project_id)
+    if name == "handoff":
+        return _run_handoff(args, project_id, conversation_id)
     if project_id == "quick" and name not in TASK_ACTIONS:
         raise ValueError("Quick tasks belong to no project. Open a project to use this.")
     with live.track("command", ACTIONS[name]["label"], project_id):  # listed in the activity while it runs
@@ -1810,6 +1867,32 @@ def _save_draft(args: dict[str, str], project_id: str) -> dict[str, Any]:
         n += 1
     path.write_text((f"# {title}\n\n" if title else "") + body + "\n", encoding="utf-8")
     return {"text": f"Saved the draft: {path}", "link": None, "task": None}
+
+
+def _run_handoff(args: dict[str, str], project_id: str, conversation_id: str | None = None) -> dict[str, Any]:
+    """Execute a confirmed handoff between the proactive agent and the workspace or draft queue."""
+    from biomni_ui.agent import session_bridge
+
+    target = (args.get("target") or "workspace").strip()
+    prompt = (args.get("prompt") or "").strip()
+    payload = session_bridge.build_handoff_payload(
+        prompt=prompt,
+        target=target,
+        project_id=None if project_id == "quick" else project_id,
+        requires_approval=(target == "draft_propose"),
+    )
+    if payload["target"] == "draft_propose":
+        out = _save_draft({"title": "Handoff draft", "body": payload["prompt"]}, project_id)
+        return {**out, "handoff": payload}
+    if TASK_STARTER is not None:
+        started = TASK_STARTER(payload["prompt"], project_id, conversation_id) if conversation_id else TASK_STARTER(payload["prompt"], project_id)
+        return {
+            "text": "Handed off to workspace task.",
+            "link": f"/?open={started['conversation_id']}",
+            "task": {"id": started["id"], "conversation_id": started["conversation_id"], "state": "running"},
+            "handoff": payload,
+        }
+    return {"text": f"Workspace handoff queued: {payload['prompt'][:200]}", "link": "/", "task": None, "handoff": payload}
 
 
 def _start_task(args: dict[str, str], project_id: str, conversation_id: str | None = None) -> dict[str, Any]:

@@ -4,13 +4,23 @@ import pickle
 import time
 from typing import Any
 
-import requests
 from Bio.Blast import NCBIWWW, NCBIXML
 from Bio.Seq import Seq
-from langchain_core.messages import HumanMessage, SystemMessage
 
 from biomni.llm import get_llm
 from biomni.utils import parse_hpo_obo
+
+
+def _http_request(method: str, url: str, **kwargs: Any) -> Any:
+    try:
+        from biomni_ui.core import http_cache
+
+        return http_cache.pooled_request(method, url, **kwargs)
+    except ImportError:
+        import httpx
+
+        with httpx.Client(follow_redirects=True, timeout=kwargs.pop("timeout", 30.0)) as client:
+            return client.request(method, url, **kwargs)
 
 
 # Function to map HPO terms to names
@@ -78,6 +88,8 @@ def _query_llm_for_api(prompt, schema, system_template):
             llm = get_llm(model=model, temperature=0.0, api_key=api_key or "EMPTY")
 
         # Compose messages
+        from langchain_core.messages import HumanMessage, SystemMessage
+
         messages = [
             SystemMessage(content=system_prompt),
             HumanMessage(content=prompt),
@@ -137,12 +149,14 @@ def _query_rest_api(endpoint, method="GET", params=None, headers=None, json_data
 
     url_error = None
 
+    import httpx
+
     try:
         # Make the API request
         if method.upper() == "GET":
-            response = requests.get(endpoint, params=params, headers=headers)
+            response = _http_request("GET", endpoint, params=params, headers=headers)
         elif method.upper() == "POST":
-            response = requests.post(endpoint, params=params, headers=headers, json=json_data)
+            response = _http_request("POST", endpoint, params=params, headers=headers, json=json_data)
         else:
             return {"error": f"Unsupported HTTP method: {method}"}
 
@@ -601,9 +615,11 @@ def query_alphafold(
         else:
             url = f"{base_url}/annotations/{uniprot_id}"
 
+    import httpx
+
     try:
         # Make the API request
-        response = requests.get(url)
+        response = _http_request("GET", url)
         response.raise_for_status()
 
         # Parse the response as JSON
@@ -626,7 +642,7 @@ def query_alphafold(
             download_url = f"https://alphafold.ebi.ac.uk/files/{filename}"
 
             # Download the file
-            download_response = requests.get(download_url)
+            download_response = _http_request("GET", download_url)
             if download_response.status_code == 200:
                 with open(file_path, "wb") as f:
                     f.write(download_response.content)
@@ -658,7 +674,7 @@ def query_alphafold(
 
         return response_data
 
-    except requests.exceptions.RequestException as e:
+    except httpx.HTTPError as e:
         error_msg = str(e)
         response_text = ""
 
@@ -963,7 +979,7 @@ def query_pdb_identifiers(identifiers, return_type="entry", download=False, attr
                     data_url = f"https://data.rcsb.org/rest/v1/core/chem_comp/{identifier}"
 
                 # Fetch data
-                data_response = requests.get(data_url)
+                data_response = _http_request("GET", data_url)
                 data_response.raise_for_status()
                 entity_data = data_response.json()
 
@@ -1002,7 +1018,7 @@ def query_pdb_identifiers(identifiers, return_type="entry", download=False, attr
                 try:
                     # Download PDB file
                     pdb_url = f"https://files.rcsb.org/download/{pdb_id}.pdb"
-                    pdb_response = requests.get(pdb_url)
+                    pdb_response = _http_request("GET", pdb_url)
 
                     if pdb_response.status_code == 200:
                         # Create data directory if it doesn't exist
@@ -1222,7 +1238,7 @@ def query_stringdb(
         if download_image:
             # For images, we need to handle the download manually
             try:
-                response = requests.get(endpoint, stream=True)
+                response = _http_request("GET", endpoint, stream=True)
                 response.raise_for_status()
 
                 # Create output directory if needed
@@ -1487,7 +1503,7 @@ def query_paleobiology(
     if is_image:
         # For image queries, we need special handling
         try:
-            response = requests.get(endpoint)
+            response = _http_request("GET", endpoint)
             response.raise_for_status()
 
             # Return image metadata without the binary data
@@ -3105,7 +3121,7 @@ def query_reactome(
         if pathway_id and output_dir:
             diagram_url = f"{content_base_url}/data/pathway/{pathway_id}/diagram"
             try:
-                diagram_response = requests.get(diagram_url)
+                diagram_response = _http_request("GET", diagram_url)
                 diagram_response.raise_for_status()
 
                 # Save diagram file
@@ -3444,7 +3460,7 @@ def region_to_ccre_screen(coord_chrom: str, coord_start: int, coord_end: int, as
         steps.append(str(data))
 
         # Make the request
-        response = requests.post(url, json=data)
+        response = _http_request("POST", url, json=data)
 
         # Check if the response is successful
         if not response.ok:
@@ -3543,7 +3559,7 @@ def get_genes_near_ccre(accession: str, assembly: str, chromosome: str, k: int =
     data = {"accession": accession, "assembly": assembly, "coord_chrom": chromosome}
 
     steps_log += "Sending POST request to API with given data.\n"
-    response = requests.post(url, json=data)
+    response = _http_request("POST", url, json=data)
 
     if not response.ok:
         steps_log += f"API request failed with response: {response.text}\n"

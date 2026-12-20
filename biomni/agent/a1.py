@@ -1084,15 +1084,20 @@ class A1:
                     desc = self.library_content_dict.get(item, f"Custom software: {item}")
                     custom_software_formatted.append(f"⚙️ {format_item_with_description(item, desc)}")
 
-        # Format know-how documents - include FULL content (metadata already stripped)
+        # Format know-how documents: full text when provided (e.g. retrieval or BIOMNI_A1_FULL_KNOWHOW=1),
+        # otherwise lightweight catalog summary (id, name, description).
         know_how_formatted = []
         if know_how_docs:
             for doc in know_how_docs:
                 if isinstance(doc, dict):
                     name = doc.get("name", "Unknown")
-                    content = doc.get("content", "")
-                    # Include full content in system prompt (metadata already removed)
-                    know_how_formatted.append(f"📚 {name}:\n{content}")
+                    content = doc.get("content")
+                    if content:
+                        know_how_formatted.append(f"📚 {name}:\n{content}")
+                    else:
+                        doc_id = doc.get("id", "")
+                        desc = doc.get("description", "")
+                        know_how_formatted.append(f"- {name} ({doc_id}): {desc}" if doc_id else f"- {name}: {desc}")
 
         # Base prompt
         prompt_modifier = """
@@ -1348,22 +1353,23 @@ Each library is listed with its description to help you understand its functiona
             for name, info in self._custom_software.items():
                 custom_software.append({"name": name, "description": info["description"]})
 
-        # Load ALL know-how documents into initial system prompt
-        # This makes best practices always available, not just when retrieved
+        # Include lightweight know-how catalog summaries by default to avoid prompt bloat;
+        # full document bodies require explicit opt-in via BIOMNI_A1_FULL_KNOWHOW=1.
         know_how_docs = []
+        full_know_how = os.getenv("BIOMNI_A1_FULL_KNOWHOW", "") == "1"
         if hasattr(self, "know_how_loader") and self.know_how_loader.documents:
             for _doc_id, doc in self.know_how_loader.documents.items():
-                # Use content without metadata for efficiency
-                know_how_docs.append(
-                    {
-                        "id": doc["id"],
-                        "name": doc["name"],
-                        "description": doc["description"],
-                        "content": doc["content_without_metadata"],
-                        "metadata": doc["metadata"],
-                    }
-                )
-            print(f"📚 Loading {len(know_how_docs)} know-how documents into system prompt")
+                entry = {
+                    "id": doc["id"],
+                    "name": doc["name"],
+                    "description": doc["description"],
+                }
+                if full_know_how:
+                    entry["content"] = doc["content_without_metadata"]
+                    entry["metadata"] = doc["metadata"]
+                know_how_docs.append(entry)
+            mode_label = "full know-how documents" if full_know_how else "know-how summaries"
+            print(f"📚 Loading {len(know_how_docs)} {mode_label} into system prompt")
 
         self.system_prompt = self._generate_system_prompt(
             tool_desc=tool_desc,

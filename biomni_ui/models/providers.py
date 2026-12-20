@@ -15,8 +15,6 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import urlparse
 
-import requests
-
 BUILTIN_ID = "openrouter"
 KEYLESS = "__keyless__"  # the api_key value the model client reads as "send no Authorization header" (biomni/llm.py)
 # Services that answer without an account or a key (free models, shared limits): only these hosts may be added without a key. What is typed to them goes to a third party, so each
@@ -79,6 +77,8 @@ def explain_http(status: int, body: str = "") -> str:
 def fetch_model_ids(base_url: str, api_key: str | None, timeout: int = 20) -> list[str]:
     """The model ids a provider offers (the standard `GET {base}/models` of the OpenAI API). Raises RuntimeError. Asked with no key (or the keyless marker), a service that
     marks its free models (`isFree`, as Kilo does) lists only those: they are the ones that answer without an account."""
+    import requests
+
     anonymous = not api_key or api_key == KEYLESS
     headers = {} if anonymous else {"Authorization": f"Bearer {api_key}"}
     url = base_url.rstrip("/") + "/models"

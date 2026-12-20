@@ -1,9 +1,10 @@
+from __future__ import annotations
+
 import os
 from typing import TYPE_CHECKING, Literal, Optional
 
-from langchain_core.language_models.chat_models import BaseChatModel
-
 if TYPE_CHECKING:
+    from langchain_core.language_models.chat_models import BaseChatModel
     from biomni.config import BiomniConfig
 
 SourceType = Literal["OpenAI", "AzureOpenAI", "Anthropic", "Ollama", "Gemini", "Bedrock", "Groq", "Custom", "Codex"]

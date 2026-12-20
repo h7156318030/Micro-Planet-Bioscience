@@ -22,7 +22,7 @@ from biomni_ui.core import prefs, profile
 
 CAP_MAX = 100
 # Only these jobs are on until the user switches others on (T23): the question watch and the literature digest.
-DEFAULT_ON = {"watch", "digest", "monitor"}
+DEFAULT_ON = {"watch", "digest", "monitor", "kb_watcher_update"}
 # All background cards together, per local day (the morning brief has its own card and is not counted).
 TODAY_CARD_CAP = 3
 
@@ -83,6 +83,9 @@ JOBS: list[dict[str, Any]] = [
              "Running it by hand from Memory still works.",
      "reads": "Your memory and recent session transcripts", "outside": "model",
      "writes": "Your memory, as a new version you can undo", "kind": None, "cap": None},
+    {"id": "kb_watcher_update", "title": "KB folder watcher",
+     "what": "Watches your library folders for newly added scientific files and proposes indexing and summarizing them.",
+     "reads": "Your library folder file lists", "outside": "no", "writes": "Inbox", "kind": "kb_watcher_update", "cap": 5},
 ]
 
 TITLES = {j["id"]: j["title"] for j in JOBS}

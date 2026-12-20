@@ -38,6 +38,7 @@ class Loop(unittest.TestCase):
             out = na.run(model="m", effort="low", question="q", history=[], instructions="i", emit=events.append, cancel=lambda: False, cwd=Path(d), call=call, **kw)
         return out, events
 
+    @unittest.skipUnless(na.bash_path() is not None, "bash.exe (Git for Windows) is not installed on this host")
     def test_a_shell_step_then_an_answer(self):
         call = scripted([msg("先看看。"), fc("bash", title="打印", command="echo hello")], [msg("输出是 hello")])
         (answer, items, steps), events = self.run_loop(call)

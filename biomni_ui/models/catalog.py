@@ -12,8 +12,6 @@ import threading
 import time
 from typing import Any, Callable
 
-import requests
-
 URL = "https://openrouter.ai/api/v1/models"
 TTL_SECONDS = 600
 GPT_RE = re.compile(r"^openai/|(^|/)gpt-?\d", re.IGNORECASE)
@@ -21,12 +19,9 @@ DEFAULT_EFFORTS = ["medium", "high"]
 
 
 def fetch_models() -> list[dict[str, Any]]:
-    try:
-        r = requests.get(URL, timeout=20)
-    except requests.RequestException:
-        with requests.Session() as s:  # some networks fail through the system proxy
-            s.trust_env = False
-            r = s.get(URL, timeout=20)
+    from biomni_ui.core import http_cache
+
+    r = http_cache.pooled_get(URL, timeout=20)
     r.raise_for_status()
     return r.json()["data"]
 

@@ -6,8 +6,6 @@ import json
 import re
 from typing import Any
 
-from langchain_core.messages import HumanMessage, SystemMessage
-
 MAX_TRANSCRIPT_CHARS = 14000
 
 REVIEW_SYSTEM = """You are an independent scientific reviewer, checking a biomedical analysis that another agent has completed. Judge only from the execution record, and do not invent anything the record does not contain.
@@ -83,6 +81,8 @@ def transcript(prompt: str, events: list[dict[str, Any]], earlier: list[tuple[st
 
 
 def _ask(llm, system: str, user: str) -> str:
+    from langchain_core.messages import HumanMessage, SystemMessage
+
     out = llm.invoke([SystemMessage(content=system), HumanMessage(content=user)])
     return out.content if isinstance(out.content, str) else str(out.content)
 

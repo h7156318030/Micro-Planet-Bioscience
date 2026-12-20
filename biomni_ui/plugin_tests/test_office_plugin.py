@@ -58,6 +58,10 @@ class Pdfs(InTempFolder):
         from PyPDF2 import PdfReader
 
         self.assertEqual(len(PdfReader("some.pdf").pages), 2)
+        try:
+            import pymupdf  # noqa: F401
+        except ImportError:
+            self.skipTest("pymupdf (_extra DLL) cannot load in this environment")
         msg = d.pdf_to_images("joined.pdf", "1-2", dpi=60, out_dir="pages")
         self.assertIn("Drew 2 page(s)", msg)
         self.assertTrue(Path("pages/joined_p001.png").exists())

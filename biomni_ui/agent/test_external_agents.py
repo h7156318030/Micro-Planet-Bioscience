@@ -288,14 +288,19 @@ class TheTask(unittest.TestCase):
 
     def run_lane(self, selected, runner_result):
         from biomni_ui.agent.runner import Manager
+        from biomni_ui.store import mounts
 
         events = []
         task = SimpleNamespace(prompt="对比 FDA 和 EMA", conversation_id="c1", id="t1", origin="", extra="", cancel_requested=False, emit=events.append)
         stub = SimpleNamespace(store=None, _emit_step=lambda t: t.emit)
-        with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.object(ext, "selected", return_value=selected), \
-                mock.patch("biomni_ui.store.workdir.conversation_dir", return_value=Path(d)), mock.patch.object(ext, "remember_session") as remembered, \
-                mock.patch.object(ext, "run", side_effect=runner_result if isinstance(runner_result, Exception) else None, return_value=None if isinstance(runner_result, Exception) else runner_result):
-            ran = Manager._external_lane(stub, task)
+        token = mounts._active.set(None)
+        try:
+            with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as d, mock.patch.object(ext, "selected", return_value=selected), \
+                    mock.patch("biomni_ui.store.workdir.conversation_dir", return_value=Path(d)), mock.patch.object(ext, "remember_session") as remembered, \
+                    mock.patch.object(ext, "run", side_effect=runner_result if isinstance(runner_result, Exception) else None, return_value=None if isinstance(runner_result, Exception) else runner_result):
+                ran = Manager._external_lane(stub, task)
+        finally:
+            mounts._active.reset(token)
         return ran, events, remembered
 
     def test_nothing_external_chosen_leaves_the_task_to_the_built_in_agent(self):

@@ -12,11 +12,14 @@ already in use. The loop runs in a background thread; a failed run is logged and
 
 from __future__ import annotations
 
+import hashlib
+import json
 import re
 import threading
 import time
 import uuid
 from collections import Counter
+from pathlib import Path
 from typing import Any, Callable
 
 from biomni_ui.agent import activity as live
@@ -585,7 +588,77 @@ def run_due(llm_factory: Callable[[], Any] | None = None, now: float | None = No
                     proposed = len(assistant.run_events(now))
             except Exception as e:  # logged; the next check runs as usual
                 _log("events", "loop", f"check failed: {type(e).__name__}", now)
-        return {"status": "done", "digests": digests, "progress": reports, "files": files_done, **prep, **reviews, **dates, "events": proposed}
+        wm_watches = 0
+        if proactive_jobs.allowed("watch"):
+            try:
+                with live.track("job", "watch"):
+                    wm_watches = len(world_model_watch(now=now))
+            except Exception as e:
+                _log("watch", "world_model", f"check failed: {type(e).__name__}", now)
+        return {"status": "done", "digests": digests, "progress": reports, "files": files_done, **prep, **reviews, **dates, "events": proposed, "world_model_watches": wm_watches}
+
+
+def _world_model_snapshot_text(model: dict[str, Any]) -> str:
+    parts = [f"Objective: {model.get('objective') or ''}".strip()]
+    for h in model.get("hypotheses") or []:
+        parts.append(f"H[{h.get('status', 'untested')}]: {h.get('statement', '')}")
+    for f in model.get("findings") or []:
+        parts.append(f"F[{'verified' if f.get('verified') else 'unverified'}]: {f.get('claim', '')}")
+    for q in model.get("open_questions") or []:
+        parts.append(f"Q[{q.get('status', 'open')}]: {q.get('question', '')}")
+    return "\n".join(p for p in parts if p)
+
+
+def world_model_watch(
+    project_ids: list[str] | None = None,
+    *,
+    world_model_dir: Path | None = None,
+    now: float | None = None,
+) -> list[dict[str, Any]]:
+    """Compare each project's World Model & Goal Mode outcomes against its prior snapshot and surface substantial changes in inbox."""
+    from biomni_ui.automation import proactive
+    from biomni_ui.store import world_model as wm
+
+    now = time.time() if now is None else now
+    base_dir = Path(world_model_dir) if world_model_dir is not None else wm.WORLD_MODELS_DIR
+    pids = list(project_ids) if project_ids is not None else []
+    if not pids and base_dir.is_dir():
+        pids = [p.stem for p in sorted(base_dir.glob("*.json"))]
+    for w in watches():
+        if w["project_id"] not in pids:
+            pids.append(w["project_id"])
+
+    changes: list[dict[str, Any]] = []
+    for pid in pids:
+        model = wm.load(pid, base_dir=base_dir)
+        version = int(model.get("version") or 0)
+        summary = _world_model_snapshot_text(model)
+        if version == 0 and not summary.replace("Objective:", "").strip():
+            continue
+        digest_hex = hashlib.sha256(f"v{version}\n{summary}".encode("utf-8")).hexdigest()[:16]
+        meta_key = f"wm_watch:{pid}"
+        raw_prev = _meta(meta_key, "")
+        if not raw_prev:
+            _set_meta(meta_key, json.dumps({"version": version, "digest": digest_hex, "summary": summary[:2000]}))
+            continue
+        try:
+            prev = json.loads(raw_prev)
+        except ValueError:
+            prev = {}
+        if prev.get("digest") == digest_hex:
+            continue
+        prev_summary = str(prev.get("summary") or "")
+        prev_version = int(prev.get("version") or 0)
+        _set_meta(meta_key, json.dumps({"version": version, "digest": digest_hex, "summary": summary[:2000]}))
+        # Substantial change: version jumped or content diverges significantly from prior snapshot
+        if version == prev_version and proactive._similar_answers(prev_summary, summary):
+            continue
+        title = f"World model changed ({pid}: v{prev_version} → v{version})"
+        body = summary[:600] or f"Hypotheses: {len(model.get('hypotheses') or [])}, Findings: {len(model.get('findings') or [])}"
+        item = proactive.add("watch", title, body, {"project_id": pid, "world_model_version": version, "digest": digest_hex})
+        _log("watch", pid, f"world model v{prev_version} -> v{version}", now)
+        changes.append({"project_id": pid, "prev_version": prev_version, "version": version, "inbox_id": item.get("id")})
+    return changes
 
 
 def start_loop(llm_factory: Callable[[], Any] | None = None) -> None:

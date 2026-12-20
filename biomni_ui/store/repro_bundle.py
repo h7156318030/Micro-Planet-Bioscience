@@ -109,41 +109,135 @@ def build_reproducibility_bundle(
         "unverified_findings": sum(1 for f in model.get("findings", []) if not f.get("verified")),
     }
 
-    readme = "\n".join(
-        [
-            f"# Reproducibility Bundle — {project_name or project_id}",
-            "",
-            f"- **Application**: Micro-Planet Bioscience v{app_version}",
-            f"- **Generated (UTC)**: {citation_audit['generated_at']}",
-            f"- **Python**: {env['python_version']} ({env['platform']} {env['executable_arch']})",
-            f"- **Research World Model**: v{model.get('version', 0)} ({len(model.get('hypotheses', []))} hypotheses, {len(model.get('findings', []))} findings)",
-            f"- **Unique Citations Audited**: {citation_audit['total_unique_citations']}",
-            f"- **Sessions Included**: {len(session_mds)} | **Extracted Scripts**: {len(code_files)}",
-            "",
-            "## Contents",
-            "- `world_model.md` & `world_model.json`: Persistent structured hypotheses, findings, and open questions.",
-            "- `citations_audit.json`: Deduplicated PMID/DOI/NCT citation inventory and verification counts.",
-            "- `requirements.lock.txt` & `environment.json`: Exact Python package versions for environment reproduction.",
-            "- `sessions/`: Privacy-scrubbed session transcripts.",
-            "- `scripts/`: Extracted analysis scripts.",
-            "",
-        ]
+    readme = scrub_text(
+        "\n".join(
+            [
+                f"# Reproducibility Bundle — {project_name or project_id}",
+                "",
+                f"- **Application**: Micro-Planet Bioscience v{app_version}",
+                f"- **Generated (UTC)**: {citation_audit['generated_at']}",
+                f"- **Python**: {env['python_version']} ({env['platform']} {env['executable_arch']})",
+                f"- **Research World Model**: v{model.get('version', 0)} ({len(model.get('hypotheses', []))} hypotheses, {len(model.get('findings', []))} findings)",
+                f"- **Unique Citations Audited**: {citation_audit['total_unique_citations']}",
+                f"- **Sessions Included**: {len(session_mds)} | **Extracted Scripts**: {len(code_files)}",
+                "",
+                "## Contents",
+                "- `world_model.md` & `world_model.json`: Persistent structured hypotheses, findings, and open questions.",
+                "- `citations_audit.json`: Deduplicated PMID/DOI/NCT citation inventory and verification counts.",
+                "- `requirements.lock.txt` & `environment.json`: Exact Python package versions for environment reproduction.",
+                "- `notebook.py`: Reactive Marimo notebook generated from session steps.",
+                "- `report.typ`: Publication-ready Typst report source.",
+                "- `ro-crate-metadata.json`: FAIR W3C RO-Crate 1.1 metadata indexing all bundle files.",
+                "- `sessions/`: Privacy-scrubbed session transcripts.",
+                "- `scripts/`: Extracted analysis scripts.",
+                "",
+            ]
+        )
     )
 
     req_lock = "\n".join(f"{k}=={v}" for k, v in env["packages"].items()) + "\n"
 
+    # Build M8 artifacts: notebook.py (Marimo), report.typ (Typst), ro-crate-metadata.json (RO-Crate 1.1)
+    import ast
+    import warnings
+    from biomni_ui.export import marimo_export, rocrate, typst_report
+
+    safe_title = scrub_text(project_name or project_id)
+    nb_cells: list[dict[str, Any]] = []
+    if model.get("objective"):
+        nb_cells.append({"kind": "markdown", "content": f"## Objective\n{scrub_text(model['objective'])}"})
+    for idx, conv in enumerate(sess_list, 1):
+        cid = str(conv.get("id") or f"session_{idx}")
+        ctitle = scrub_text(str(conv.get("title") or cid))
+        nb_cells.append({"kind": "markdown", "content": f"## Session {idx}: {ctitle}"})
+        for turn in conv.get("tasks") or []:
+            prompt = scrub_text(str(turn.get("prompt") or "")).strip()
+            answer = scrub_text(str(turn.get("answer") or "")).strip()
+            if prompt:
+                nb_cells.append({"kind": "markdown", "content": f"**Prompt:** {prompt}"})
+            for ev in turn.get("events") or []:
+                if ev.get("type") == "code" and ev.get("code"):
+                    code_txt = scrub_text(str(ev["code"]))
+                    try:
+                        with warnings.catch_warnings():
+                            warnings.simplefilter("ignore", SyntaxWarning)
+                            ast.parse(code_txt)
+                        nb_cells.append({"kind": "code", "content": code_txt})
+                    except SyntaxError:
+                        nb_cells.append({"kind": "markdown", "content": f"```python\n{code_txt}\n```"})
+            if answer:
+                nb_cells.append({"kind": "markdown", "content": f"**Answer:** {answer}"})
+    notebook_py = scrub_text(marimo_export.build_marimo_notebook(safe_title, nb_cells))
+
+    typ_sections: list[dict[str, str]] = []
+    if model.get("objective"):
+        typ_sections.append({"heading": "Research Objective", "body": scrub_text(str(model["objective"]))})
+    if model.get("hypotheses"):
+        h_lines = [
+            f"- [{h.get('status', 'untested')}] {scrub_text(str(h.get('statement') or ''))}"
+            for h in model["hypotheses"]
+        ]
+        typ_sections.append({"heading": "Hypotheses", "body": "\n".join(h_lines)})
+    if model.get("findings"):
+        f_lines = [
+            f"- [{'verified' if f.get('verified') else 'unverified'}] {scrub_text(str(f.get('claim') or ''))}"
+            for f in model["findings"]
+        ]
+        typ_sections.append({"heading": "Findings", "body": "\n".join(f_lines)})
+    typ_sections.append(
+        {
+            "heading": "Reproducibility & Citations",
+            "body": (
+                f"Sessions included: {len(session_mds)}. Extracted scripts: {len(code_files)}. "
+                f"Unique citations audited: {citation_audit['total_unique_citations']}."
+            ),
+        }
+    )
+    report_typ = scrub_text(
+        typst_report.build_typst_source(
+            safe_title,
+            typ_sections,
+            authors=f"Micro-Planet Bioscience v{app_version}",
+        )
+    )
+
+    world_model_md = scrub_text(wm.render_markdown(model))
+    world_model_json = scrub_text(json.dumps(model, ensure_ascii=False, indent=2))
+    citations_json = scrub_text(json.dumps(citation_audit, ensure_ascii=False, indent=2))
+    env_json = json.dumps(env, ensure_ascii=False, indent=2)
+
+    archive_entries: list[tuple[str, str, str]] = [
+        ("README_REPRODUCIBILITY.md", readme, "text/markdown"),
+        ("world_model.md", world_model_md, "text/markdown"),
+        ("world_model.json", world_model_json, "application/json"),
+        ("citations_audit.json", citations_json, "application/json"),
+        ("environment.json", env_json, "application/json"),
+        ("requirements.lock.txt", req_lock, "text/plain"),
+        ("notebook.py", notebook_py, "text/x-python"),
+        ("report.typ", report_typ, "text/plain"),
+    ]
+    for path, content in session_mds:
+        archive_entries.append((path, content, "text/markdown"))
+    for path, content in code_files:
+        archive_entries.append((path, content, "text/x-python"))
+
+    rocrate_files = [
+        {"path": path, "name": Path(path).name, "mime": mime}
+        for path, _, mime in archive_entries
+    ]
+    rocrate_dict = rocrate.build_rocrate_metadata(
+        name=safe_title,
+        description=scrub_text(str(model.get("objective") or f"Reproducibility bundle for {project_id}")),
+        files=rocrate_files,
+        creator=f"Micro-Planet Bioscience {app_version}",
+    )
+    rocrate_json = scrub_text(json.dumps(rocrate_dict, ensure_ascii=False, indent=2))
+
     buf = io.BytesIO()
     with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED) as zf:
-        zf.writestr("README_REPRODUCIBILITY.md", readme)
-        zf.writestr("world_model.md", scrub_text(wm.render_markdown(model)))
-        zf.writestr("world_model.json", scrub_text(json.dumps(model, ensure_ascii=False, indent=2)))
-        zf.writestr("citations_audit.json", json.dumps(citation_audit, ensure_ascii=False, indent=2))
-        zf.writestr("environment.json", json.dumps(env, ensure_ascii=False, indent=2))
-        zf.writestr("requirements.lock.txt", req_lock)
-        for path, content in session_mds:
+        for path, content, _ in archive_entries:
             zf.writestr(path, content)
-        for path, content in code_files:
-            zf.writestr(path, content)
+        zf.writestr("ro-crate-metadata.json", rocrate_json)
     return buf.getvalue()
 
 

@@ -92,7 +92,7 @@ class SameResultOnEveryProtocol(unittest.TestCase):
         self.assertEqual(req["headers"]["x-api-key"], "KEY")
         self.assertEqual(req["headers"]["anthropic-version"], messages_api.VERSION)
         body = req["body"]
-        self.assertEqual(body["system"], "Be exact.")
+        self.assertEqual(body["system"], [{"type": "text", "text": "Be exact.", "cache_control": {"type": "ephemeral"}}])
         self.assertEqual(body["max_tokens"], messages_api.DEFAULT_MAX_TOKENS)
         self.assertEqual([m["role"] for m in body["messages"]], ["user", "assistant", "user"])
         self.assertEqual([b["type"] for b in body["messages"][1]["content"]], ["text", "tool_use"])

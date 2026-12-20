@@ -24,8 +24,9 @@ import { ReviewLogCard } from "@/components/settings/review-log-card";
 import { ToolCatalogCard } from "@/components/settings/tool-catalog-card";
 import { ArchiveSection } from "@/components/settings/archive-section";
 import { NotificationsCard } from "@/components/settings/notifications-card";
+import { BioHubSettingsCard } from "@/components/settings/bio-hub-settings";
 
-/** Models: one-click Kilo Auto-Best free setup, active selection, provider keys, auxiliary roles, and benchmark. */
+/** Models: one-click Kilo Auto-Best free setup, active selection, provider keys, Bio-Model Hub endpoints, auxiliary roles, and benchmark. */
 export function ModelsPage() {
   const { t } = useI18n();
   const [tab, setTab] = useUrlTab(["installed", "add", "scene", "benchmark"] as const, "installed");
@@ -51,11 +52,13 @@ export function ModelsPage() {
           <KiloQuickCard />
           <ModelsSection part="sources" />
           <ModelsSection part="add" />
+          <BioHubSettingsCard />
         </>
       ) : (
         <>
           <KiloQuickCard />
           <ModelsSection part="installed" />
+          <BioHubSettingsCard />
         </>
       )}
     </div>

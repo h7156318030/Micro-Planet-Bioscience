@@ -1,7 +1,8 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { getDoctor, getHealth, type DoctorCheck } from "@/lib/api";
+import { RInstaller } from "@/components/settings/r-installer";
 import { Card, alertError } from "@/components/settings/ui";
 import { useI18n } from "@/lib/i18n";
 
@@ -13,7 +14,7 @@ export function RCard() {
   const [row, setRow] = useState<DoctorCheck | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     getHealth()
       .then((h) => setAvailable(Boolean(h.r_available)))
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
@@ -21,6 +22,16 @@ export function RCard() {
       .then((d) => setRow(d.checks.find((c) => c.id === "r") ?? null))
       .catch(() => setRow(null));
   }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const missingR =
+    available === false ||
+    (row?.id === "r" &&
+      row.status !== "ok" &&
+      row.key === "Rscript is not installed, so R packages such as Seurat or DESeq2 are unavailable.");
 
   return (
     <Card >
@@ -32,6 +43,11 @@ export function RCard() {
         </p>
       )}
       {row && <p className="text-sm text-soft">{row.key ? t(row.key, row.vars) : row.detail}</p>}
+      {missingR && (
+        <div className="mt-2">
+          <RInstaller onDone={load} />
+        </div>
+      )}
       <ul className="list-disc space-y-1 pl-5 text-xs text-soft">
         <li>{t("R runs in its own session beside Python. A step that times out or is stopped in one leaves the other, and its variables, alone.")}</li>
         <li>{t("Only R packages that are already installed can be loaded. The app installs nothing into your R library.")}</li>

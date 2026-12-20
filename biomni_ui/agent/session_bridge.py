@@ -7,8 +7,93 @@ enforcing `draft_propose` approval for any outbound action.
 
 from __future__ import annotations
 
+import json
 import time
+from pathlib import Path
 from typing import Any
+
+
+def _load_recent_conversations(project_id: str | None = None, limit: int = 5) -> list[dict[str, Any]]:
+    try:
+        from biomni_ui.store import notes
+
+        db = notes._connect()
+        try:
+            if project_id and project_id != "quick":
+                rows = db.execute(
+                    "SELECT id, title, project_id, updated FROM conversations "
+                    "WHERE (origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id)) "
+                    "AND project_id = ? ORDER BY updated DESC LIMIT ?",
+                    (project_id, limit),
+                ).fetchall()
+                if not rows:
+                    rows = db.execute(
+                        "SELECT id, title, project_id, updated FROM conversations "
+                        "WHERE origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id) "
+                        "ORDER BY updated DESC LIMIT ?",
+                        (limit,),
+                    ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT id, title, project_id, updated FROM conversations "
+                    "WHERE origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id) "
+                    "ORDER BY updated DESC LIMIT ?",
+                    (limit,),
+                ).fetchall()
+            return [
+                {
+                    "id": r["id"],
+                    "title": r["title"],
+                    "project_id": r["project_id"],
+                    "updated_at": r["updated"],
+                }
+                for r in rows
+            ]
+        finally:
+            db.close()
+    except Exception:
+        return []
+
+
+def _load_recent_artifacts(project_id: str | None = None, limit: int = 8) -> list[str]:
+    try:
+        from biomni_ui.store import notes
+
+        db = notes._connect()
+        try:
+            if project_id and project_id != "quick":
+                rows = db.execute(
+                    "SELECT e.body FROM events e JOIN tasks t ON t.id = e.task_id JOIN conversations c ON c.id = t.conversation_id "
+                    "WHERE c.project_id = ? AND (e.body LIKE '%\"artifacts\"%' OR e.body LIKE '%\"files\"%') "
+                    "ORDER BY e.rowid DESC LIMIT 20",
+                    (project_id,),
+                ).fetchall()
+            else:
+                rows = db.execute(
+                    "SELECT body FROM events WHERE body LIKE '%\"artifacts\"%' OR body LIKE '%\"files\"%' "
+                    "ORDER BY rowid DESC LIMIT 20"
+                ).fetchall()
+        finally:
+            db.close()
+        out: list[str] = []
+        for r in rows:
+            try:
+                body = json.loads(r["body"] or "{}")
+            except ValueError:
+                continue
+            for art in body.get("artifacts") or []:
+                name = str(art.get("name") or Path(str(art.get("path") or "")).name) if isinstance(art, dict) else ""
+                if name and name not in out:
+                    out.append(name)
+            for f in body.get("files") or []:
+                name = Path(str(f)).name if f else ""
+                if name and name not in out:
+                    out.append(name)
+            if len(out) >= limit:
+                break
+        return out[:limit]
+    except Exception:
+        return []
 
 
 def build_bridge_snapshot(
@@ -19,29 +104,28 @@ def build_bridge_snapshot(
     project_id: str | None = None,
 ) -> dict[str, Any]:
     """Build a compact structured context snapshot for the proactive agent."""
+    norm_pid = None if project_id in (None, "", "quick") else project_id
     if conversations is None:
-        conversations = []
-        try:
-            from biomni_ui import server as _srv
-
-            conversations = list(_srv.store.list_conversations()[:5])
-        except Exception:
-            pass
+        conversations = _load_recent_conversations(norm_pid, limit=5)
     if active_notes is None:
         active_notes = []
         try:
             from biomni_ui.store import hybrid_memory, notes
 
-            active_notes = [n for n in hybrid_memory.resolve_bitemporal_notes(notes.list_items()) if n["is_active"]][:8]
+            active_notes = [
+                n for n in hybrid_memory.resolve_bitemporal_notes(notes.list_items()) if n["is_active"]
+            ][:8]
         except Exception:
             pass
+    if recent_files is None:
+        recent_files = _load_recent_artifacts(norm_pid, limit=8)
 
     recent_convs = [
         {
             "id": str(c.get("id") or ""),
             "title": str(c.get("title") or "Untitled"),
             "project_id": c.get("project_id"),
-            "updated_at": c.get("updated_at"),
+            "updated_at": c.get("updated_at") if c.get("updated_at") is not None else c.get("updated"),
         }
         for c in conversations[:5]
     ]
@@ -51,7 +135,7 @@ def build_bridge_snapshot(
     ]
     return {
         "ts": round(time.time(), 2),
-        "project_id": project_id or (recent_convs[0].get("project_id") if recent_convs else None),
+        "project_id": norm_pid or (recent_convs[0].get("project_id") if recent_convs else None),
         "recent_conversations": recent_convs,
         "active_memory_notes": note_summaries,
         "recent_artifacts": list(recent_files or [])[:10],

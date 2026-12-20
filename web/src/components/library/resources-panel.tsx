@@ -83,7 +83,7 @@ export function ResourcesPanel() {
   const tools: MountItem[] = useMemo(
     () =>
       (mounts?.tools ?? []).map((g) => ({ id: g.id, title: t(g.title), text: t(g.description), base: g.base, mounted: g.mounted, category: g.category, locked: g.protected, stats: g.stats })),
-    [mounts],
+    [mounts, t],
   );
   const change = (item: MountItem, patch: { mounted?: boolean; base?: boolean }) =>
     putMount({ kind: "tool", ref: item.id, project_id: projectId, ...patch })

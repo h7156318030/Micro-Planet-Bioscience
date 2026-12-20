@@ -9,28 +9,51 @@ import time
 import uuid
 from collections.abc import Callable, Iterator
 from pathlib import Path
+import importlib
 from typing import Any
 
-import importlib
-
-from biomni_ui import clinical
-from biomni_ui.agent import audit, chat_api, effort, llm_calls, native_agent, research, turn
-from biomni_ui.store import files, mounts, workdir, worklog
 from biomni_ui.store.store import Store
 
 
 class _LazyModule:
-    def __init__(self, name: str) -> None:
-        self._name = name
-        self._mod: Any = None
+    def __init__(self, name: str, alias: str | None = None) -> None:
+        object.__setattr__(self, "_name", name)
+        object.__setattr__(self, "_alias", alias)
+        object.__setattr__(self, "_mod", None)
+
+    def _load(self) -> Any:
+        mod = object.__getattribute__(self, "_mod")
+        if mod is None:
+            mod = importlib.import_module(object.__getattribute__(self, "_name"))
+            object.__setattr__(self, "_mod", mod)
+            alias = object.__getattribute__(self, "_alias")
+            if alias:
+                globals()[alias] = mod
+        return mod
 
     def __getattr__(self, attr: str) -> Any:
-        if self._mod is None:
-            self._mod = importlib.import_module(self._name)
-        return getattr(self._mod, attr)
+        return getattr(self._load(), attr)
+
+    def __setattr__(self, attr: str, value: Any) -> None:
+        setattr(self._load(), attr, value)
+
+    def __delattr__(self, attr: str) -> None:
+        delattr(self._load(), attr)
 
 
-codex_llm: Any = _LazyModule("biomni_ui.models.codex_llm")
+clinical: Any = _LazyModule("biomni_ui.clinical", "clinical")
+audit: Any = _LazyModule("biomni_ui.agent.audit", "audit")
+chat_api: Any = _LazyModule("biomni_ui.agent.chat_api", "chat_api")
+effort: Any = _LazyModule("biomni_ui.agent.effort", "effort")
+llm_calls: Any = _LazyModule("biomni_ui.agent.llm_calls", "llm_calls")
+native_agent: Any = _LazyModule("biomni_ui.agent.native_agent", "native_agent")
+research: Any = _LazyModule("biomni_ui.agent.research", "research")
+turn: Any = _LazyModule("biomni_ui.agent.turn", "turn")
+files: Any = _LazyModule("biomni_ui.store.files", "files")
+mounts: Any = _LazyModule("biomni_ui.store.mounts", "mounts")
+workdir: Any = _LazyModule("biomni_ui.store.workdir", "workdir")
+worklog: Any = _LazyModule("biomni_ui.store.worklog", "worklog")
+codex_llm: Any = _LazyModule("biomni_ui.models.codex_llm", "codex_llm")
 
 HEARTBEAT_SECONDS = 15
 
@@ -496,8 +519,22 @@ class Manager:
         self._pending: list[Task] = []
         self._affinity: dict[str, Any] = {}  # conversation -> the slot holding its memory
         self._sched_lock = threading.RLock()
-        self._native = native_agent.Conversations()
+        self._native_inst: Any = None
         self.roots: list[Path] = [Path.cwd()]
+
+    @property
+    def _native(self) -> Any:
+        if self._native_inst is None:
+            self._native_inst = native_agent.Conversations()
+        return self._native_inst
+
+    @_native.setter
+    def _native(self, value: Any) -> None:
+        self._native_inst = value
+
+    @_native.deleter
+    def _native(self) -> None:
+        self._native_inst = None
 
     @property
     def agent_ready(self) -> bool:
@@ -999,6 +1036,16 @@ class Manager:
         catalog = ""  # no catalog in the prompt: the agent searches the library with find_skills and loads a manual with use_skill
         _, load_skill = self._skill_catalog()
         find_skill = self._skill_finder() if os.environ.get("BIOMNI_UI_SKILLS", "1") == "1" else None
+        routed_skill_catalog: list[dict[str, Any]] | None = None
+        routed_skill_loader = None
+        _skill_store = getattr(self, "skill_store", None)
+        if _skill_store is not None and os.environ.get("BIOMNI_UI_SKILLS", "1") == "1":
+            try:
+                routed_skill_catalog = mounts.keep_active("skill", [i for i in _skill_store.list() if i.get("enabled")])
+                routed_skill_loader = _skill_store.get
+            except Exception:
+                routed_skill_catalog = None
+                routed_skill_loader = None
         work = workdir.conversation_dir(task.conversation_id)  # this conversation's own folder: shell, Python session, results, trace
         receipt_start = _receipt_count(work)  # receipts are per conversation; this task's QC summary covers only the ones after this point
         from biomni_ui.agent import context_brief  # this conversation's own history, kept by the system
@@ -1092,7 +1139,14 @@ class Manager:
         resumed = _cont.is_continue(task.prompt)  # "continue": the question says nothing of its own, so nothing is held back for want of its words
         offers_subagents = task.delegation != "off" and not direct and (task.delegation == "fast" or native_agent.wants_subagents(task.prompt, lane))
         core = ([native_agent.system_prompt(style, catalog, direct=True), today_line()] if direct  # one model call, no tools: no tool rules, no workspace
-                else [native_agent.system_prompt(style, catalog, subagents=offers_subagents, question=None if resumed else task.prompt), environment.line(), _connected_apps_line(),
+                else [native_agent.system_prompt(
+                    style,
+                    catalog,
+                    subagents=offers_subagents,
+                    question=None if resumed else task.prompt,
+                    skill_catalog=None if resumed else routed_skill_catalog,
+                    skill_loader=None if resumed else routed_skill_loader,
+                ), environment.line(), _connected_apps_line(),
                       workspace_line(work, _conversation_uploads(task.conversation_id)), today_line()])
         sub_instructions = "\n\n".join(x for x in core if x)  # what a sub-agent is given: the stable core, not the memory, the brief or the profile below
         instructions = "\n\n".join(x for x in (*core, brief, self._recall_for(task, project_id, memory_on, roles)) if x)  # a task sees its own conversation only: the project's work log (other sessions) is not part of it
@@ -1560,7 +1614,37 @@ class Manager:
 
         wm_block = project_wm.render_prompt_brief(project_id) if (memory_on and project_id) else ""
 
-        return "\n\n".join(x for x in (user_notes.profile_block(profile), user_profile.cv_block(task.prompt), wm_block, user_notes.format_block(chosen), failures) if x)
+        kb_block = ""
+        if memory_on and task.prompt:
+            try:
+                from biomni_ui.store import hybrid_memory
+
+                hits = hybrid_memory.hybrid_search(
+                    task.prompt,
+                    note_items=[],
+                    include_superseded=False,
+                    limit=5,
+                )
+                kb_hits = [
+                    h for h in hits
+                    if h.get("source") == "kb" and (float(h.get("cosine") or 0.0) >= 0.08 or float(h.get("score") or 0.0) >= 0.25)
+                ]
+                if kb_hits:
+                    lines = ["## Relevant items from the knowledge base (use library_read with the id if you need full text)"]
+                    used = len(lines[0])
+                    for h in kb_hits:
+                        snippet = " ".join(str(h.get("snippet") or "").split())[:180]
+                        entry = f"- [{h.get('id')}] {h.get('title')}" + (f": {snippet}" if snippet else "")
+                        if used + 1 + len(entry) > 1200:
+                            break
+                        lines.append(entry)
+                        used += 1 + len(entry)
+                    if len(lines) > 1:
+                        kb_block = "\n".join(lines)
+            except Exception:
+                kb_block = ""
+
+        return "\n\n".join(x for x in (user_notes.profile_block(profile), user_profile.cv_block(task.prompt), wm_block, user_notes.format_block(chosen), kb_block, failures) if x)
 
     def _learn_later(self, question: str, answer: str, project_id: str | None, llm: Any, task_id: str | None = None) -> None:
         """Suggest lasting facts from a finished answer for the user's memory, in the background. Suggestions wait for approval in

@@ -197,7 +197,7 @@ R_SPEC = {
 ALL_TOOLS.append(R_SPEC)
 ALL_TOOLS.extend(file_tools.SPECS)  # read, find and change files without writing code for it
 
-_CORE = {"bash", "python", "todo", "ask_user", "delegate_task", "propose_memory", "update_profile", "job_start", "job_status", "job_stop", *file_tools.NAMES}
+_CORE = {"bash", "python", "todo", "ask_user", "hypothesis_tree", "delegate_task", "propose_memory", "update_profile", "job_start", "job_status", "job_stop", *file_tools.NAMES}
 
 
 def _r_on() -> bool:
@@ -268,6 +268,165 @@ ASK_USER_SPEC: dict[str, Any] = {
     },
 }
 ALL_TOOLS.append(ASK_USER_SPEC)
+
+HYPOTHESIS_TREE_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "hypothesis_tree",
+    "description": (
+        "Maintain a Best-First Tree Search (BFTS) hypothesis tree for competing biomedical hypotheses: "
+        "init a root question, branch candidate hypotheses with empirical scores, refute disproven branches, "
+        "prune low-scoring branches, or select the best next leaf to expand."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Short human title of this step, in the user's language."},
+            "op": {"type": "string", "enum": ["init", "branch", "refute", "prune", "select"], "description": "Tree operation."},
+            "question": {"type": "string", "description": "Root research question (used for init)."},
+            "parent_id": {"type": "string", "description": "Parent node id (for branch; defaults to root_id)."},
+            "node_id": {"type": "string", "description": "Target node id (for refute)."},
+            "statement": {"type": "string", "description": "Hypothesis statement (for branch)."},
+            "evidence_score": {"type": "number", "description": "0.0-1.0 empirical support score (for branch)."},
+            "novelty_score": {"type": "number", "description": "0.0-1.0 novelty score (for branch)."},
+            "feasibility_score": {"type": "number", "description": "0.0-1.0 feasibility score (for branch)."},
+            "evidence_refs": {"type": "array", "items": {"type": "string"}, "description": "Supporting PMIDs/DOIs/files."},
+            "notes": {"type": "string", "description": "Notes or refutation reason."},
+            "prune_threshold": {"type": "number", "description": "Score threshold for init/prune (default 0.28)."},
+        },
+        "required": ["title", "op"],
+        "additionalProperties": False,
+    },
+}
+ALL_TOOLS.append(HYPOTHESIS_TREE_SPEC)
+
+HYPOTHESIS_TREES_DIR = Path(__file__).resolve().parents[2] / "ui_data" / "hypothesis_trees"
+
+
+def _hypothesis_tree_file(sess: str) -> Path:
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "_", str(sess or "quick")).strip("._") or "quick"
+    return HYPOTHESIS_TREES_DIR / f"{safe}.json"
+
+
+def _load_hypothesis_tree(sess: str) -> "Any | None":
+    from biomni_ui.agent.hypothesis_tree import HypothesisNode, HypothesisTree
+
+    path = _hypothesis_tree_file(sess)
+    if not path.is_file():
+        return None
+    try:
+        raw = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return None
+    if not isinstance(raw, dict) or not raw.get("nodes"):
+        return None
+    tree = HypothesisTree(
+        "",
+        max_branch=int(raw.get("max_branch") or 4),
+        max_depth=int(raw.get("max_depth") or 4),
+        prune_threshold=float(raw.get("prune_threshold") if raw.get("prune_threshold") is not None else 0.28),
+    )
+    tree.root_id = str(raw.get("root_id") or "h_root")
+    nodes: dict[str, HypothesisNode] = {}
+    for nd in raw.get("nodes") or []:
+        if not isinstance(nd, dict) or not nd.get("id"):
+            continue
+        nid = str(nd["id"])
+        nodes[nid] = HypothesisNode(
+            id=nid,
+            parent_id=nd.get("parent_id"),
+            statement=str(nd.get("statement") or ""),
+            depth=int(nd.get("depth") or 0),
+            evidence_score=float(nd.get("evidence_score") if nd.get("evidence_score") is not None else 0.5),
+            novelty_score=float(nd.get("novelty_score") if nd.get("novelty_score") is not None else 0.5),
+            feasibility_score=float(nd.get("feasibility_score") if nd.get("feasibility_score") is not None else 0.5),
+            refuted=bool(nd.get("refuted", False)),
+            pruned=bool(nd.get("pruned", False)),
+            evidence_refs=[str(r) for r in (nd.get("evidence_refs") or [])],
+            notes=str(nd.get("notes") or ""),
+            children=[str(c) for c in (nd.get("children") or [])],
+        )
+    if tree.root_id not in nodes:
+        return None
+    tree.nodes = nodes
+    return tree
+
+
+def _save_hypothesis_tree(sess: str, tree: Any) -> Path:
+    path = _hypothesis_tree_file(sess)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(tree.to_dict(), ensure_ascii=False, indent=2), encoding="utf-8")
+    tmp.replace(path)
+    return path
+
+
+def _hypothesis_tree_call(sess: str, args: dict[str, Any], emit: Callable[[dict[str, Any]], None]) -> str:
+    from biomni_ui.agent.hypothesis_tree import HypothesisTree
+
+    op = str(args.get("op") or "").strip().lower()
+    if op == "init":
+        question = str(args.get("question") or args.get("statement") or "Research hypothesis tree").strip()
+        thresh = float(args.get("prune_threshold")) if args.get("prune_threshold") is not None else 0.28
+        tree = HypothesisTree(question, prune_threshold=thresh)
+        _save_hypothesis_tree(sess, tree)
+        emit({"type": "hypothesis_tree", "tree": tree.to_dict(), "markdown": tree.render_markdown()})
+        return tree.render_markdown()
+
+    tree = _load_hypothesis_tree(sess)
+    if op == "branch":
+        if tree is None:
+            tree = HypothesisTree(str(args.get("question") or "Research hypothesis tree").strip())
+        stmt = str(args.get("statement") or "").strip()
+        if not stmt:
+            return "hypothesis_tree branch requires a non-empty 'statement'."
+        parent_id = str(args.get("parent_id") or tree.root_id).strip()
+        node = tree.branch(
+            parent_id,
+            stmt,
+            evidence_score=float(args.get("evidence_score") if args.get("evidence_score") is not None else 0.5),
+            novelty_score=float(args.get("novelty_score") if args.get("novelty_score") is not None else 0.5),
+            feasibility_score=float(args.get("feasibility_score") if args.get("feasibility_score") is not None else 0.5),
+            evidence_refs=[str(x) for x in (args.get("evidence_refs") or [])],
+            notes=str(args.get("notes") or ""),
+        )
+        _save_hypothesis_tree(sess, tree)
+        emit({"type": "hypothesis_tree", "tree": tree.to_dict(), "markdown": tree.render_markdown()})
+        return f"Branched {node.id} (score {node.score:.2f}).\n\n{tree.render_markdown()}"
+
+    if tree is None:
+        return "No hypothesis tree initialized for this conversation yet. Call hypothesis_tree with op='init' first."
+
+    if op == "refute":
+        nid = str(args.get("node_id") or "").strip()
+        if nid not in tree.nodes:
+            return f"Unknown hypothesis node_id: {nid}"
+        tree.refute(nid, str(args.get("notes") or ""))
+        _save_hypothesis_tree(sess, tree)
+        emit({"type": "hypothesis_tree", "tree": tree.to_dict(), "markdown": tree.render_markdown()})
+        return f"Refuted {nid}.\n\n{tree.render_markdown()}"
+
+    if op == "prune":
+        if args.get("prune_threshold") is not None:
+            tree.prune_threshold = float(args["prune_threshold"])
+        pruned = tree.prune_low_scoring()
+        _save_hypothesis_tree(sess, tree)
+        emit({"type": "hypothesis_tree", "tree": tree.to_dict(), "markdown": tree.render_markdown()})
+        return f"Pruned {len(pruned)} branch(es): {', '.join(pruned) or 'none'}.\n\n{tree.render_markdown()}"
+
+    if op == "select":
+        nxt = tree.select_next()
+        best = [n.id for n in tree.best_path()]
+        emit({"type": "hypothesis_tree", "tree": tree.to_dict(), "markdown": tree.render_markdown()})
+        return json.dumps(
+            {
+                "next_to_expand": nxt.to_dict() if nxt else None,
+                "best_path": best,
+                "markdown": tree.render_markdown(),
+            },
+            ensure_ascii=False,
+        )
+
+    return f"Unknown hypothesis_tree op {op!r}. Use one of: init, branch, refute, prune, select."
 
 SUB_STEPS = 40  # a sub-agent takes at most this many tool steps, then must answer from what it has
 SUB_SOFT_SECONDS = 600  # after this long a sub-agent is asked to answer from what it has found (it is never cut in the middle of a step)
@@ -1282,7 +1441,15 @@ _UNPACED = (
 )
 
 
-def system_prompt(style: str = "curl", catalog: str = "", subagents: bool = True, direct: bool = False, question: str | None = None) -> str:
+def system_prompt(
+    style: str = "curl",
+    catalog: str = "",
+    subagents: bool = True,
+    direct: bool = False,
+    question: str | None = None,
+    skill_catalog: list[dict[str, Any]] | None = None,
+    skill_loader: Callable[[str], dict[str, Any] | None] | None = None,
+) -> str:
     if direct:
         return DIRECT_SYSTEM
     text = SYSTEM.replace("{STYLE}", STYLES.get(style, STYLES["curl"]))
@@ -1299,7 +1466,11 @@ def system_prompt(style: str = "curl", catalog: str = "", subagents: bool = True
         try:
             from biomni_ui.skills import skill_router as _sr
 
-            _routed = _sr.render_routed_context(question)
+            _routed = _sr.render_routed_context(
+                question,
+                skill_catalog,
+                skill_loader=skill_loader,
+            )
             if _routed.get("prompt_snippet"):
                 text += "\n\n" + str(_routed["prompt_snippet"])
         except Exception:
@@ -2468,7 +2639,7 @@ def _paper_call(name: str, args: dict[str, Any]) -> str:
 def _memory_call(args: dict[str, Any], scope: Callable[[str | None], bool] | None, earlier_tasks: bool = True) -> str:
     """memory_search: the approved notes and the earlier tasks that match. `scope` says whether a project's memory is on (its switch in
     Settings); without it nothing from a project is searched. Notes that belong to no project are always searched."""
-    from biomni_ui.store import notes, worklog
+    from biomni_ui.store import hybrid_memory, notes, worklog
 
     query = str(args.get("query") or "").strip()
     if not query:
@@ -2481,12 +2652,40 @@ def _memory_call(args: dict[str, Any], scope: Callable[[str | None], bool] | Non
         except (TypeError, ValueError, OSError):
             return "unknown date"
 
+    scoped_approved = [
+        n for n in notes.list_items(notes.APPROVED)
+        if n.get("project_id") is None or allowed(n.get("project_id"))
+    ]
+    resolved_notes = [n for n in hybrid_memory.resolve_bitemporal_notes(scoped_approved) if n.get("is_active")]
+    active_ids = {str(n.get("id") or "") for n in resolved_notes}
+
     lines = []
+    seen_note_ids: set[str] = set()
     for n in notes.search(query, status=notes.APPROVED):
-        if n.get("project_id") is None or allowed(n.get("project_id")):
+        nid = str(n.get("id") or "")
+        if nid in active_ids and (n.get("project_id") is None or allowed(n.get("project_id"))):
             lines.append(f"- [saved note, {date(n.get('created'))}] {n.get('text')}")
+            seen_note_ids.add(nid)
         if len(lines) >= 6:
             break
+    if len(lines) < 6 and resolved_notes:
+        for h in hybrid_memory.hybrid_search(
+            query,
+            kb_results=[],
+            note_items=resolved_notes,
+            include_superseded=False,
+            limit=6,
+        ):
+            hid = str(h.get("id") or "")
+            if h.get("source") != "memory" or not hid or hid in seen_note_ids:
+                continue
+            if float(h.get("cosine") or 0.0) < 0.08:
+                continue
+            raw = h.get("raw") or {}
+            lines.append(f"- [saved note, {date(raw.get('created'))}] {raw.get('text') or h.get('text')}")
+            seen_note_ids.add(hid)
+            if len(lines) >= 6:
+                break
     from biomni_ui.agent import learning
 
     earlier = worklog.search(query, allowed=allowed, limit=6) if earlier_tasks else []  # a task does not read other sessions; the main agent does
@@ -3187,6 +3386,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
     used: dict[str, str] = {}  # the tools this task has used so far
     know: list[str] = []  # skills loaded and specialist functions consulted
     last_report = [""]
+    figure_rounds: dict[str, int] = {}  # bounded M6 Figure-Critic inspection rounds per image path
 
     job_before: dict[str, tuple[str, dict[str, tuple[int, int]]]] = {}  # background jobs started here: (title, the folder as it was)
 
@@ -3587,7 +3787,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
             made: list[str] = []
             before = snapshot(cwd) if fc.get("name") in ("bash", "python", "r", *file_tools.WRITERS) or file_tool(fc) else None
             try:
-                if fc.get("name") in ("bash", "python", "r", "read_webpage", "web_search", "todo", "use_skill", "search_literature", "find_tools", "run_tool", "find_skills") or fc.get("name") in DIRECT_NAMES or fc.get("name") in TOOLUNIVERSE_NAMES or fc.get("name") in MCP_NAMES or fc.get("name") in LIB_NAMES or fc.get("name") in PAPER_NAMES or fc.get("name") in PAPERQA_NAMES or fc.get("name") in DEVICE_NAMES or fc.get("name") in MEMORY_NAMES or fc.get("name") in file_tools.NAMES or fc.get("name") == "update_profile":
+                if fc.get("name") in ("bash", "python", "r", "read_webpage", "web_search", "todo", "hypothesis_tree", "use_skill", "search_literature", "find_tools", "run_tool", "find_skills") or fc.get("name") in DIRECT_NAMES or fc.get("name") in TOOLUNIVERSE_NAMES or fc.get("name") in MCP_NAMES or fc.get("name") in LIB_NAMES or fc.get("name") in PAPER_NAMES or fc.get("name") in PAPERQA_NAMES or fc.get("name") in DEVICE_NAMES or fc.get("name") in MEMORY_NAMES or fc.get("name") in file_tools.NAMES or fc.get("name") == "update_profile":
                     used.setdefault(str(fc.get("name")), "")
                     if fc.get("name") != "todo" and fc.get("name") not in DIRECT_NAMES:
                         usage_stats.store().bump("tool", str(fc.get("name")))
@@ -3859,6 +4059,9 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     arguments = args.get("arguments") if isinstance(args.get("arguments"), dict) else {}
                     emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + f"run_tool({tool!r}, {json.dumps(arguments, ensure_ascii=False)})"})
                     result = ahead.get(str(fc.get("call_id"))) if str(fc.get("call_id")) in ahead else biomni_tools.run_tool(tool, arguments)
+                elif fc.get("name") == "hypothesis_tree":
+                    emit({"type": "code", "language": "text", "code": (f"# {title}\n" if title else "") + f"hypothesis_tree({args.get('op', '')!r})"})
+                    result = _hypothesis_tree_call(sess, args, emit)
                 else:
                     emit({"type": "code", "language": "text", "code": str(fc.get("name"))})
                     result = f"No such tool: {fc.get('name')}. Call only the tools in your current tool list, by their exact names: {', '.join(specs) or 'none'}."
@@ -3874,6 +4077,40 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                         workdir.add_step(cwd, "bash" if fc.get("name") == "bash" else "r" if fc.get("name") == "r" else "python", title, str(args.get("command") or args.get("code") or ""), result)
                     for old in [k for k in seen_calls if k.startswith(("read_file:", "search_files:"))]:
                         del seen_calls[old]  # files may have changed, so reading or searching them again is a new call
+                if fc.get("name") in ("python", "r") and made:
+                    try:
+                        from biomni_ui.agent import figure_critic as _fc_mod
+
+                        _vlm_fn = (lambda p, q: image_call(str(p), q)) if image_call is not None else None
+                        _repair_notes: list[str] = []
+                        for _mf in made[:8]:
+                            if not _mf.lower().endswith((".png", ".jpg", ".jpeg", ".webp")):
+                                continue
+                            _mp = Path(_mf) if Path(_mf).is_absolute() else (cwd / _mf)
+                            if not _mp.is_file():
+                                continue
+                            _key = str(_mp.resolve())
+                            _rnd = figure_rounds.get(_key, 0) + 1
+                            if _rnd > _fc_mod.MAX_REPAIR_ROUNDS:
+                                continue
+                            figure_rounds[_key] = _rnd
+                            _fc_res = _fc_mod.inspect_figure(_mp, vlm_fn=_vlm_fn, round_num=_rnd)
+                            emit({
+                                "type": "figure_critic",
+                                "path": str(_mp),
+                                "file": _mp.name,
+                                "passed": bool(_fc_res.get("passed")),
+                                "issues": list(_fc_res.get("issues") or []),
+                                "round": int((_fc_res.get("meta") or {}).get("round") or _rnd),
+                                "can_retry": bool(_fc_res.get("can_retry")),
+                                "vlm_notes": str(_fc_res.get("vlm_notes") or ""),
+                            })
+                            if not _fc_res.get("passed") and _fc_res.get("can_retry") and _fc_res.get("repair_prompt"):
+                                _repair_notes.append(f"[{_mp.name}] {_fc_res['repair_prompt']}")
+                        if _repair_notes:
+                            result = f"{result}\n\n" + "\n\n".join(_repair_notes)
+                    except Exception:
+                        pass
                 receipt = _receipt(cwd, fc, args, result, t0, made)
                 if made:
                     try:

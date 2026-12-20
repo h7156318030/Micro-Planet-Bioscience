@@ -14,12 +14,14 @@ import {
   listConversations,
   listProjects,
   putProjectSettings,
+  reproducibilityBundleUrl,
   type ConversationSummary,
   type MemoryNote,
   type Project,
   type ProjectSettings,
   type ProjectSummary,
 } from "@/lib/api";
+import { exportRocrate } from "@/lib/api/export-v2";
 import { dayBucket } from "@/components/history/history";
 import { ProjectPlanSection } from "@/components/project/project-plan";
 import { useI18n } from "@/lib/i18n";
@@ -47,6 +49,7 @@ export default function ProjectPage() {
   const [msg, setMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [now, setNow] = useState(0);
+  const [exportingCrate, setExportingCrate] = useState(false);
 
   const load = useCallback(async (pid: string) => {
     try {
@@ -118,6 +121,42 @@ export default function ProjectPage() {
     await refresh();
   };
 
+  const handleExportRocrate = async () => {
+    if (!id || !project) return;
+    setExportingCrate(true);
+    setMsg(null);
+    try {
+      const files = [
+        { path: "README_REPRODUCIBILITY.md", name: "Reproducibility README", mime: "text/markdown" },
+        { path: "world_model.md", name: "Research World Model", mime: "text/markdown" },
+        { path: "citations_audit.json", name: "Citation Audit", mime: "application/json" },
+        { path: "notebook.py", name: "Marimo Notebook", mime: "text/x-python" },
+        { path: "report.typ", name: "Typst Report", mime: "text/plain" },
+        ...sessions.map((c) => ({
+          path: `sessions/${c.id}.md`,
+          name: c.title || c.id,
+          mime: "text/markdown",
+        })),
+      ];
+      const crate = await exportRocrate({
+        name: project.name,
+        description: settings?.context || `${project.name} (${sessions.length} sessions)`,
+        files,
+      });
+      const blob = new Blob([JSON.stringify(crate, null, 2)], { type: "application/ld+json;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `${id}_ro-crate-metadata.json`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (e) {
+      setMsg(e instanceof Error ? e.message : String(e));
+    } finally {
+      setExportingCrate(false);
+    }
+  };
+
   const groups = useMemo(() => {
     const byCategory = new Map<string, MemoryNote[]>();
     for (const n of notes) {
@@ -158,19 +197,36 @@ export default function ProjectPage() {
             <p className="text-xs tracking-wider text-soft">{t("Project")}</p>
             <h1 className="font-serif text-3xl font-semibold">{name}</h1>
           </div>
-          <button
-            type="button"
-            onClick={() => {
-              if (!id) return;
-              try {
-                localStorage.setItem("project", id);
-              } catch {}
-              window.location.href = "/";
-            }}
-            className="rounded-lg bg-accent px-4 py-2 text-sm text-white"
-          >
-            ＋ {t("New session here")}
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <a
+              href={reproducibilityBundleUrl(id ?? "quick")}
+              download
+              className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink hover:border-accent"
+            >
+              {t("Download Reproducibility Bundle (.zip)")}
+            </a>
+            <button
+              type="button"
+              onClick={handleExportRocrate}
+              disabled={exportingCrate}
+              className="rounded-lg border border-line bg-card px-3 py-2 text-sm text-ink hover:border-accent disabled:opacity-50"
+            >
+              {exportingCrate ? t("Exporting…") : t("Export RO-Crate (.json)")}
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                if (!id) return;
+                try {
+                  localStorage.setItem("project", id);
+                } catch {}
+                window.location.href = "/";
+              }}
+              className="rounded-lg bg-accent px-4 py-2 text-sm text-white"
+            >
+              ＋ {t("New session here")}
+            </button>
+          </div>
         </div>
 
         <div className="mt-8 grid gap-6 lg:grid-cols-[1.3fr_1fr]">

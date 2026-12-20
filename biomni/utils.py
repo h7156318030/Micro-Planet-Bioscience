@@ -13,13 +13,24 @@ from urllib.parse import urljoin
 from typing import Any, ClassVar
 
 import pandas as pd
-import requests
 import tqdm  # Add tqdm for progress bar
-from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.messages.base import get_msg_title_repr
-from langchain_core.tools import StructuredTool
-from langchain_core.utils.interactive_env import is_interactive_env
 from pydantic import BaseModel, Field, ValidationError
+
+
+def _http_request(method: str, url: str, **kwargs: Any) -> Any:
+    try:
+        from biomni_ui.core import http_cache
+
+        return http_cache.pooled_request(method, url, **kwargs)
+    except ImportError:
+        import httpx
+
+        stream = bool(kwargs.pop("stream", False))
+        with httpx.Client(follow_redirects=True, timeout=kwargs.pop("timeout", 30.0)) as client:
+            if stream:
+                req = client.build_request(method, url, **kwargs)
+                return client.send(req, stream=True)
+            return client.request(method, url, **kwargs)
 
 
 # Add these new functions for running R code and CLI commands
@@ -346,7 +357,7 @@ def execute_graphql_query(
 ) -> dict:
     """Executes a GraphQL query with variables and returns the data as a dictionary."""
     headers = {"Content-Type": "application/json"}
-    response = requests.post(api_address, json={"query": query, "variables": variables}, headers=headers)
+    response = _http_request("POST", api_address, json={"query": query, "variables": variables}, headers=headers)
     if response.status_code == 200:
         return response.json()
     else:
@@ -439,6 +450,9 @@ def load_pickle(file):
 
 
 def pretty_print(message, printout=True):
+    from langchain_core.messages.base import get_msg_title_repr
+    from langchain_core.utils.interactive_env import is_interactive_env
+
     if isinstance(message, tuple):
         title = message
     elif isinstance(message.content, list):
@@ -583,6 +597,8 @@ def api_schema_to_langchain_tool(api_schema, mode="generated_tool", module_name=
     ApiInput.set_api_schema(api_schema)
 
     # Create the StructuredTool
+    from langchain_core.tools import StructuredTool
+
     api_tool = StructuredTool.from_function(
         func=api_function,
         name=api_schema["name"],
@@ -617,7 +633,7 @@ def _get_gene_id_entrez(gene_symbol: str):
     e.g. 1017 (CDK2).
     """
     api_call = f"https://mygene.info/v3/query?species=human&q=symbol:{gene_symbol}"
-    response = requests.get(api_call)
+    response = _http_request("GET", api_call)
     response_json = response.json()
 
     if len(response_json["hits"]) == 0:
@@ -631,7 +647,7 @@ def _get_gene_id_ensembl(gene_symbol):
     e.g. ENSG00000123374.
     """
     api_call = f"https://mygene.info/v3/query?species=human&fields=ensembl&q=symbol:{gene_symbol}"
-    response = requests.get(api_call)
+    response = _http_request("GET", api_call)
     response_json = response.json()
 
     if len(response_json["hits"]) == 0:
@@ -652,7 +668,7 @@ def _get_gene_id_ensembl_with_version(gene_symbol):
     """
     api_base = "https://gtexportal.org/api/v2/reference/gene"
     params = {"geneId": gene_symbol}
-    response_json = requests.get(api_base, params=params).json()
+    response_json = _http_request("GET", api_base, params=params).json()
 
     if len(response_json["data"]) == 0:
         return None
@@ -684,33 +700,46 @@ def color_print(text, color="blue"):
     print(f"\u001b[{color_str}m\033[1;3m{text}\u001b[0m")
 
 
-class PromptLogger(BaseCallbackHandler):
-    def on_chat_model_start(self, serialized, messages, **kwargs):
-        for message in messages[0]:
-            color_print(message.pretty_repr(), color="green")
+def _make_logger_classes() -> tuple[type, type]:
+    from langchain_core.callbacks import BaseCallbackHandler
+
+    class PromptLogger(BaseCallbackHandler):
+        def on_chat_model_start(self, serialized, messages, **kwargs):
+            for message in messages[0]:
+                color_print(message.pretty_repr(), color="green")
+
+    class NodeLogger(BaseCallbackHandler):
+        def on_llm_end(self, response, **kwargs):  # response of type LLMResult
+            for generations in response.generations:  # response.generations of type List[List[Generations]] becuase "each input could have multiple candidate generations"
+                for generation in generations:
+                    generated_text = generation.message.content
+                    # token_usage = generation.message.response_metadata["token_usage"]
+                    color_print(generated_text, color="yellow")
+
+        def on_agent_action(self, action, **kwargs):
+            color_print(action.log, color="pink")
+
+        def on_agent_finish(self, finish, **kwargs):
+            color_print(finish, color="red")
+
+        def on_tool_start(self, serialized, input_str, **kwargs):
+            tool_name = serialized.get("name")
+            color_print(f"Calling {tool_name} with inputs: {input_str}", color="pink")
+
+        def on_tool_end(self, output, **kwargs):
+            output = str(output)
+            color_print(output, color="blue")
+
+    return PromptLogger, NodeLogger
 
 
-class NodeLogger(BaseCallbackHandler):
-    def on_llm_end(self, response, **kwargs):  # response of type LLMResult
-        for generations in response.generations:  # response.generations of type List[List[Generations]] becuase "each input could have multiple candidate generations"
-            for generation in generations:
-                generated_text = generation.message.content
-                # token_usage = generation.message.response_metadata["token_usage"]
-                color_print(generated_text, color="yellow")
-
-    def on_agent_action(self, action, **kwargs):
-        color_print(action.log, color="pink")
-
-    def on_agent_finish(self, finish, **kwargs):
-        color_print(finish, color="red")
-
-    def on_tool_start(self, serialized, input_str, **kwargs):
-        tool_name = serialized.get("name")
-        color_print(f"Calling {tool_name} with inputs: {input_str}", color="pink")
-
-    def on_tool_end(self, output, **kwargs):
-        output = str(output)
-        color_print(output, color="blue")
+def __getattr__(name: str):
+    if name in ("PromptLogger", "NodeLogger"):
+        p_cls, n_cls = _make_logger_classes()
+        globals()["PromptLogger"] = p_cls
+        globals()["NodeLogger"] = n_cls
+        return p_cls if name == "PromptLogger" else n_cls
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
 def check_or_create_path(path=None):
@@ -898,7 +927,7 @@ def download_and_unzip(url: str, dest_dir: str) -> str:
     try:
         os.makedirs(dest_dir, exist_ok=True)
         print(f"Downloading from {url} ...")
-        with requests.get(url, stream=True) as r:
+        with _http_request("GET", url, stream=True) as r:
             r.raise_for_status()
             total_size = int(r.headers.get("content-length", 0))
             chunk_size = 8192
@@ -952,7 +981,7 @@ def download_from_zenodo(filename: str, local_data_lake_path: str, record_id: st
     url = f"https://zenodo.org/records/{record_id}/files/{filename}"
     print(f"Downloading {filename} from Zenodo...")
     try:
-        response = requests.get(url, stream=True)
+        response = _http_request("GET", url, stream=True)
         response.raise_for_status()
         total_size = int(response.headers.get("content-length", 0))
         with open(local_path, "wb") as f:
@@ -2345,7 +2374,7 @@ def check_and_download_s3_files(
     def download_with_progress(url: str, file_path: str, desc: str) -> bool:
         """Download file with progress bar."""
         try:
-            response = requests.get(url, stream=True)
+            response = _http_request("GET", url, stream=True)
             response.raise_for_status()
 
             total_size = int(response.headers.get("content-length", 0))

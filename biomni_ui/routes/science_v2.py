@@ -2,6 +2,9 @@
 
 from __future__ import annotations
 
+import json
+import re
+from pathlib import Path
 from typing import Any
 
 from fastapi import APIRouter, Body, HTTPException
@@ -10,6 +13,8 @@ from biomni_ui.agent import figure_critic
 from biomni_ui.agent.hypothesis_tree import HypothesisTree
 
 router = APIRouter(tags=["science_v2"])
+HYPOTHESIS_TREES_DIR = Path(__file__).resolve().parents[2] / "ui_data" / "hypothesis_trees"
+_SAFE_ID_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 
 
 @router.post("/api/science/bfts")
@@ -39,6 +44,35 @@ def api_science_bfts(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     }
 
 
+@router.get("/api/science/bfts/{conversation_id}")
+def api_science_bfts_get(conversation_id: str) -> dict[str, Any]:
+    cid = (conversation_id or "").strip()
+    if not cid or not _SAFE_ID_RE.fullmatch(cid) or ".." in cid:
+        raise HTTPException(status_code=404, detail="Hypothesis tree not found")
+
+    candidates = [HYPOTHESIS_TREES_DIR / f"{cid}.json"]
+    try:
+        from biomni_ui.core import paths
+
+        data_trees = paths.data_dir() / "hypothesis_trees"
+        if data_trees != HYPOTHESIS_TREES_DIR:
+            candidates.append(data_trees / f"{cid}.json")
+    except Exception:
+        pass
+
+    target = next((p for p in candidates if p.is_file()), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="Hypothesis tree not found")
+
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as e:
+        raise HTTPException(status_code=500, detail=f"Could not load hypothesis tree: {e}") from e
+    if not isinstance(data, dict):
+        raise HTTPException(status_code=500, detail="Invalid hypothesis tree payload")
+    return data
+
+
 @router.post("/api/science/figure-critic")
 def api_science_figure_critic(body: dict[str, Any] = Body(...)) -> dict[str, Any]:
     path = str(body.get("path") or "").strip()
@@ -65,6 +99,44 @@ def api_bio_hub_probe(model_id: str) -> dict[str, Any]:
     if res.get("status") == "not_found":
         raise HTTPException(status_code=404, detail=res.get("error"))
     return res
+
+
+@router.put("/api/bio-hub/{model_id}/config")
+def api_bio_hub_config(model_id: str, body: dict[str, Any] = Body(...)) -> dict[str, Any]:
+    from biomni_ui.models import bio_hub
+
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON object required")
+    endpoint = body.get("endpoint") if "endpoint" in body else None
+    api_key = body.get("api_key") if "api_key" in body else None
+    clear_key = bool(body.get("clear_key", False))
+    if endpoint is not None and not isinstance(endpoint, str):
+        raise HTTPException(status_code=400, detail="endpoint must be a string")
+    if api_key is not None and not isinstance(api_key, str):
+        raise HTTPException(status_code=400, detail="api_key must be a string")
+    try:
+        model = bio_hub.configure_model(
+            model_id,
+            endpoint=endpoint,
+            api_key=api_key,
+            clear_key=clear_key,
+        )
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    return {"ok": True, "model": model}
+
+
+@router.post("/api/bio-hub/{model_id}/predict")
+def api_bio_hub_predict(model_id: str, body: dict[str, Any] = Body(default_factory=dict)) -> dict[str, Any]:
+    from biomni_ui.models import bio_hub
+
+    if model_id not in bio_hub.REGISTRY:
+        raise HTTPException(status_code=404, detail=f"Unknown model ID: {model_id}")
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=400, detail="JSON object required")
+    return bio_hub.infer_model(model_id, body)
 
 
 @router.get("/.well-known/agent.json")

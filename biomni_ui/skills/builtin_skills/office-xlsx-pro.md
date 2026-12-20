@@ -8,6 +8,8 @@ uses: python, openpyxl, xlsxwriter, pandas
 ---
 # Formula-Verified Excel (.xlsx) Workflow
 
+## Key Rules
+
 1. **Live Formulas Over Hardcoded Numbers**: Use real Excel formulas (`=SUM(...)`, `=AVERAGE(...)`, `=IFERROR(...)`, `=INDEX/MATCH`) for every derived metric, subtotal, and summary KPI.
 2. **Readability & Presentation**: Freeze header rows, apply clear number formats (`0.00%`, `#,##0`, `0.00E+00` for p-values), auto-fit column widths with padding, and separate `Summary` / `Data` / `Metadata` tabs cleanly.
 3. **Preserve Existing Workbooks**: When modifying an existing `.xlsx`, work on a copy and preserve existing formulas, sheets, formatting, and charts.

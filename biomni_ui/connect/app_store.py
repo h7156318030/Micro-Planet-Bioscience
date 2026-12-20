@@ -32,8 +32,19 @@ def _sources(raw: Any) -> list[dict[str, str]]:
         status = str(s.get("status", ""))
         if (s.get("kind") == "official" and status not in SOURCE_STATUS) or (s.get("kind") == "community" and status):
             continue
-        out.append({"id": s["id"], "name": str(s["name"]), "url": s["url"], "kind": s["kind"], "status": status,
-                    "what": str(s.get("what", "")), "checked": str(s.get("checked", ""))})
+        src: dict[str, str] = {
+            "id": s["id"],
+            "name": str(s["name"]),
+            "url": s["url"],
+            "kind": s["kind"],
+            "status": status,
+            "what": str(s.get("what", "")),
+            "what_en": str(s.get("what_en", "")),
+            "checked": str(s.get("checked", "")),
+        }
+        if s.get("name_en"):
+            src["name_en"] = str(s["name_en"])
+        out.append(src)
     return out
 
 
@@ -42,7 +53,7 @@ def catalog() -> dict[str, Any]:
     try:
         data = json.loads(CATALOG.read_text(encoding="utf-8"))
     except (OSError, ValueError):
-        return {"checked_on": "", "note": "", "categories": [], "packs": [], "entries": [], "sources": []}
+        return {"checked_on": "", "note": "", "note_en": "", "categories": [], "packs": [], "entries": [], "sources": []}
     cats = [c for c in data.get("categories", []) if isinstance(c, dict) and c.get("id") and c.get("title")]
     known = {c["id"] for c in cats}
     entries = []
@@ -61,10 +72,25 @@ def catalog() -> dict[str, Any]:
     for p in data.get("packs", []):  # life packs (P3-5): a few entries with one short instruction for the agent
         if not isinstance(p, dict) or not ID_RE.match(str(p.get("id", ""))) or not p.get("title"):
             continue
-        packs.append({"id": p["id"], "title": str(p["title"]), "what": str(p.get("what", "")), "skill": str(p.get("skill", "")),
-                      "members": [m for m in p.get("members", []) if m in ids]})
-    return {"checked_on": str(data.get("checked_on", "")), "note": str(data.get("note", "")), "categories": cats, "packs": packs,
-            "entries": entries, "sources": _sources(data.get("sources"))}
+        packs.append({
+            "id": p["id"],
+            "title": str(p["title"]),
+            "title_en": str(p.get("title_en", "")),
+            "what": str(p.get("what", "")),
+            "what_en": str(p.get("what_en", "")),
+            "skill": str(p.get("skill", "")),
+            "skill_en": str(p.get("skill_en", "")),
+            "members": [m for m in p.get("members", []) if m in ids],
+        })
+    return {
+        "checked_on": str(data.get("checked_on", "")),
+        "note": str(data.get("note", "")),
+        "note_en": str(data.get("note_en", "")),
+        "categories": cats,
+        "packs": packs,
+        "entries": entries,
+        "sources": _sources(data.get("sources")),
+    }
 
 
 def _entry(entry_id: str) -> dict[str, Any]:
@@ -97,7 +123,7 @@ def listing() -> dict[str, Any]:
         else:
             state = "needs_client" if e["auth"] == "client" else "needs_sign_in"
         items.append({**e, "state": state})
-    return {"checked_on": data["checked_on"], "note": data["note"], "categories": data["categories"], "packs": data["packs"], "items": items,
+    return {"checked_on": data["checked_on"], "note": data["note"], "note_en": data.get("note_en", ""), "categories": data["categories"], "packs": data["packs"], "items": items,
             "sources": data["sources"]}
 
 

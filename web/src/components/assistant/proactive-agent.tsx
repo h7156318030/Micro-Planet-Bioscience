@@ -83,7 +83,7 @@ const QUICK: { name: AssistantActionName; label: string }[] = [
 ];
 const PROJECT_KEY = "project"; // the workspace keeps the current project here
 const GLOBAL = "quick"; // the main agent has one thread of its own, under no project; the project the researcher works in is passed as its focus
-const ORB = 61; // the ball's size, in px (four fifths of the size before)
+const ORB = 52; // the ball's size, in px (compact so it clears bottom-right action controls)
 const MARGIN = 8; // the chat window keeps this far from the edges of the page
 const MIN_W = 320;
 const MIN_H = 340;
@@ -123,7 +123,7 @@ const clampBox = (b: Box): Box => {
 /** The chat window beside the ball, when the user has not put it anywhere yet. */
 function defaultBox(pos: Pos | null): Box {
   const v = viewport();
-  if (!pos) return clampBox({ x: v.w - DEFAULT_W - 20, y: v.h - ORB - 20 - 12 - DEFAULT_H, w: DEFAULT_W, h: DEFAULT_H });
+  if (!pos) return clampBox({ x: v.w - DEFAULT_W - 16, y: v.h - ORB - 88 - 12 - DEFAULT_H, w: DEFAULT_W, h: DEFAULT_H });
   let y = pos.y - DEFAULT_H - 12;
   if (y < MARGIN) y = pos.y + ORB + 12;
   return clampBox({ x: pos.x + ORB - DEFAULT_W, y, w: DEFAULT_W, h: DEFAULT_H });
@@ -228,7 +228,8 @@ function artifactKind(name: string): Artifact["kind"] {
 export function ProactiveAgent() {
   const { t } = useI18n();
   // /agent: the chat in a window of its own, opened by the floating ball on the desktop (biomni_ui/companion.py). It fills the window and has no ball.
-  const standalone = usePathname() === "/agent";
+  const pathname = usePathname();
+  const standalone = pathname === "/agent" || pathname === "/agent/";
   const ballRef = useRef<HTMLButtonElement>(null);
   const [mounted, setMounted] = useState(false);
   const [open, setOpen] = useState(false);
@@ -317,6 +318,16 @@ export function ProactiveAgent() {
       window.removeEventListener("focus", onFocus);
     };
   }, []);
+
+  // Client-side Next.js <Link> navigation to /agent keeps ProactiveAgent mounted; sync open state when standalone changes.
+  useEffect(() => {
+    if (standalone) {
+      setOpen(true);
+      setMenuOpen(false);
+    } else {
+      setOpen(localStorage.getItem(OPEN_KEY) === "1");
+    }
+  }, [standalone]);
 
   useEffect(() => setCanFloat(pipApi() !== null), []);
 
@@ -845,10 +856,10 @@ export function ProactiveAgent() {
 
   if (!mounted) return null;
 
-  const ballStyle: CSSProperties = pos ? { left: pos.x, top: pos.y } : { right: 20, bottom: 20 };
+  const ballStyle: CSSProperties = pos ? { left: pos.x, top: pos.y } : { right: 16, bottom: 88 };
   const fill = !!pip || standalone; // the chat fills its window (the floating window or the desktop ball's window)
   const panelStyle: CSSProperties = fill
-    ? { left: 0, top: 0, width: "100%", height: "100%", borderRadius: 0, border: 0 }
+    ? { inset: 0, width: "100%", height: "100%", borderRadius: 0, border: 0 }
     : { left: boxNow.x, top: boxNow.y, width: boxNow.w, height: boxNow.h, boxShadow: "var(--shadow-lg)", display: open ? undefined : "none" };
   // Where the chat is drawn: in the page, or in the floating window.
   const place = (node: ReactElement) => (pip ? createPortal(node, pip.document.body) : node);
@@ -879,7 +890,7 @@ export function ProactiveAgent() {
     <>
       {agentOn && !standalone && (
       // with the ball on the desktop this one is not shown, but it stays in the page: the picture sent to the desktop ball is drawn from it
-      <div className={`fixed z-40 size-[61px] ${deskBall !== false ? "hidden" : ""}`} style={ballStyle}>
+      <div className={`fixed z-40 size-[52px] ${deskBall !== false ? "hidden" : ""}`} style={ballStyle}>
       <button
         ref={ballRef}
         type="button"
@@ -895,9 +906,9 @@ export function ProactiveAgent() {
             : t("Proactive agent: click to talk to it, drag to move it")
         }
         style={{ ...orbCssVars(orb), color: "var(--orb-glyph)", clipPath: orbClip(orb.shape) }}
-        className={`agent-orb relative grid size-[61px] cursor-pointer touch-none select-none place-items-center text-on-accent hover:scale-[1.04] ${orb.shape === "circle" ? "rounded-full" : orb.shape === "rounded" ? "rounded-2xl" : ""}`}
+        className={`agent-orb relative grid size-[52px] cursor-pointer touch-none select-none place-items-center text-on-accent hover:scale-[1.04] ${orb.shape === "circle" ? "rounded-full" : orb.shape === "rounded" ? "rounded-2xl" : ""}`}
       >
-        <BrandMark glyph={orb.glyph} size={orb.glyph === "star" ? 41 : 50} className="relative" />
+        <BrandMark glyph={orb.glyph} size={orb.glyph === "star" ? 35 : 42} className="relative" />
         {badge > 0 && (
           <span className="absolute -right-1 -top-1 grid min-w-5 place-items-center rounded-full bg-warn px-1 text-micro font-semibold leading-5 text-white ring-2 ring-paper">
             {badge}
@@ -914,11 +925,11 @@ export function ProactiveAgent() {
       </div>
       )}
 
-      {voiceOn && !open && agentOn && (
+      {voiceOn && !open && agentOn && !standalone && (
         // The chat is closed but the voice conversation is on: a small round mark on the ball shows its state; a click on the ball opens the chat.
         <span
           aria-hidden="true"
-          style={{ ...ballStyle, width: 61, height: 61 }}
+          style={{ ...ballStyle, width: ORB, height: ORB }}
           className="pointer-events-none fixed z-40"
         >
           <span
@@ -933,7 +944,7 @@ export function ProactiveAgent() {
         <section
           aria-label={t("Proactive agent")}
           style={panelStyle}
-          className={`${standalone ? "agent-still" : "agent-rise"} fixed z-40 flex flex-col overflow-hidden rounded-2xl border border-line bg-card`}
+          className={`${standalone ? "agent-still rounded-none border-0" : "agent-rise rounded-2xl border border-line"} fixed z-40 flex flex-col overflow-hidden bg-card`}
           onClickCapture={(e) => {
             // In the desktop ball's window a link (the task, a result) would replace the chat; it opens in a window of its own instead.
             if (!standalone) return;

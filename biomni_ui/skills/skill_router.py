@@ -8,7 +8,7 @@ the 0-3 most relevant skills and 0-4 most relevant fast connectors for the curre
 from __future__ import annotations
 
 import re
-from typing import Any
+from typing import Any, Callable
 
 from biomni_ui.tools import fast_connectors
 
@@ -125,7 +125,7 @@ def select_skills(query: str, catalog: list[dict[str, Any]], max_items: int = 3)
         sid = str(item.get("id") or "").strip()
         if not sid:
             continue
-        blob = f"{sid} {item.get('title', '')} {item.get('description', '')} {' '.join(item.get('tags') or [])}"
+        blob = f"{sid} {item.get('title', '')} {item.get('name', '')} {item.get('description', '')} {' '.join(item.get('tags') or [])}"
         htoks = _tokens(blob)
         overlap = len(qtoks & htoks)
         bonus = 2.0 if sid.lower() in q else 0.0
@@ -136,13 +136,73 @@ def select_skills(query: str, catalog: list[dict[str, Any]], max_items: int = 3)
     return [sid for _, sid in scored[:max_items]]
 
 
-def render_routed_context(query: str, skill_catalog: list[dict[str, Any]] | None = None) -> dict[str, Any]:
+def _render_skill_manual(sid: str, skill: dict[str, Any]) -> str:
+    """Format a loaded skill record into a compact agent manual."""
+    from biomni_ui.skills import skills as _skills_mod
+
+    body = str(skill.get("body") or "").strip()
+    if not body:
+        return ""
+    meta = {k: str(skill.get(k) or "") for k in _skills_mod.FIELDS}
+    if not meta.get("title"):
+        meta["title"] = str(skill.get("title") or skill.get("name") or sid)
+    return _skills_mod.render_for_agent(meta, body).strip()
+
+
+def render_routed_context(
+    query: str,
+    skill_catalog: list[dict[str, Any]] | None = None,
+    *,
+    skill_loader: Callable[[str], dict[str, Any] | None] | None = None,
+    max_manual_chars: int = 6000,
+) -> dict[str, Any]:
     """Return routed connectors, routed skills, and the compact progressive doc snippet."""
     cids = select_connectors(query, max_items=4)
     sids = select_skills(query, skill_catalog or [], max_items=3)
-    doc = fast_connectors.render_connector_skill_doc(cids) if cids else ""
+    connector_doc = fast_connectors.render_connector_skill_doc(cids) if cids else ""
+
+    manuals: list[str] = []
+    manual_chars = 0
+    budget = max(0, min(int(max_manual_chars), 6000))
+    if skill_loader is not None and sids and budget > 0:
+        for sid in sids:
+            try:
+                loaded = skill_loader(sid)
+            except Exception:
+                loaded = None
+            if not isinstance(loaded, dict) or loaded.get("enabled") is False:
+                continue
+            rendered = _render_skill_manual(sid, loaded)
+            if not rendered:
+                continue
+            sep = 2 if manuals else 0
+            remaining = budget - manual_chars - sep
+            if remaining <= 0:
+                break
+            if len(rendered) <= remaining:
+                manuals.append(rendered)
+                manual_chars += sep + len(rendered)
+            elif remaining >= 80:
+                suffix = "\n...(truncated)"
+                trimmed = rendered[: max(0, remaining - len(suffix))].rstrip() + suffix
+                manuals.append(trimmed)
+                manual_chars += sep + len(trimmed)
+                break
+            else:
+                break
+
+    manual_block = "\n\n".join(manuals)
+    manual_chars = len(manual_block)
+    if connector_doc and manual_block:
+        prompt_snippet = f"{connector_doc}\n\n## Routed Skill Manuals\n{manual_block}"
+    elif manual_block:
+        prompt_snippet = f"## Routed Skill Manuals\n{manual_block}"
+    else:
+        prompt_snippet = connector_doc
+
     return {
         "connectors": cids,
         "skills": sids,
-        "prompt_snippet": doc,
+        "prompt_snippet": prompt_snippet,
+        "manual_chars": manual_chars,
     }

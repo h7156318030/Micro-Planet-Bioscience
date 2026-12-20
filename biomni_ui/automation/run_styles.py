@@ -21,6 +21,7 @@ from typing import Any, Callable
 
 from biomni_ui.store import notes
 
+ROOT = Path(__file__).resolve().parent.parent.parent
 MAX_ROUNDS = 12  # the most follow-up rounds a goal may run
 MAX_RUNS = 200  # the most runs a loop may have
 MIN_MINUTES = 1
@@ -146,7 +147,8 @@ def follow_up_prompt(goal: str, missing: str) -> str:
 def _answer_of(task_id: str) -> str:
     import sqlite3
 
-    db_path = ROOT / "ui_data" / "biomni_ui.db"
+    store_path = Path(notes.STORE)
+    db_path = store_path if store_path != Path(notes.DEFAULT_STORE) else (ROOT / "ui_data" / "biomni_ui.db")
     if not db_path.exists():
         return ""
     db = sqlite3.connect(str(db_path))

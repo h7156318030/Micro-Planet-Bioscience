@@ -14,6 +14,7 @@ from biomni_ui.film.adapted import brand
 PACKAGE = component.PACKAGE
 
 
+@unittest.skipUnless(PACKAGE.is_dir(), "third_party/aipoch/package is not present in this checkout")
 class Made(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -107,6 +108,7 @@ class Made(unittest.TestCase):
 
 
 class ANoticedChange(unittest.TestCase):
+    @unittest.skipUnless(PACKAGE.is_dir(), "third_party/aipoch/package is not present in this checkout")
     def test_a_package_that_changed_stops_the_adaptation_and_names_the_file(self):
         with tempfile.TemporaryDirectory(ignore_cleanup_errors=True) as tmp:
             copy = Path(tmp) / "pkg"
