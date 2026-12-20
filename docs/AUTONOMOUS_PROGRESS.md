@@ -25,3 +25,21 @@ Branch: `feature/v0.2.1` (local only — GitHub push & Release held pending user
 - [x] **M8 — Marimo, Typst, MolViewSpec 3D, RO-Crate, MCP Apps (`ui://`), A2A Agent Card**: added `biomni_ui/export/` (`marimo_export.py`, `typst_report.py`, `molviewspec.py`, `rocrate.py`) + endpoints `/api/export/*` & `/.well-known/agent.json` + safe sandboxed `ui://` iframe policy. Tests: `test_v021_m8` 4/4 PASS. (Also removed duplicate `'Test connection'` key in `zh.ts`.)
 - [x] **M9 — CI Workflow, Existing Test Audit & Optional `Biomni-Eval1` Dev Script**: added `.github/workflows/ci.yml` (Python tests + `zh.ts` uniqueness + cold-start check + `tsc`/`next build`), added zero-bloat optional offline `scripts/eval_biomni_eval1.py` (not bundled in app). Audited **101** Python unit tests (`test_v021_m0_m1`..`m8` + `test_app_store` + `test_methods` + `test_updater` + `test_optional_packages`) → **101/101 PASS (`100%`)** in `11.0s`.
 - [x] **M10 — Security/CSP Hardening, Resilience Tests & Tauri 2.0 Readiness**: bumped `src-tauri/Cargo.toml` & `tauri.conf.json` to `0.2.1`, replaced `"csp": null` with strict production CSP (`default-src 'self'`, `object-src 'none'`, `frame-ancestors 'none'`, loopback-only API/WS); hardened `updater.is_protected()` to also guard `skills/custom`, `skills/user`, `skills/local`. Tests: `test_v021_m10` + `test_updater` 28/28 PASS.
+
+## Deep Integration Pass (`a16cbca`, 2026-12-20)
+- `biomni_ui/server.py`: **`8,106 → 859` lines (-89.4%)** across 10 modular routers.
+- `import biomni_ui.server`: **`4,222.7 ms → 1,167.1 ms` (`3.6×` faster)**; `SERVER_OWN_OVERHEAD_MS = 546.2 ms`; `EAGER_HEAVY_IMPORTS = none`.
+- Legacy `biomni/agent/a1.py`: default changed to **summaries only** (no longer injects 127 full know-how documents into `A1.system_prompt`).
+- 1-click R installer: `biomni_ui/core/r_installer.py` + `web/src/components/settings/r-installer.tsx` mounted in `diagnostics-section.tsx:193` & `r-card.tsx:48`.
+- `web/src/lib/messages/zh/*.ts`: split cleanly, **`4,976` unique keys, `0` duplicates**; covers all Round 1 QA keys (`FFmpeg`, Bio-Models, `ready`, `Online`, `auth_required`, `endpoint_required`, `paper_pdfs`, `Install R`).
+- Automated verification on `a16cbca`:
+  - Python `v0.2.1` + resilience + followup suite: **`77 / 77` PASS** (`39.8s`).
+  - Python core regression suite (`app_store`, `methods`, `updater`, `environment`, `optional_packages`, `context_diet`, `file_tools`): **`145 / 145` PASS** (`10.4s`).
+  - Web unit tests (`i18n-completeness`, `m8-export-sandbox`): **`10 / 10` PASS** (`228ms`).
+  - Total verified automated tests: **`232 / 232` PASS (`100%`)**.
+  - `tsc --noEmit`: **`0` errors**; `next build`: **`22 / 22` routes, `0` errors**.
+  - Privacy / secret scan: **`0` hits**.
+- Browser QA status:
+  - **Round 1 (`d19d3489`)**: PASS on 0 console errors, 0 HTTP 4xx/5xx, live probes (`POST /api/store/probe` 5/5 bio MCPs online, `POST /api/bio-hub/alphafold3/probe` 508–528ms, `GET /api/kb/autodiscover` 200 OK). All 5 visual/i18n/copy defects fixed in `a16cbca`.
+  - **Round 2 (`a3730b2e`)**: **BLOCKED by host** — `conversation is not open in any Hub window`. Live preview servers running at `http://127.0.0.1:18765` (backend) and `http://127.0.0.1:13002` (frontend).
+- `src-tauri/` Rust compile check: **pending CI** (`cargo` not installed on this Windows host; run via `.github/workflows/build-tauri-v2.yml`).
