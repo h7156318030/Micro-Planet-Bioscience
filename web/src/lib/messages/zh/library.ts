@@ -600,4 +600,11 @@ export const library: Record<string, string> = {
   "needs_key": "需填密钥",
   "connected": "已连接",
   "added_off": "已停用",
+  // M4 Hybrid Search & Bi-Temporal Memory Timeline
+  "Unified hybrid search across knowledge base documents and active memory notes.": "统一混合检索知识库文档与当前有效记忆笔记。",
+  "Memory Timeline": "记忆时间线",
+  "Hybrid search across knowledge base & memory…": "混合检索知识库与记忆…",
+  "Include superseded": "包含已被覆盖的旧记忆",
+  "Bi-Temporal Memory Timeline": "双时态记忆时间线",
+  "Send to Workspace": "发送到工作区",
 };

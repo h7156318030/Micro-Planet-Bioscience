@@ -782,15 +782,28 @@ def update_check():
 
     try:
         return updater.check()
-    except ValueError as e:
-        if "answered 404" in str(e):  # the repository has no release yet: there is nothing newer, which is an answer and not a failure
-            src = updater.load_source()
-            current = srv._versioning.app_version()
-            return {"channel": src["channel"], "repo": src["repo"], "current": current, "latest": current, "tag": "", "available": False, "no_release": True,
-                    "name": "", "published_at": None, "notes": "", "page": f"https://github.com/{src['repo']}", "zip_url": "", "manifest_url": "", "checked_at": time.time()}
-        raise HTTPException(status_code=502, detail=f"Could not check for updates: {str(e)[:200] or type(e).__name__}") from e
-    except httpx.HTTPError as e:
-        raise HTTPException(status_code=502, detail=f"Could not check for updates: {str(e)[:200] or type(e).__name__}") from e
+    except (ValueError, httpx.HTTPError) as e:
+        src = updater.load_source()
+        current = srv._versioning.app_version()
+        is_404 = "answered 404" in str(e)
+        return {
+            "channel": src["channel"],
+            "repo": src["repo"],
+            "current": current,
+            "latest": current,
+            "tag": "",
+            "available": False,
+            "no_release": is_404,
+            "offline": not is_404,
+            "error": "" if is_404 else f"Could not check for updates: {str(e)[:200] or type(e).__name__}",
+            "name": "",
+            "published_at": None,
+            "notes": "",
+            "page": f"https://github.com/{src['repo']}",
+            "zip_url": "",
+            "manifest_url": "",
+            "checked_at": time.time(),
+        }
 
 
 @router.post("/api/update/download")

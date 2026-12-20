@@ -41,5 +41,9 @@ Branch: `feature/v0.2.1` (local only — GitHub push & Release held pending user
   - Privacy / secret scan: **`0` hits**.
 - Browser QA status:
   - **Round 1 (`d19d3489`)**: PASS on 0 console errors, 0 HTTP 4xx/5xx, live probes (`POST /api/store/probe` 5/5 bio MCPs online, `POST /api/bio-hub/alphafold3/probe` 508–528ms, `GET /api/kb/autodiscover` 200 OK). All 5 visual/i18n/copy defects fixed in `a16cbca`.
-  - **Round 2 (`a3730b2e`)**: **BLOCKED by host** — `conversation is not open in any Hub window`. Live preview servers running at `http://127.0.0.1:18765` (backend) and `http://127.0.0.1:13002` (frontend).
+  - **Round 2 (Real Microsoft Edge / Playwright Chromium, EN & ZH, `1280×800`)**: **100% PASS** — `console_errors: []`, `page_errors: []`, `bad_http: []`, `failed_reqs: []` across all 6 routes (`/`, `/settings?section=general&tab=diagnostics`, `/mounts?tab=mcp`, `/skills?cat=tools` [Packages & Bio-Models], `/knowledge`, `/agent`). Also caught and fixed 3 real bugs during Round 2:
+    1. `POST /api/update/check` now returns graceful HTTP `200` (`offline: true`) instead of noisy `502`.
+    2. `web/src/lib/api/r-install.ts` & `web/src/lib/api/export-v2.ts` switched from dynamic `globalThis.process.env` to statically inlined `process.env.NEXT_PUBLIC_API` (fixing custom-port `ERR_CONNECTION_REFUSED`).
+    3. Added missing Chinese translations for Hybrid Search bar / Memory Timeline / `Send to Workspace`.
+- Live preview running: backend `http://127.0.0.1:18765` + frontend `http://127.0.0.1:13002`.
 - `src-tauri/` Rust compile check: **pending CI** (`cargo` not installed on this Windows host; run via `.github/workflows/build-tauri-v2.yml`).

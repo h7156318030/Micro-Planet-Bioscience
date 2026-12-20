@@ -5,8 +5,7 @@ function apiBase(): string {
     const runtimeApi = (window as unknown as { __MPB_API__?: string }).__MPB_API__;
     if (runtimeApi) return runtimeApi;
   }
-  const procEnv = (globalThis as unknown as { process?: { env?: Record<string, string | undefined> } }).process?.env;
-  if (procEnv?.NEXT_PUBLIC_API) return procEnv.NEXT_PUBLIC_API;
+  if (typeof process !== "undefined" && process.env?.NEXT_PUBLIC_API) return process.env.NEXT_PUBLIC_API;
   if (typeof window === "undefined") return "http://127.0.0.1:8765";
   const h = window.location.hostname;
   if (h === "" || h === "localhost" || h === "127.0.0.1" || h === "[::1]" || h === "::1") return "http://127.0.0.1:8765";
