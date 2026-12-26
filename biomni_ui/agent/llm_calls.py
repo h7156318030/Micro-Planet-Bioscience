@@ -39,17 +39,16 @@ def from_reply(reply: Any, *, model: str | None, effort: str | None, seconds: fl
     }
 
 
-# Live text: the model call in progress reports what it has written so far; the runner shows it while the call is open.
-_SINK: Any = None
+# Live text: thread-local draft sink so concurrent conversations in the same process never cross-talk.
+_SINK_TLS = threading.local()
 
 
 def set_draft_sink(fn: Any) -> None:
-    global _SINK
-    _SINK = fn
+    _SINK_TLS.sink = fn
 
 
 def push_draft(text: str) -> None:
-    sink = _SINK
+    sink = getattr(_SINK_TLS, "sink", None)
     if sink is not None:
         try:
             sink(text)

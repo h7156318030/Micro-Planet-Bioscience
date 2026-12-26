@@ -41,9 +41,9 @@ DETAIL_TEXT = (
     "the whole plan, then carry on."
 )
 MAX_STEPS = 20
-REVIEW_ROUNDS = 4  # a medium or complex task is sent back after the plan check at most this many times, each time only if the last round closed a step
-FINISH_SENDBACKS = 12  # the plan is kept open this many times when the agent tries to answer with steps left (a safety net, never the measure)
-FINISH_STALLS = 3  # sent back this many times in a row without a single step closed: the answer goes out and says what is open
+REVIEW_ROUNDS = 2  # max send-back rounds when BIOMNI_UI_PLAN_RESEND=1 (default: allow_resend=False, 0 answer rollbacks)
+FINISH_SENDBACKS = 2  # max in-loop plan reminders (reduced from 12; skipped when a substantive answer is already written)
+FINISH_STALLS = 2  # stop immediately if reminders close no step
 
 
 def open_steps(plan: list[dict[str, Any]]) -> list[dict[str, Any]]:

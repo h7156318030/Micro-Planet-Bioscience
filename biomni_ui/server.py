@@ -467,6 +467,9 @@ async def lifespan(_app):
     workers = int(os.getenv("BIOMNI_UI_WORKERS", "0") or 0)
     if workers > 0 and not os.environ.get("BIOMNI_UI_WORKER"):
         manager.start_workers(workers, ROOT)
+    elif not os.environ.get("BIOMNI_UI_WORKER"):
+        conc = int(os.getenv("BIOMNI_UI_CONCURRENCY", "4") or 4)
+        manager.start_local_pool(conc)  # lightweight in-process thread pool: 4 concurrent conversations with 0 MB extra idle RAM
     threading.Thread(target=schedules.loop, args=(schedule_store, _start_scheduled, lambda: manager.agent_ready, schedule_stop), daemon=True, name="scheduler").start()
     threading.Thread(target=retention.loop, args=(store, lambda: prefs_store.load()["prefs"].get("history_keep", "forever"), retention_stop), daemon=True, name="retention").start()
     if not os.environ.get("BIOMNI_UI_WORKER"):

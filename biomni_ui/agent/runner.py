@@ -515,6 +515,7 @@ class Manager:
         self._start_lock = threading.Lock()
         # Several tasks at once: the server's own agent plus worker processes (see pool.py). Without workers it is the old one-at-a-time.
         self._local = None
+        self._local_slots: list = []
         self._procs: list = []
         self._pending: list[Task] = []
         self._affinity: dict[str, Any] = {}  # conversation -> the slot holding its memory
@@ -563,8 +564,18 @@ class Manager:
         for slot in self._procs:
             slot.stop()
 
+    def start_local_pool(self, n: int = 4) -> None:
+        """Enable lightweight in-process thread concurrency for native_agent (0 extra OS processes, 0 MB idle RAM)."""
+        from biomni_ui.agent.pool import LocalSlot
+
+        count = max(1, int(n))
+        self._local = LocalSlot(self)
+        self._local_slots = [LocalSlot(self) for _ in range(count - 1)]
+        for i, s in enumerate(self._local_slots, 2):
+            s.name = f"local-{i}"
+
     def _slots(self) -> list:
-        return [self._local, *self._procs] if self._local is not None else []
+        return [self._local, *self._local_slots, *self._procs] if self._local is not None else []
 
     def share_memory(self, folder: Path) -> None:
         """Keep what each conversation said in files every process of the app reads, so a follow-up can run on any free slot."""
@@ -633,14 +644,15 @@ class Manager:
     def start(self, prompt: str, conversation_id: str | None = None, extra: str = "", mode: str = "plan",
               tools_off: set[str] | None = None, delegation: str = "auto", delegate_count: int | None = None,
               effort_override: str | None = None, origin: str = "") -> Task:
+        pooled = bool(self._procs or self._local_slots)
         with self._start_lock:
-            if not self._procs and self.busy:
+            if not pooled and self.busy:
                 raise Busy("A task is already running")
             task = Task(prompt, conversation_id or uuid.uuid4().hex[:12], self.store, extra, mode=mode, tools_off=tools_off,
                         delegation=delegation, delegate_count=delegate_count, effort_override=effort_override, origin=origin)
             self._tasks[task.id] = task
             self._current = task
-        if self._procs:
+        if pooled:
             with self._sched_lock:
                 self._pending.append(task)
             self._dispatch()
@@ -1075,10 +1087,17 @@ class Manager:
         # Every task has its tools. A short "what is it" question used to be answered from the model's memory in one call with none; it now takes the loop like any
         # other, and a question about facts is looked up before it is answered (lane.needs_lookup).
         about_app = lanes.enabled() and getattr(task, "origin", "") != "proactive" and lanes.about_this_app(task.prompt)  # answered from app_inventory
-        must_look = about_app or (lanes.enabled() and getattr(task, "origin", "") != "proactive" and lanes.needs_lookup(task.prompt, has_files))
-        if lane == "direct":
+        # Restore fast direct lane for pure conceptual/translation/arithmetic prompts (lane.pick already excludes _FRESH and _LOOKUP).
+        direct = bool(
+            lane == "direct"
+            and not about_app
+            and not has_files
+            and not lanes._FACTUAL.search(task.prompt)
+            and os.environ.get("BIOMNI_UI_DIRECT_LANE", "1") != "0"
+        )
+        must_look = False if direct else (about_app or (lanes.enabled() and getattr(task, "origin", "") != "proactive" and lanes.needs_lookup(task.prompt, has_files)))
+        if lane == "direct" and not direct:
             lane = "standard"
-        direct = False
         from biomni_ui.core import environment  # the packages and R on this machine; what the user asked to keep
         from biomni_ui.store import notes as user_notes
         project_id = self.store.conversation_project(task.conversation_id) if self.store else None  # the notes that belong to this project
@@ -1290,12 +1309,15 @@ class Manager:
 
         def run_round(q: str, hist: list) -> tuple:
             """One pass of the native loop on a question, with this task's settings (the result check may run it again)."""
+            extra_kw["tools_fn"] = (lambda: []) if direct else extra_kw.get("tools_fn")
+            if extra_kw.get("tools_fn") is None:
+                extra_kw.pop("tools_fn", None)
             return native_agent.run(
             session=task.conversation_id, model=model, effort=eff, question=q, history=hist, instructions=instructions, emit=emit, find_skill=find_skill,
             checkpoint=lambda items, _cid=task.conversation_id: self._checkpoint(_cid, items),
             steers=task.take_steers, steer_pending=task.has_steers,
             cancel=lambda: task.cancel_requested, cwd=work, load_skill=load_skill, on_text=llm_calls.push_draft, nudge=nudge, escalate_to=eff, allow_ask=task.allow_ask,
-            mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
+            mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, direct=direct, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
             delegate_effort=roles.get("subagent_effort") or "medium", max_parallel=n_sub, allow_subagents=offers_subagents, delegation_mode=task.delegation,
             require_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled() and lanes.pacing(),  # the plan is asked for in the instructions; steps are held back for it only with the pacing rules on
             finish_by_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled(), detailed_plan=lane == "deep" and plan_contract.enabled() and lanes.pacing(),
@@ -1318,19 +1340,25 @@ class Manager:
         if not task.cancel_requested and not direct and roles.get("result_check") and getattr(self, "result_llm_factory", None):
             answer, items, steps = self._result_check(task, run_round, answer, items, steps, roles)
         plan_report = None
-        if not task.cancel_requested and not direct and plan_contract.enabled():  # the result is held against the plan the agent made: one send-back at most
-            answer, items, steps, plan_report = self._plan_check(task, run_round, answer, items, steps, lane, extra_kw.get("call") or native_agent.call_model,
-                                                                 model, effort.FLOOR if chat is None else "judge", work)
-        if not task.cancel_requested:  # company dossiers must show every fixed field: one send-back at most (T17)
+        if not task.cancel_requested and not direct and plan_contract.enabled():  # non-blocking check by default (BIOMNI_UI_PLAN_RESEND=1 enables resend)
+            answer, items, steps, plan_report = self._plan_check(
+                task, run_round, answer, items, steps, lane, extra_kw.get("call") or native_agent.call_model,
+                model, effort.FLOOR if chat is None else "judge", work,
+                allow_resend=os.environ.get("BIOMNI_UI_PLAN_RESEND", "0") == "1",
+            )
+        dossier_gaps: list[str] = []
+        if not task.cancel_requested and not direct:  # company dossiers: non-blocking notice by default (BIOMNI_UI_STRICT_RESEND=1 to re-run)
             from biomni_ui.agent import dossier_check
 
             if dossier_check.uses_dossier(task.events):
                 gaps = dossier_check.missing(answer)
                 if gaps:
+                    dossier_gaps = gaps
                     task.emit({"type": "notice", "text": "Dossier check: the answer is missing " + ", ".join(gaps) + "."})
-                    answer, items, more = run_round(dossier_check.request_text(gaps), items)
-                    steps += more
-        if not task.cancel_requested:  # M0-2: a deliverable that is empty is sent back once, like a dossier with missing fields
+                    if os.environ.get("BIOMNI_UI_STRICT_RESEND", "0") == "1":
+                        answer, items, more = run_round(dossier_check.request_text(gaps), items)
+                        steps += more
+        if not task.cancel_requested and not direct:  # M0-2: a deliverable that is empty is sent back once
             from biomni_ui.store import delivery
 
             bad = self._delivery_problems(task, answer)
@@ -1340,7 +1368,7 @@ class Manager:
                 answer, items, more = run_round(delivery.request_text(bad), items)
                 steps += more
         verify_report = None
-        if not task.cancel_requested:  # P2-4: identifiers that do not exist and statistics that disagree with themselves are sent back once, like an empty deliverable
+        if not task.cancel_requested and not direct:  # P2-4: non-blocking check by default; BIOMNI_UI_VERIFY=1 enables 1-round resend
             from biomni_ui.agent import verify
 
             if verify.enabled():
@@ -1349,14 +1377,17 @@ class Manager:
                 except Exception as e:  # the review is an extra: if it cannot run, the answer is not held back
                     print(f"verification skipped: {type(e).__name__}: {e}")
                 if verify_report and verify_report["problems"]:
+                    resend_verify = os.environ.get("BIOMNI_UI_VERIFY") == "1"
+                    suffix = " Sending the task back once to correct it." if resend_verify else ""
                     task.emit({"type": "notice", "kind": "verification", "problems": verify_report["problems"], "checked": verify_report.get("checked", {}),
-                               "text": "Verification: " + " ".join(verify_report["problems"][:3]) + " Sending the task back once to correct it."})
-                    answer, items, more = run_round(verify.request_text(verify_report), items)
-                    steps += more
-                    try:
-                        verify_report = verify.review(answer, task.events)  # what is still wrong after the correction is said in the answer
-                    except Exception:
-                        verify_report = None
+                               "text": "Verification: " + " ".join(verify_report["problems"][:3]) + suffix})
+                    if resend_verify:
+                        answer, items, more = run_round(verify.request_text(verify_report), items)
+                        steps += more
+                        try:
+                            verify_report = verify.review(answer, task.events)  # what is still wrong after the correction is said in the answer
+                        except Exception:
+                            verify_report = None
         if task.cancel_requested:
             task.emit({"type": "cancelled"})
             return True
@@ -1383,6 +1414,8 @@ class Manager:
         checks: dict[str, Any] = {}  # the same problems as structured data, so the page can show them as a list (the note stays in the text for other readers)
         if final_delivery:
             checks["delivery"] = final_delivery
+        if dossier_gaps:
+            checks["dossier"] = dossier_gaps
         if verify_report and verify_report.get("problems"):
             checks["verification"] = verify_report["problems"]
         if plan_report:  # what is still open against the plan after the send-back is said in the answer, never passed as done
@@ -1415,7 +1448,7 @@ class Manager:
         if picked:
             self._emit_step(task)({"type": "deliver", "files": picked, "auto": True})
 
-    def _plan_check(self, task: Task, run_round, answer: str, items: list, steps: int, lane: str, call, model: str, judge_effort: str, work: Path) -> tuple:
+    def _plan_check(self, task: Task, run_round, answer: str, items: list, steps: int, lane: str, call, model: str, judge_effort: str, work: Path, allow_resend: bool = True) -> tuple:
         """The answer held against the plan the agent made (plan_contract.py): one short model call compares each planned step with the answer and the
         files. A step that is not met sends the task back once; what is still open afterwards is returned for the answer to say. The review is written
         into plan.md. Returns (answer, items, steps, report or None). A check that cannot run never holds the answer back."""
@@ -1443,7 +1476,7 @@ class Manager:
         open_items = plan_contract.must_resend(report)  # only a step not done at all sends the task back; a partly done one is said under the answer
         # A simple task's plan is checked once and sent back once. A medium or complex task is finished by its plan: it is sent back again for as long as each
         # round closes at least one more step (a round that closes none ends it, and what is still open is said in the answer), up to REVIEW_ROUNDS.
-        rounds = plan_contract.REVIEW_ROUNDS if lane in ("medium", "deep") else 1
+        rounds = (plan_contract.REVIEW_ROUNDS if lane in ("medium", "deep") else 1) if allow_resend else 0
         met_before = plan_contract.counts(report)[0]
         for n in range(rounds):
             if not open_items or task.cancel_requested:

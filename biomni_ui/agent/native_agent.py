@@ -2566,6 +2566,7 @@ def direct_specs(question: str | None = None) -> list[dict[str, Any]]:
 
 
 _PARALLEL = ("web_search", "read_webpage", "search_literature", "find_tools", "run_tool") + DIRECT_NAMES + FAST_CONNECTOR_NAMES + ("tooluniverse_search", "tooluniverse_run", "mcp_search", "mcp_list", "mcp_call", "library_search", "library_read", "list_papers")  # lookups that do not touch the files or the Python session
+_PARALLEL_FILE_READERS = ("read_file", "search_files", "glob_files")  # read-only workspace file ops that run concurrently per round
 
 
 def _libraries_on() -> bool:
@@ -3695,7 +3696,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     emit({"type": "notice", "kind": "internal", "text": more[1] if isinstance(more, tuple) else "The agent was asked to continue."})
                     items.append({"type": "message", "role": "user", "content": [{"type": "input_text", "text": more[0] if isinstance(more, tuple) else more}]})
                     continue
-            if finish_by_plan and plan_open and not enough and plan_sendbacks < plan_contract.FINISH_SENDBACKS and not cancel():
+            if finish_by_plan and plan_open and not enough and plan_sendbacks < plan_contract.FINISH_SENDBACKS and not cancel() and (os.environ.get("BIOMNI_UI_STRICT_PLAN", "0") == "1" or len(said.strip()) < 120):
                 # The measure of a medium or complex task is its plan: an answer with steps left is not the end. The task goes on, and ends when every step is done
                 # or marked blocked. A task that closes no step in several tries in a row is let go with its answer (what is open is then said, see the plan check).
                 left = plan_contract.open_steps(plan_steps)
@@ -3735,6 +3736,15 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     refused[str(fc.get("call_id"))] = _connectors.refusal_message(tool)
         futures = {str(fc.get("call_id")): (_Done(refused[str(fc.get("call_id"))]) if str(fc.get("call_id")) in refused
                                             else (early.started.get(str(fc.get("call_id"))) if early is not None else None) or _Later(_fetch_one, fc)) for fc in lookups}
+        file_reads = [fc for fc in calls_ok if fc.get("name") in _PARALLEL_FILE_READERS]
+        if len(file_reads) > 1:
+            for fc in file_reads:
+                try:
+                    fr_args = json.loads(fc.get("arguments") or "{}")
+                except (ValueError, AttributeError):
+                    fr_args = {}
+                lookups.append(fc)
+                futures[str(fc.get("call_id"))] = _Later(file_tools.run, str(fc.get("name")), fr_args, cwd, budget.file_page)
         shell = [fc for fc in calls_ok if fc.get("name") == "bash"]
         if len(shell) > 1:  # several commands in one turn were asked for together: they are independent, so they run together
             for fc in shell:
@@ -3838,7 +3848,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                 elif fc.get("name") in file_tools.NAMES:
                     shown = {k: (v[:200] + "…" if isinstance(v, str) and len(v) > 200 else v) for k, v in args.items() if k != "title"}  # the card names the file, not its whole content
                     emit({"type": "code", "language": "text", "code": (f"# {title}\n" if title else "") + f"{fc.get('name')}({json.dumps(shown, ensure_ascii=False)})"})
-                    result = file_tools.run(str(fc.get("name")), args, cwd, budget.file_page)
+                    result = ahead.get(str(fc.get("call_id"))) if str(fc.get("call_id")) in ahead else file_tools.run(str(fc.get("name")), args, cwd, budget.file_page)
                 elif fc.get("name") == "python":
                     code = str(args.get("code") or "")
                     emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + code})
@@ -4105,7 +4115,8 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                                 "can_retry": bool(_fc_res.get("can_retry")),
                                 "vlm_notes": str(_fc_res.get("vlm_notes") or ""),
                             })
-                            if not _fc_res.get("passed") and _fc_res.get("can_retry") and _fc_res.get("repair_prompt"):
+                            _hard_issues = [iss for iss in (_fc_res.get("issues") or []) if any(k in iss.lower() for k in ("blank", "decode", "does not exist", "too low", "suspiciously small"))]
+                            if _hard_issues and _fc_res.get("can_retry") and _fc_res.get("repair_prompt"):
                                 _repair_notes.append(f"[{_mp.name}] {_fc_res['repair_prompt']}")
                         if _repair_notes:
                             result = f"{result}\n\n" + "\n\n".join(_repair_notes)
