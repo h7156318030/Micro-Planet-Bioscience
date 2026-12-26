@@ -523,11 +523,14 @@ class Task:
 
 
 def live_window(draft: str) -> str:
-    """How much of the live text the page is sent: an answer being written keeps its <solution> marker and a longer window; thinking and code show their tail."""
-    for mark, keep in (("<solution>", 6000), (native_agent.THINKING, 900)):
-        if draft.startswith(mark):
-            return draft if len(draft) <= keep else mark + draft[-keep:]
-    return draft[-1500:]
+    """How much of the live text the page is sent: keep thinking/legacy-code tails compact, but stream the full answer from its beginning."""
+    if draft.startswith(native_agent.THINKING):
+        return draft if len(draft) <= 900 else native_agent.THINKING + draft[-900:]
+    if draft.startswith("<solution>"):
+        return draft if len(draft) <= 24000 else "<solution>" + draft[-24000:]
+    if "<execute>" in draft and "<solution>" not in draft:
+        return draft[-1500:]
+    return draft if len(draft) <= 24000 else draft[-24000:]
 
 
 def _tool_names(tools: Any) -> list[str]:
@@ -1362,7 +1365,7 @@ class Manager:
             session=task.conversation_id, model=model, effort=eff, question=q, history=hist, instructions=instructions, emit=emit, find_skill=find_skill,
             checkpoint=lambda items, _cid=task.conversation_id: self._checkpoint(_cid, items),
             steers=task.take_steers, steer_pending=task.has_steers,
-            cancel=lambda: task.cancel_requested, cwd=work, load_skill=load_skill, on_text=llm_calls.push_draft, nudge=nudge, escalate_to=eff, allow_ask=task.allow_ask,
+            cancel=lambda: task.cancel_requested, cwd=work, load_skill=load_skill, on_text=task.emit_draft, nudge=nudge, escalate_to=eff, allow_ask=task.allow_ask,
             mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
             delegate_effort=roles.get("subagent_effort") or "medium", max_parallel=n_sub, allow_subagents=offers_subagents, delegation_mode=task.delegation,
             require_plan=os.environ.get("BIOMNI_UI_STRICT_PLAN", "0") == "1" and lane in lanes.PLAN_TIERS and plan_contract.enabled() and lanes.pacing(),

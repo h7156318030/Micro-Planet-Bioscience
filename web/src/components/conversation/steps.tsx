@@ -314,17 +314,23 @@ export function StepCards({ items, turnId, live }: { items: AgentEvent[]; turnId
   return <>{nodes}</>;
 }
 
-/** What the model is writing right now (code or answer), refreshed about twice a second while a call is open. */
+/** What the model is writing right now: stream real Markdown answers live in place; keep thinking/legacy code in a compact collapsed pill. */
 export function LiveDraft({ text }: { text: string }) {
   const { t } = useI18n();
-  // the answer itself is shown as it is written, formatted like the final one, instead of as a line of code
-  const at = text.indexOf("<solution>");
-  if (at >= 0) {
-    const body = text.slice(at + "<solution>".length).replace(/<\/solution>[\s\S]*$/, "").trim();
+  const isThinking = text.startsWith("<think>");
+  const isLegacyCode = /<execute>/.test(text) && !text.includes("<solution>");
+  if (!isThinking && !isLegacyCode) {
+    const solAt = text.indexOf("<solution>");
+    const body = (solAt >= 0 ? text.slice(solAt + "<solution>".length) : text).replace(/<\/solution>[\s\S]*$/, "").trim();
     if (body) {
-      // exactly the final answer's layout, so the text simply grows in place and nothing changes when it finishes
       return (
-        <section data-answer aria-live="polite">
+        <section data-answer aria-live="polite" className="pt-1">
+          <div className="mb-2.5 flex items-center gap-2 select-none">
+            <span className="inline-flex size-5 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+              <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" />
+            </span>
+            <span className="text-xs font-medium tracking-wide text-soft">Micro-Planet</span>
+          </div>
           <div className="md">
             <Markdown>{body}</Markdown>
           </div>
@@ -333,14 +339,14 @@ export function LiveDraft({ text }: { text: string }) {
     }
   }
   // Claude/ChatGPT-style compact live status pill: collapsed by default so thinking/tool code never floods the chat viewport.
-  const thinking = text.startsWith("<think>");
+  const thinking = isThinking;
   const clean = text
     .replace(/<\/?(execute|solution|observation)>|<think>/g, "\n")
     .replace(thinking ? /\*\*/g : /(?!)/g, "")
     .replace(/^\s+/, "")
     .slice(-700);
   if (!clean.trim()) return null;
-  const writingCode = /<execute>/.test(text) && !/<\/execute>/.test(text);
+  const writingCode = isLegacyCode;
   const execTitle = writingCode ? codeTitle(text.slice(text.lastIndexOf("<execute>") + "<execute>".length)) : "";
   const statusLabel = thinking ? t("Thinking…") : writingCode ? (execTitle || t("Running tool…")) : t("Working…");
   return (

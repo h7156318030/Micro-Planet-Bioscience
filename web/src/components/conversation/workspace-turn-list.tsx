@@ -244,7 +244,7 @@ export function WorkspaceTurnList({
               </p>
             )}
             {live && liveDraft && <LiveDraft text={liveDraft} />}
-            {live && (checking || !liveDraft) && !(liveDraft.includes("<solution>") && liveDraft.split("<solution>")[1].trim()) && (
+            {live && (checking || !liveDraft) && !(liveDraft && !liveDraft.startsWith("<think>") && !(/<execute>/.test(liveDraft) && !liveDraft.includes("<solution>"))) && (
               <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-soft">
                 <span className="pulse inline-block h-1.5 w-1.5 rounded-full bg-accent" />
                 {checking

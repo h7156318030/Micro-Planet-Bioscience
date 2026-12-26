@@ -33,6 +33,10 @@ _ACCESS_DATE = re.compile(
     r"(?:检索日期|查询日期|访问日期|截至日期|query\s+date|retrieved(?:\s+on)?|accessed(?:\s+on)?|search\s+date)\s*[:：]?\s*(?:19|20)\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?",
     re.IGNORECASE,
 )
+_REFUSAL_LINE = re.compile(
+    r"无法核实|无法验证|不存在|未找到|查无此|虚构|does\s+not\s+exist|cannot\s+verify|can['’]t\s+verify|not\s+found|no\s+record|unverified|invalid",
+    re.IGNORECASE,
+)
 
 
 def _line_years(line: str) -> set[str]:
@@ -42,15 +46,18 @@ def _line_years(line: str) -> set[str]:
 
 
 def identifiers(text: str) -> list[dict[str, str]]:
-    """Every DOI and PMID in the text, once each, with the line it stands on."""
-    found: dict[tuple[str, str], str] = {}
-    for line in normalize_ids(text).splitlines():
+    """Every DOI and PMID in the text, once each, with the line it stands on (plus the following line for multi-line refusal context)."""
+    lines = normalize_ids(text).splitlines()
+    found: dict[tuple[str, str], tuple[str, str]] = {}
+    for idx, line in enumerate(lines):
+        nxt = next((lines[j] for j in range(idx + 1, min(len(lines), idx + 3)) if lines[j].strip()), "")
+        ctx = f"{line} {nxt}".strip()
         for m in _DOI.finditer(line):
             doi = _DOI_URL_TAIL.sub("", m.group(0).rstrip(".,;:)*_|（）【】《》「」『』，。；、：！？“”‘’"))
-            found.setdefault(("doi", doi.lower()), line)
+            found.setdefault(("doi", doi.lower()), (line, ctx))
         for m in _PMID.finditer(line):
-            found.setdefault(("pmid", m.group(1)), line)
-    return [{"kind": k, "id": i, "line": line.strip()[:300]} for (k, i), line in found.items()]
+            found.setdefault(("pmid", m.group(1)), (line, ctx))
+    return [{"kind": k, "id": i, "line": ln.strip()[:300], "context": ctx[:400]} for (k, i), (ln, ctx) in found.items()]
 
 
 def _json(url: str, **kw: Any) -> Any:
@@ -95,6 +102,9 @@ def _one(item: dict[str, str]) -> dict[str, Any]:
     except Exception as e:  # no network, a timeout: nothing is claimed
         result = {"status": "unchecked", "why": type(e).__name__}
     years = _line_years(item["line"])
+    if result["status"] == "not_found" and _REFUSAL_LINE.search(item.get("context") or item["line"]):
+        result["status"] = "ok"
+        result["why"] = "explicitly noted as not found"
     if result["status"] == "ok" and result.get("year") and len(years) == 1:
         said = int(next(iter(years)))
         if abs(said - int(result["year"])) > 1:

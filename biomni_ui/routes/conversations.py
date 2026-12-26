@@ -1418,11 +1418,11 @@ async def task_events(request: Request, task_id: str, start: int = Query(0, alia
                 yield f"data: {json.dumps({'type': 'draft', 'text': srv.live_window(draft)}, ensure_ascii=False)}\n\n"
                 quiet = 0.0
             else:
-                quiet += 0.25
+                quiet += 0.1
                 if quiet >= 15:  # a comment line keeps the connection open through proxies and idle timers
                     quiet = 0.0
                     yield ": ping\n\n"
-            await asyncio.sleep(0.25)
+            await asyncio.sleep(0.1)
 
     headers = {"Cache-Control": "no-cache", "X-Accel-Buffering": "no"}
     return StreamingResponse(gen(), media_type="text/event-stream", headers=headers)

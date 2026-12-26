@@ -43,6 +43,9 @@ export function citationsIn(text: string): { written: string; key: string; pmid:
   return [...found.values()];
 }
 
+// Scientific notation (e.g. `1.4×10⁻⁴`, `2.6 x 10^-4`, `3.3e-4`) is matched as one whole expression, never split into bare mantissa `1.4`.
+const SCI_NOTATION = /(?<![\w.])\d+(?:\.\d+)?\s*(?:[×xX*]\s*10(?:\s*\^?\s*[-−+]?\s*\d+|[⁰¹²³⁴⁵⁶⁷⁸⁹⁺⁻]+)|[eE][-+]?\d+)/g;
+
 /** The distinct numbers an answer states, each as the answer writes it ("1,234", "45 mg", "92.5%"). Two spellings of the same
  *  number and unit count once. Code, links and citations are not claims: their numbers are identifiers, dates or paths. */
 export function numbersIn(text: string): string[] {
@@ -53,6 +56,7 @@ export function numbersIn(text: string): string[] {
     .replace(/https?:\/\/\S+/g, " ")
     .replace(CITATION, " ")
     .replace(DATE, " ")
+    .replace(SCI_NOTATION, " ")
     .replace(OUTLINE_LINE, " ")
     .replace(OUTLINE_RUN, " ")
     .replace(LABELLED, " ");

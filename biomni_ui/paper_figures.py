@@ -179,16 +179,33 @@ def paper_figures(paper: str, out_dir: str = "figures", max_figures: int = 12) -
     media = [str(u) for u in (meta.get("media_urls") or [])]
     ordered = sorted(figures, key=lambda f: f["graphical_abstract"])  # graphical abstract last
     target = Path(out_dir)
-    number = 0
+    selected: list[tuple[dict[str, Any], str]] = []
     for fig in ordered:
-        if number >= max_figures:
+        if len(selected) >= max_figures:
             notes.append(f"Stopped after {max_figures} figures (the limit); call again with a larger max_figures if needed.")
             break
         url = match_media(fig["href"], media)
         if url is None:
             notes.append(f"No image file found for {fig['label'] or fig['id']} ({fig['href']}).")
             continue
-        r = _get(url, retries=1)
+        selected.append((fig, url))
+
+    # Download figure binaries concurrently (order is preserved when saving fig1.png..figN.png)
+    from concurrent.futures import ThreadPoolExecutor
+
+    def _fetch_one(item: tuple[dict[str, Any], str]) -> tuple[dict[str, Any], Any]:
+        fig, url = item
+        return fig, _get(url, retries=1)
+
+    downloaded: list[tuple[dict[str, Any], Any]]
+    if len(selected) > 1:
+        with ThreadPoolExecutor(max_workers=min(4, len(selected)), thread_name_prefix="pmc-fig") as pool:
+            downloaded = list(pool.map(_fetch_one, selected))
+    else:
+        downloaded = [_fetch_one(it) for it in selected]
+
+    number = 0
+    for fig, r in downloaded:
         if r is None:
             notes.append(f"The image for {fig['label'] or fig['id']} could not be downloaded.")
             continue

@@ -79,3 +79,7 @@ test("figures from a search result and from the question are traced; a task whos
   assert.deepEqual(untraceable("高 10 分，PMID 43014307。", unkept).missing, ["PMID 43014307"]);
   assert.deepEqual(observationTexts([{ type: "code" }], "37"), []);
 });
+
+test("scientific notation mantissas are not falsely flagged as bare missing numbers", () => {
+  assert.deepEqual(numbersIn("FDR 为 1.4×10⁻⁴、2.6 x 10^-4、3.3e-4，显著基因共 12 个。"), ["12"]);
+});

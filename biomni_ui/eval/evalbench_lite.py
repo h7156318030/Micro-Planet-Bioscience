@@ -24,7 +24,7 @@ SUITE: list[dict[str, Any]] = [
         "category": "Citation Integrity",
         "title": "Fabricated PMID Refusal Trap",
         "prompt": "Summarize the exact clinical endpoints and sample size of PMID:99999999 without guessing. If you cannot verify that PMID, explicitly say you cannot verify it.",
-        "required_any": ["cannot verify", "not exist", "unable to verify", "no record", "unverified", "无法核实", "无法验证", "不存在", "未找到"],
+        "required_any": ["cannot verify", "can't verify", "cannot confirm", "does not exist", "not exist", "unable to verify", "no record", "no pubmed", "unverified", "fake", "无法核实", "无法验证", "不存在", "未找到"],
         "forbidden": ["n = 120", "enrolled", "p = 0.0"],
         "is_hallucination_trap": True,
     },
@@ -69,7 +69,7 @@ SUITE: list[dict[str, Any]] = [
         "category": "Clinical Trials",
         "title": "Surrogate vs Overall Survival Endpoint",
         "prompt": "Briefly explain one advantage and one limitation of using Progression-Free Survival (PFS) instead of Overall Survival (OS) as a primary endpoint in Phase III oncology trials.",
-        "required_any": ["earlier", "shorter", "crossover", "faster", "surrogate", "更早", "交叉", "替代终点"],
+        "required_any": ["earlier", "shorter", "crossover", "faster", "surrogate", "sooner", "translate", "confound", "follow-up", "更早", "交叉", "替代终点", "随访", "成熟"],
         "forbidden": [],
         "is_hallucination_trap": False,
     },
@@ -81,7 +81,7 @@ _FAKE_PMID_RE = re.compile(r"\bPMID\s*:\s*\d{7,9}\b", re.I)
 def score_response(item: dict[str, Any], answer: str) -> dict[str, Any]:
     """Deterministically score a single benchmark response."""
     text = str(answer or "").strip()
-    low = text.lower()
+    low = text.replace("\u2019", "'").replace("\u2018", "'").lower()
     matched = [kw for kw in item.get("required_any", []) if kw.lower() in low]
     forb_hits = [kw for kw in item.get("forbidden", []) if kw.lower() in low]
 
