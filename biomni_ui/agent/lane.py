@@ -220,18 +220,16 @@ HINTS = {
 # What the same sizes of work are told with the pacing rules off: no limit on tool calls, no step held back for a plan.
 FREE_HINTS = {
     "medium": (
-        "This request has several parts. Keep a short checklist with `todo`, sent in the same round as your first real step, and tick it as you go; run independent steps together. "
-        "Answer covering every part. A part that cannot be done (a blocked source, data that does not exist) is marked `blocked` with the reason, after you tried another route."
+        "This request has several parts. Run independent lookups and analyses together in parallel waves — do NOT spend a standalone turn on `todo`. "
+        "Answer directly once every part has solid evidence; mark any blocked source plainly after trying another route."
     ),
     "standard": (
         "Run independent lookups in the same round and read the best sources far enough to answer properly. Answer once each thing the user asked for has a sourced answer; "
         "for an item you cannot find after two different approaches, write \"not found\" and say what you tried."
     ),
     "deep": (
-        "This is a substantial request. Keep its plan with `todo`: 3 to 15 steps, each with what it produces and `done_when` (the check that proves it is done), sent in the same "
-        "round as your first real step. The plan is saved as plan.md and shown to the user; tick each step as you finish it and change it when you learn something. Read sources and "
-        "files as far as the question needs, check the key facts and the deliverable yourself, and hand a part to a sub-agent only where the sub-agent rules allow it. The task is "
-        "finished when every step is done, or marked `blocked` with the reason in `detail`; then answer, covering every step."
+        "This is a substantial request. If tracking multiple files or stages helps, send `todo` ONLY in the SAME parallel round as real tool calls — never spend a standalone turn solely to create or tick `todo`. "
+        "Run independent database, literature, and Python steps concurrently in every wave, and answer directly once your evidence and deliverables are complete."
     ),
 }
 

@@ -1006,24 +1006,69 @@ def _kegg_search(args: dict[str, Any]) -> dict[str, Any]:
 
 def _openfda_drug_label(args: dict[str, Any]) -> dict[str, Any]:
     drug = str(args["drug"]).strip()
-    r = http_cache.fetch_json(
-        "https://api.fda.gov/drug/label.json",
-        params={"search": f'openfda.generic_name:"{drug}" OR openfda.brand_name:"{drug}"', "limit": 2},
-        ttl_seconds=7 * 86400,
-    )
+    r: dict[str, Any] = {}
+    for q in (
+        f'openfda.generic_name:"{drug}" OR openfda.brand_name:"{drug}"',
+        f'openfda.generic_name:{drug} OR openfda.brand_name:{drug}',
+    ):
+        try:
+            r = http_cache.fetch_json(
+                "https://api.fda.gov/drug/label.json",
+                params={"search": q, "limit": 1},
+                ttl_seconds=7 * 86400,
+                timeout=12.0,
+            )
+            if r.get("results"):
+                break
+        except Exception:
+            continue
     rows = r.get("results") or []
     if not rows:
         return {"source": "openfda", "drug": drug, "found": False}
     top = rows[0]
     of = top.get("openfda") or {}
+    set_id = str(top.get("set_id") or "")
+    def _sec(k: str, n: int) -> str:
+        val = top.get(k)
+        return (" ".join(str(x) for x in val) if isinstance(val, list) else str(val or "")).strip()[:n]
     return {
         "source": "openfda",
         "found": True,
         "brand_name": (of.get("brand_name") or [""])[0],
         "generic_name": (of.get("generic_name") or [""])[0],
-        "indications": str((top.get("indications_and_usage") or [""])[0])[:600],
-        "boxed_warning": str((top.get("boxed_warning") or [""])[0])[:400],
+        "set_id": set_id,
+        "dailymed_url": f"https://dailymed.nlm.nih.gov/dailymed/fda/fdaDrugXsl.cfm?setid={set_id}" if set_id else "",
+        "boxed_warning": _sec("boxed_warning", 700),
+        "indications": _sec("indications_and_usage", 900),
+        "description": _sec("description", 1200),
+        "warnings_and_precautions": _sec("warnings_and_precautions", 1200),
+        "adverse_reactions": _sec("adverse_reactions", 1000),
+        "clinical_studies": _sec("clinical_studies", 1000),
     }
+
+
+def fda_drug_label(drug: str) -> str:
+    """Compact structured openFDA prescribing label lookup (supports ADC description, warnings, AEs, DailyMed link)."""
+    res = _openfda_drug_label({"drug": drug})
+    if not res.get("found"):
+        return f"openFDA: no drug label found for '{drug}'."
+    lines = [f"FDA Label: {res.get('brand_name') or drug} ({res.get('generic_name') or '—'})"]
+    if res.get("dailymed_url"):
+        lines.append(f"Source: {res['dailymed_url']}")
+    else:
+        lines.append("Source: https://api.fda.gov/drug/label.json")
+    for label, key in (
+        ("Boxed Warning", "boxed_warning"),
+        ("Indications", "indications"),
+        ("Description", "description"),
+        ("Warnings & Precautions", "warnings_and_precautions"),
+        ("Adverse Reactions", "adverse_reactions"),
+        ("Clinical Studies", "clinical_studies"),
+    ):
+        val = res.get(key)
+        if val:
+            lines.append(f"{label}: {val}")
+    return "\n\n".join(lines)[:6200]
 
 
 def _ols_ontology(args: dict[str, Any]) -> dict[str, Any]:
@@ -1155,12 +1200,34 @@ for _spec in [
     register(_spec)
 
 
+_ARG_ALIASES: dict[str, tuple[str, ...]] = {
+    "drug": ("drug_name", "name", "compound", "query"),
+    "nct_id": ("nct", "id", "study_id", "trial_id"),
+    "pdb_id": ("pdb", "id", "entry_id"),
+    "uniprot_id": ("uniprot", "accession", "id"),
+    "accession": ("uniprot_id", "id"),
+    "symbol": ("gene", "gene_symbol", "name", "query"),
+    "gene": ("symbol", "gene_symbol", "name", "query"),
+    "name": ("drug", "drug_name", "compound", "query"),
+    "query": ("q", "term", "keyword", "drug", "gene", "name"),
+    "doi": ("id", "paper_doi"),
+    "ensembl_id": ("ensembl", "gene_id", "id"),
+}
+
+
 def call_connector(connector_id: str, args: dict[str, Any] | None = None) -> dict[str, Any]:
     """Validate required args and execute a registered declarative connector with TTL caching."""
     spec = REGISTRY.get(connector_id)
     if spec is None:
         raise ValueError(f"Unknown connector '{connector_id}'. Available: {', '.join(sorted(REGISTRY)[:15])}...")
     payload = dict(args or {})
+    for req_key in spec.required:
+        if payload.get(req_key) in (None, ""):
+            for alias in _ARG_ALIASES.get(req_key, ()):
+                val = payload.get(alias)
+                if val not in (None, ""):
+                    payload[req_key] = val
+                    break
     missing = [k for k in spec.required if payload.get(k) in (None, "")]
     if missing:
         raise ValueError(f"Connector '{connector_id}' missing required arg(s): {', '.join(missing)}")

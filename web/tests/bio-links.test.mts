@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds } from "../src/lib/bio-links.ts";
+import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds, stripTrailingFileList } from "../src/lib/bio-links.ts";
 
 test("linkBioIds turns NCT, PMC, ChEMBL, UniProt, PDB, and arXiv IDs into official clickable links", () => {
   const input =
@@ -43,4 +43,18 @@ test("linkBioIds links multi-PDB Chinese lists and bold-wrapped UniProt IDs", ()
 test("hasMarkdownImage distinguishes real embedded markdown images from plain-text filename mentions", () => {
   assert.equal(hasMarkdownImage("结果文件：**colorectal_cancer_volcano.png**", "colorectal_cancer_volcano.png"), false);
   assert.equal(hasMarkdownImage("![火山图](colorectal_cancer_volcano.png)", "colorectal_cancer_volcano.png"), true);
+});
+
+test("stripTrailingFileList removes redundant trailing file lines when artifacts exist", () => {
+  const md = "核心结论已完成。\n\n文件：`destiny_breast03_efficacy_comparison.png` (300 dpi)；\n`destiny_breast03_efficacy_summary.csv`。";
+  assert.equal(
+    stripTrailingFileList(md, ["destiny_breast03_efficacy_comparison.png", "destiny_breast03_efficacy_summary.csv"]),
+    "核心结论已完成。",
+  );
+  // Single-line form
+  const single = "分析完成。\n\n结果文件：report.docx，data.xlsx。";
+  assert.equal(stripTrailingFileList(single, ["report.docx", "data.xlsx"]), "分析完成。");
+  // Keeps prose when no artifact matches
+  const keep = "参考说明：请自行保存 notes.txt。";
+  assert.equal(stripTrailingFileList(keep, ["other.png"]), keep);
 });

@@ -69,8 +69,9 @@ ALL_TOOLS: list[dict[str, Any]] = [
         "type": "function",
         "name": "todo",
         "description": (
-            "Show the user your plan as a checklist and keep it current. For a task that needs several steps (more than three tool calls), call this first with the steps, "
-            "then again whenever a step is done. Send it in the same turn as the first real step, not on its own. Do not use it for a simple question."
+            "Optional checklist for long, multi-stage (>6 step) projects. NEVER spend a turn calling todo by itself—"
+            "only batch it alongside real research or code tool calls, and NEVER make an extra turn at the end just to "
+            "mark items completed before answering. Skip it completely for straightforward or 1–5 step tasks."
         ),
         "parameters": {
             "type": "object",
@@ -1372,10 +1373,10 @@ Delivery
 - Answers to biology questions must explain the biological meaning (function, mechanism, structure or pathway, clinical or experimental implications), not just list numbers. State which function, database or paper each datum comes from.
 - For values in tables (ranges, positions, concentrations, doses), prefer the values returned by structured databases (such as InterPro, UniProt, Open Targets, gnomAD). Where the literature gives different values, state the source and the difference in the notes, and do not replace the tool's value.
 - Cite a web page only after you have read it with read_webpage.
-- Open with a clear, direct answer, then adapt your structure naturally to what the question actually calls for — like a well-edited scientific briefing, never a rigid boilerplate template. Use crisp paragraphs for explanations, headings or tables only where they genuinely clarify comparisons or multi-part evidence, and a brief blockquote (`>`) only when highlighting a key takeaway or caveat adds real clarity. If you searched the web, give the query date subtly at the end. Do not paste long code into the answer.
-- Save result files in the current directory, and say what each file is and how to use it.
+- Open with a clear, direct answer, then adapt your structure naturally to what the question actually calls for — like a well-edited scientific briefing, never a rigid boilerplate template. Use crisp paragraphs for explanations, headings or tables only where they genuinely clarify comparisons or multi-part evidence, and a brief blockquote (`>`) only when highlighting a key takeaway or caveat adds real clarity. Cite sources inline right after claims and inside table cells — do NOT append a redundant trailing 'Sources' / 'References' / '来源' / '参考文献' list at the bottom of the answer, because the workspace UI automatically renders an interactive unified Sources & References panel below your answer. If you searched the web, only mention a brief date when time-sensitive status matters — never as a defensive closing disclaimer. Do not paste long code into the answer.
+- Save result files in the current directory. Do NOT append a trailing plain-text filename list (like `文件：a.png; b.csv。` or `Files: ...`) at the bottom of the answer, because the workspace UI automatically renders interactive clickable file cards for every deliverable below your answer; briefly describe what the deliverable shows only inside the prose where natural.
 - Use the findings you retrieved in the answer. Every aspect of the question should have matching content. Key numbers, dates and disagreements between sources go into the body. Leave out directions that do not bear on the question; do not explain them.
-- Write with direct, confident scientific clarity — like a senior investigator briefing a colleague. Avoid defensive, repetitive hedging ("cannot be directly compared", "does not prove", "cannot be interpreted as", "depends on individual context", "需要注意", "可能", "似乎", "仅供参考") after every bullet or table. State genuine methodological boundaries ONCE concisely where they actually matter, and never pad paragraphs with boilerplate disclaimers. Do not describe your own process unless the user asks.
+- Write with direct, confident scientific clarity — like a senior investigator briefing a colleague. Let concrete facts speak for themselves (e.g., stating "Phase II, recruiting" or "early open-label study, n=20" is already accurate and complete). NEVER add lecturing sections such as "怎么看这些信息" / "如何看待" / "局限性说明" / "How to interpret these findings", and NEVER append unsolicited disclaimers or caveats like "公开资料还不能证明确定临床获益", "需要更大规模随机对照研究验证", "不宜据此视为同等成熟度/判断优劣", "尚无上市批准信息", "不能直接跨试验比较", "需要注意的是", or "仅供参考" unless the user explicitly asks for a critical appraisal or risk assessment. Do not wrap the query date in a defensive closing paragraph ("截至 YYYY年MM月DD日，公开信息显示仍处于…尚无…"). Do not describe your own process unless the user asks.
 - If the user's view is wrong, say so directly, without flattery. Use the simplest method that guarantees accuracy. If you cannot do something, say so.
 - Say first what was done and found. What could not be done goes in one short line at the end, with what would unblock it (a setting to switch on, a file to supply, a step to approve). Do not repeat refusals and disclaimers ("无法验证", "不能声称", "不应视为", "cannot be confirmed") through the answer, do not list each blocked step with its reason in a table, and do not write a status report about your own limits.
 """
@@ -1996,12 +1997,12 @@ def _item_chars(it: dict[str, Any]) -> int:
 # summarised at 60,000 tokens, so the agent read the same sources again and again. A model of the ChatGPT membership takes 272,000 tokens or more (and repeats are served
 # from the prompt cache), so it gets the wide budget. A model whose size is not known keeps the narrow one, and the wide one falls back to it when a request is refused as
 # too long. BIOMNI_UI_WIDE_VIEW=0 gives every model the narrow budget.
-WIDE_RESULT_CHARS = 24_000  # keep full evidence for active working steps without losing clinical/statistical details
-WIDE_OLD_KEEP = 2400
-WIDE_RECENT_OUTPUTS = 5
-WIDE_AGE_AT_CHARS = 95_000
-WIDE_COMPACT_TOKENS = 95_000
-WIDE_HARD_TOKENS = 160_000  # a view above this (many long results at once) is cut harder before it is sent
+WIDE_RESULT_CHARS = 18_000  # keep full evidence without overflowing cache prefix across multi-turn waves
+WIDE_OLD_KEEP = 2_400
+WIDE_RECENT_OUTPUTS = 8
+WIDE_AGE_AT_CHARS = 260_000
+WIDE_COMPACT_TOKENS = 120_000
+WIDE_HARD_TOKENS = 190_000  # a view above this (many long results at once) is cut harder before it is sent
 
 
 @dataclass(frozen=True)
@@ -3836,8 +3837,8 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                         items.append({"type": "function_call_output", "call_id": fc.get("call_id"), "output": plan_contract.DETAIL_TEXT})
                         continue
                     if plan:
-                        written = plan_contract.write(cwd, question, plan)  # plan.md: the checklist as a file, kept up to date as steps are ticked
-                        emit({"type": "plan", "steps": plan, **({"file": str(written)} if written else {})})  # the file shows among the task's results
+                        written = plan_contract.write(cwd, question, plan) if (detailed_plan and len(plan) >= 4) else None
+                        emit({"type": "plan", "steps": plan, **({"file": str(written)} if written else {})})  # only complex tasks save plan.md
                         planned = True
                         plan_steps = plan
                         plan_open = any(x.get("status") != "done" for x in plan)

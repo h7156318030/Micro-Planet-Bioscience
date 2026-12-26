@@ -47,7 +47,7 @@ export function answerProblems(checks: AnswerChecks | undefined): Problem[] {
 
 // The server also appends these notes to the answer text (for readers that do not know the structured field: other apps, replays,
 // messages to a phone). When the page shows the structured list, the notes are cut from the text so they are not shown twice.
-const NOTE_MARKERS = ["\n\nVerification found problems that were not resolved", "\n\nDelivery check failed:"];
+const NOTE_MARKERS = ["\n\nVerification found problems that were not resolved", "\n\nDelivery check failed:", "\n\nWorth a second look:"];
 
 /** The answer text without the notes the checks appended at its end, and those notes. Nothing is cut when no marker is found. */
 export function splitAnswerNotes(text: string): { body: string; notes: string } {

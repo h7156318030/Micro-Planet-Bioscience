@@ -95,8 +95,8 @@ export function WorkspaceTurnList({
         const turnSources = shownTurns.slice(0, ti + 1).flatMap((tItem) => observationTexts(tItem.events, tItem.prompt));
         const live = turn.id === liveId;
         return (
-          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-5" data-turn={turn.id}>
-            <div className="group ml-auto max-w-[82%]">
+          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-5 pr-8" data-turn={turn.id}>
+            <div className="group ml-auto w-fit max-w-[82%]">
               {editing?.id === turn.id ? (
                 <div className="rounded-2xl rounded-br-md border border-line bg-user-bubble p-3 shadow-xs">
                   <textarea
@@ -122,7 +122,7 @@ export function WorkspaceTurnList({
                   </div>
                 </div>
               ) : (
-                <div data-prompt className="rounded-xl border border-line/80 bg-transparent px-4 py-2.5 text-[14.5px] font-medium leading-[1.68] text-ink whitespace-pre-wrap select-text">
+                <div data-prompt className="rounded-2xl rounded-tr-sm border border-line/70 bg-panel/55 px-4 py-2 text-[14.5px] font-medium leading-[1.65] text-ink whitespace-pre-wrap select-text">
                   {turn.prompt}
                 </div>
               )}

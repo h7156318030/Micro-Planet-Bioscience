@@ -1216,8 +1216,9 @@ def change_pdf(body: PdfChangeIn):
 
 @router.get("/api/files/pdf")
 def get_file_as_pdf(p: str = Query(...)):
-    """A Word, PowerPoint or Excel file drawn as pages (a PDF made with LibreOffice and kept in a cache). 501 where LibreOffice is not installed: the page then shows the text."""
+    """A Word, PowerPoint or Excel file drawn as pages (a PDF made with LibreOffice and kept in a cache). Returns JSON {available: false} where LibreOffice is not installed so the UI gracefully renders structured preview without HTTP 5xx errors."""
     srv = _srv()
+    from fastapi.responses import JSONResponse
     from biomni_ui.results import office_pdf
 
     real = srv.files.resolve(p, srv.manager.roots)
@@ -1228,7 +1229,7 @@ def get_file_as_pdf(p: str = Query(...)):
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     except RuntimeError as e:
-        raise HTTPException(status_code=501, detail=str(e)) from e
+        return JSONResponse({"available": False, "detail": str(e)}, status_code=200)
     return FileResponse(pdf, media_type="application/pdf")
 
 

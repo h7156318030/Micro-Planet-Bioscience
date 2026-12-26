@@ -26,8 +26,19 @@ export function OfficeView({ path, name, fill = false }: { path: string; name: s
   );
 }
 
+function parseSlides(text: string): { title: string; body: string }[] {
+  const parts = text.split(/(?=^#{1,3}\s*Slide\s+\d+\b)/im).map((s) => s.trim()).filter(Boolean);
+  if (parts.length < 2 && !/^#{1,3}\s*Slide\s+\d+\b/im.test(text.trim())) return [];
+  return parts.map((chunk) => {
+    const lines = chunk.split(/\r?\n/);
+    const title = lines[0].replace(/^#{1,3}\s*/, "").trim();
+    const body = lines.slice(1).join("\n").trim();
+    return { title, body };
+  });
+}
+
 /** A file as its pages: the server draws it to a PDF (LibreOffice; the first time takes ten seconds or so, then it is kept) and the page shows the PDF in its own
- *  viewer. Where LibreOffice is not installed the text of the file is shown instead, with a line saying so. */
+ *  viewer. Where LibreOffice is not installed the text of the file is shown instead (or crisp slide cards for .pptx), with a localized note. */
 function OfficePages({ path, name, fill = false }: { path: string; name: string; fill?: boolean }) {
   const { t } = useI18n();
   const [state, setState] = useState<{ path: string; pdf?: string; text?: string; why?: string } | null>(null);
@@ -37,14 +48,16 @@ function OfficePages({ path, name, fill = false }: { path: string; name: string;
     let blobUrl = "";
     fetch(withToken(`${apiBase()}/api/files/pdf?p=${encodeURIComponent(path)}`))
       .then(async (r) => {
-        if (r.ok) {
+        const ctype = (r.headers.get("content-type") || "").toLowerCase();
+        if (r.ok && ctype.includes("pdf")) {
           blobUrl = URL.createObjectURL(await r.blob());
           if (alive) setState({ path, pdf: blobUrl });
           return;
         }
-        let why = `HTTP ${r.status}`;
+        let why = r.ok ? "" : `HTTP ${r.status}`;
         try {
-          why = (await r.json()).detail ?? why;
+          const j = await r.json();
+          why = j.detail ?? why;
         } catch {}
         const text = await getOfficeText(path)
           .then((x) => x.text)
@@ -60,10 +73,29 @@ function OfficePages({ path, name, fill = false }: { path: string; name: string;
 
   if (!state || state.path !== path) return <p className="p-6 text-sm text-soft">{t("Drawing the pages… the first time takes about ten seconds.")}</p>;
   if (state.pdf) return <iframe src={state.pdf} title={name} className={`w-full rounded-md border border-line bg-white ${fill ? "h-full min-h-[12rem]" : "h-[75vh] min-h-[60vh]"}`} />;
+  const slides = state.text && /\.pptx?$/i.test(name) ? parseSlides(state.text) : [];
+  const hint =
+    state.why && /libreoffice/i.test(state.why)
+      ? t("LibreOffice is not installed on this computer — showing structured slide preview. Click Open or Download to view full PowerPoint layout.")
+      : state.why;
   return (
     <div className={fill ? "flex h-full min-h-0 flex-col gap-2" : "space-y-2"}>
-      <p className="text-xs text-soft">{state.why}</p>
-      {state.text ? (
+      {hint && <p className="rounded-lg border border-line/80 bg-panel/60 px-3 py-2 text-xs text-soft">{hint}</p>}
+      {slides.length > 0 ? (
+        <div className={`space-y-3 overflow-auto pr-1 ${fill ? "min-h-0 flex-1" : "max-h-[70vh]"}`}>
+          {slides.map((sl, idx) => (
+            <article key={idx} className="rounded-xl border border-line bg-card p-3.5 shadow-xs">
+              <header className="mb-2 flex items-center gap-2 border-b border-line/70 pb-1.5">
+                <span className="inline-flex shrink-0 items-center rounded border border-orange-500/25 bg-orange-500/12 px-1.5 py-0.5 text-[10px] font-semibold tracking-wider text-orange-700 dark:text-orange-300">
+                  {`P${idx + 1}`}
+                </span>
+                <h4 className="truncate text-[13px] font-semibold text-ink">{sl.title}</h4>
+              </header>
+              <div className="whitespace-pre-wrap break-words text-[12.5px] leading-relaxed text-ink/90">{sl.body || "—"}</div>
+            </article>
+          ))}
+        </div>
+      ) : state.text ? (
         <pre className={`overflow-auto whitespace-pre-wrap break-words ${fill ? "min-h-0 flex-1" : "max-h-[70vh]"} rounded-md border border-line bg-card p-3 font-mono text-xs`}>{state.text}</pre>
       ) : (
         <p className="p-6 text-sm text-soft">{t("This file cannot be shown here. Download it to open it.")}</p>

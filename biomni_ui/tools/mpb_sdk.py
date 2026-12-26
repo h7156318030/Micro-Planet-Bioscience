@@ -111,6 +111,24 @@ def fda_ae(drug: str, top: int = 15) -> str:
     return dbtools.fda_adverse_events(drug, top=top)
 
 
+def fda_label(drug: str) -> str:
+    from biomni_ui.tools import fast_connectors
+
+    return fast_connectors.fda_drug_label(drug)
+
+
+def paper_abstracts(pmids: str | list[str]) -> str:
+    ids = pmids if isinstance(pmids, list) else [x.strip() for x in str(pmids).replace(";", ",").split(",") if x.strip()]
+    return lit.paper_abstracts(ids)
+
+
+def trial_details(nct_id: str) -> str:
+    from biomni_ui.tools import fast_connectors
+
+    res = fast_connectors.call_connector("clinicaltrials_study", {"nct_id": str(nct_id).strip().upper()})
+    return str(res)
+
+
 def pubchem(name: str) -> str:
     return dbtools.pubchem_compound(name)
 
@@ -139,12 +157,80 @@ def dgidb(gene: str, max_results: int = 15) -> str:
     return dbtools.dgidb_interactions(gene, max_results=max_results)
 
 
+# ---- Literature original figures & Office document builders ----
+
+def paper_figures(paper: str, out_dir: str = "figures", max_figures: int = 12) -> str:
+    """Download original high-res figures & captions of an open-access PMC/PMID/DOI paper into PNGs."""
+    from biomni_ui import paper_figures as _pf
+
+    return _pf.paper_figures(paper, out_dir=out_dir, max_figures=max_figures)
+
+
+def make_deck(
+    title: str,
+    slides: list[dict[str, Any]],
+    filename: str = "",
+    subtitle: str = "",
+    theme: str = "light",
+    accent: str = "",
+) -> str:
+    """Create a polished .pptx presentation (supports Chinese text and embedded PNG figures)."""
+    from biomni_ui import report as _report
+
+    return _report.make_deck(title, slides, filename=filename, subtitle=subtitle, theme=theme, accent=accent)
+
+
+def make_docx(
+    title: str,
+    sections: list[dict[str, Any]],
+    filename: str = "",
+    subtitle: str = "",
+    summary: str = "",
+    sources: list[str] | None = None,
+) -> str:
+    """Create a formatted Word (.docx) report (supports headings, tables, embedded PNGs, Chinese text)."""
+    from biomni_ui import office as _office
+
+    return _office.make_docx(title, sections, filename=filename, subtitle=subtitle, summary=summary, sources=sources)
+
+
+def make_xlsx(sheets: list[dict[str, Any]], filename: str = "") -> str:
+    """Create a multi-sheet formatted Excel (.xlsx) workbook."""
+    from biomni_ui import office as _office
+
+    return _office.make_xlsx(sheets, filename=filename)
+
+
+def make_pdf(
+    title: str,
+    sections: list[dict[str, Any]],
+    filename: str = "",
+    subtitle: str = "",
+    summary: str = "",
+    sources: list[str] | None = None,
+) -> str:
+    """Create an A4 PDF report (supports Chinese text, tables, and embedded PNGs)."""
+    from biomni_ui import office as _office
+
+    return _office.make_pdf(title, sections, filename=filename, subtitle=subtitle, summary=summary, sources=sources)
+
+
+def read_office(path: str, sheet: str = "", max_chars: int = 30000) -> str:
+    """Read text/tables from a .docx, .xlsx, .pptx, .pdf, .csv, or .tsv file."""
+    from biomni_ui import office as _office
+
+    return _office.read_office(path, sheet=sheet, max_chars=max_chars)
+
+
 SDK_BRIEF = (
-    "Code Mode (`mpb` is pre-loaded in `python`): for 2+ database/literature lookups or batch filtering, "
-    "run ONE `python` step with `mpb.parallel({'k1': lambda: mpb.pubmed(...), 'k2': lambda: mpb.open_targets(...), ...})` "
+    "Code Mode (`mpb` is pre-loaded in `python`, and `import mpb` also works): for 2+ database/literature lookups or batch filtering, "
+    "run ONE `python` step with `mpb.parallel({'k1': lambda: mpb.pubmed(...), 'k2': lambda: mpb.fda_label(...), ...})` "
     "to query concurrently, filter in Python, and print only the concise cited summary. "
-    "Available `mpb` helpers: pubmed, openalex, open_targets, tractability, clinical_trials, chembl, gnomad, clinvar, "
-    "uniprot, pdb, alphafold, gtex, hpa, reactome, string_ppi, fda_ae, pubchem, geo, mygene, cbioportal, interpro, enrichr, dgidb."
+    "Available `mpb` helpers: pubmed, paper_abstracts, openalex, open_targets, tractability, clinical_trials, trial_details, "
+    "chembl, gnomad, clinvar, uniprot, pdb, alphafold, gtex, hpa, reactome, string_ppi, fda_label, fda_ae, pubchem, geo, "
+    "mygene, cbioportal, interpro, enrichr, dgidb. "
+    "For open-access paper figures use `mpb.paper_figures(pmid_or_pmcid)` (downloads original PMC PNGs + captions; never `import fitz` on Windows, use `pdfplumber` or `PyPDF2` if reading local PDFs). "
+    "For Office deliverables use `mpb.make_deck` (.pptx), `mpb.make_docx` (.docx), `mpb.make_xlsx` (.xlsx), `mpb.make_pdf` (.pdf), `mpb.read_office`."
 )
 
 

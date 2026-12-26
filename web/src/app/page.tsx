@@ -56,8 +56,20 @@ export default function Home() {
 
   const [activeId, setActiveId] = useState<string | null>(null);
   const activeIdRef = useRef<string | null>(null);
+  const hadActiveRef = useRef(false);
   useEffect(() => {
     activeIdRef.current = activeId;
+    if (typeof window === "undefined" || window.location.pathname !== "/") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (activeId) {
+      hadActiveRef.current = true;
+      if (sp.get("c") !== activeId || sp.has("open")) {
+        window.history.replaceState(null, "", `/?c=${encodeURIComponent(activeId)}`);
+      }
+    } else if (hadActiveRef.current && (sp.has("c") || sp.has("open"))) {
+      hadActiveRef.current = false;
+      window.history.replaceState(null, "", "/");
+    }
   }, [activeId]);
 
   const [homeMode, setHomeMode] = useState<"projects" | "project" | "chat">("projects");
@@ -144,10 +156,17 @@ export default function Home() {
     }
   };
 
+  const clearUrlConv = () => {
+    if (typeof window === "undefined" || window.location.pathname !== "/") return;
+    const sp = new URLSearchParams(window.location.search);
+    if (sp.has("c") || sp.has("open")) window.history.replaceState(null, "", "/");
+  };
+
   const newChat = () => {
     tasks.unsub.current?.();
     tasks.setLiveDraft("");
     setActiveId(null);
+    clearUrlConv();
     tasks.setTurns([]);
     setFormError(null);
     layout.setDrawer(null);
@@ -159,6 +178,7 @@ export default function Home() {
     tasks.unsub.current?.();
     tasks.setLiveDraft("");
     setActiveId(null);
+    clearUrlConv();
     tasks.setTurns([]);
     setFormError(null);
     layout.setDrawer(null);
@@ -171,6 +191,7 @@ export default function Home() {
     tasks.unsub.current?.();
     tasks.setLiveDraft("");
     setActiveId(null);
+    clearUrlConv();
     tasks.setTurns([]);
     setFormError(null);
     layout.setDrawer(null);

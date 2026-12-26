@@ -61,6 +61,7 @@ try:
     from biomni_ui.papers import screening as _scr
 
     G["mpb"] = _mpb_sdk
+    sys.modules["mpb"] = _mpb_sdk  # allow both `mpb.parallel(...)` and `import mpb`
     G["call_connector"] = _fc.call_connector
     G["expand_citations"] = _fc.expand_citations
     G["verify_dois"] = _fc.verify_dois

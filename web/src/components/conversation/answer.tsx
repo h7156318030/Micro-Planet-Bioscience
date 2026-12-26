@@ -10,7 +10,7 @@ import { RunSettings } from "@/components/conversation/run-settings";
 import { answerProblems, splitAnswerNotes } from "@/lib/checks";
 import { FileActions } from "@/components/results/file-actions";
 import { numberCitations, type Reference, type Source } from "@/lib/citations";
-import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds } from "@/lib/bio-links";
+import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds, stripTrailingFileList } from "@/lib/bio-links";
 import { untraceable } from "@/lib/trace";
 import { useRefMeta } from "@/lib/use-ref-meta";
 import { useI18n } from "@/lib/i18n";
@@ -72,7 +72,28 @@ function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: s
   );
 }
 
-function ArtifactIcon({ kind }: { kind?: string }) {
+function extBadge(name: string): { label: string; cls: string } | null {
+  const ext = name.split(".").pop()?.toLowerCase() ?? "";
+  if (ext === "pptx" || ext === "ppt") return { label: "PPT", cls: "bg-orange-500/12 text-orange-700 border-orange-500/25 dark:text-orange-300" };
+  if (ext === "docx" || ext === "doc") return { label: "DOC", cls: "bg-blue-500/12 text-blue-700 border-blue-500/25 dark:text-blue-300" };
+  if (ext === "xlsx" || ext === "xls") return { label: "XLS", cls: "bg-emerald-500/12 text-emerald-700 border-emerald-500/25 dark:text-emerald-300" };
+  if (ext === "csv" || ext === "tsv") return { label: "CSV", cls: "bg-teal-500/12 text-teal-700 border-teal-500/25 dark:text-teal-300" };
+  if (ext === "pdf") return { label: "PDF", cls: "bg-rose-500/12 text-rose-700 border-rose-500/25 dark:text-rose-300" };
+  if (ext === "png" || ext === "jpg" || ext === "jpeg" || ext === "svg" || ext === "webp") {
+    return { label: "IMG", cls: "bg-accent-soft text-accent border-accent/25" };
+  }
+  return null;
+}
+
+function ArtifactIcon({ kind, name }: { kind?: string; name?: string }) {
+  const badge = name ? extBadge(name) : null;
+  if (badge) {
+    return (
+      <span className={`inline-flex shrink-0 items-center rounded border px-1.5 py-0.5 text-[10px] font-semibold tracking-wider leading-none ${badge.cls}`}>
+        {badge.label}
+      </span>
+    );
+  }
   if (kind === "image") {
     return (
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">
@@ -98,24 +119,24 @@ function ArtifactIcon({ kind }: { kind?: string }) {
   );
 }
 
-/** Clickable deliverable chips right under the answer so key outputs open with a single click. */
+/** Clickable deliverable cards right under the answer so key outputs open with a single click. */
 function DeliverableBar({ items }: { items: Artifact[] }) {
   const { t } = useI18n();
   const open = usePreview();
   if (items.length === 0) return null;
   return (
-    <div className="mt-3.5 flex flex-wrap items-center gap-2" aria-label={t("Result files")}>
+    <div className="mt-4 flex flex-wrap items-center gap-2" aria-label={t("Result files")}>
       {items.map((a) => (
         <button
           key={a.path}
           type="button"
           onClick={() => (open ? open(a) : window.open(fileUrl(a.path), "_blank", "noopener"))}
-          className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 py-1.5 text-xs font-medium text-ink shadow-xs transition-all hover:border-accent/60 hover:bg-accent-soft/60 hover:text-accent"
+          className="group inline-flex max-w-full items-center gap-2 rounded-xl border border-line/90 bg-card px-3 py-2 text-xs font-medium text-ink shadow-xs transition-all hover:border-accent/60 hover:bg-accent-soft/45 hover:text-accent"
           title={a.name}
         >
-          <ArtifactIcon kind={a.kind} />
-          <span className="truncate max-w-[18rem]">{a.name}</span>
-          <span className="text-[11px] text-soft">↗</span>
+          <ArtifactIcon kind={a.kind} name={a.name} />
+          <span className="max-w-[20rem] truncate">{a.name}</span>
+          <span className="text-[11px] text-soft transition-transform group-hover:translate-x-0.5 group-hover:-translate-y-0.5 group-hover:text-accent">↗</span>
         </button>
       ))}
     </div>
@@ -255,7 +276,7 @@ function References({ refs, meta }: { refs: Reference[]; meta: Record<string, Re
         className="inline-flex items-center gap-1.5 rounded-full border border-line bg-card px-3 py-1 text-sm hover:border-accent"
         aria-expanded={open}
       >
-        {t("References")} <span className="text-soft">({refs.length})</span>
+        {t("Sources & references")} <span className="text-soft">({refs.length})</span>
         <span className={`text-xs text-soft transition-transform ${open ? "rotate-180" : ""}`}>⌃</span>
       </button>
       {bad > 0 && <span className="ml-2 text-xs text-warn">{t("{n} could not be verified", { n: bad })}</span>}
@@ -476,9 +497,16 @@ export function AnswerCard({
   );
   const cited = useMemo(() => numberCitations(body, withTitles, meta), [body, withTitles, meta]);
   const renderedMarkdown = useMemo(() => {
-    const withBio = linkBioIds(cited.markdown);
-    return linkArtifactsInMarkdown(withBio, [...deliverableByName.keys()]);
+    const names = [...deliverableByName.keys()];
+    const cleaned = stripTrailingFileList(cited.markdown, names);
+    const withBio = linkBioIds(cleaned);
+    return linkArtifactsInMarkdown(withBio, names);
   }, [cited.markdown, deliverableByName]);
+  const galleryItems = useMemo(() => media.filter((a) => !hasMarkdownImage(renderedMarkdown, a.name)), [media, renderedMarkdown]);
+  const barDeliverables = useMemo(() => {
+    const galleryPaths = new Set(galleryItems.map((a) => a.path));
+    return allDeliverables.filter((a) => !galleryPaths.has(a.path));
+  }, [allDeliverables, galleryItems]);
   // The background number check: the answer's figures against what the tools returned in this task (lib/trace.ts). Nothing is checked when no tool ran.
   const checked = useMemo(() => (sourceText.length ? untraceable(body, sourceText) : { checked: 0, missing: [] as string[] }), [body, sourceText]);
 
@@ -509,7 +537,7 @@ export function AnswerCard({
                 onClick={() => (openPreview ? openPreview(art) : window.open(fileUrl(art.path), "_blank", "noopener"))}
                 className="mx-0.5 inline-flex items-center gap-1.5 rounded-md border border-accent/35 bg-accent-soft/55 px-2 py-0.5 align-baseline text-[12.5px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
               >
-                <ArtifactIcon kind={art.kind} />
+                <ArtifactIcon kind={art.kind} name={art.name} />
                 <span>{children}</span>
                 <span className="text-[10.5px] opacity-75">↗</span>
               </button>
@@ -588,8 +616,8 @@ export function AnswerCard({
           {renderedMarkdown}
         </Markdown>
       </div>
-      <FigureGallery items={media} inMarkdown={renderedMarkdown} />
-      <DeliverableBar items={allDeliverables} />
+      <FigureGallery items={galleryItems} inMarkdown={renderedMarkdown} />
+      <DeliverableBar items={barDeliverables} />
       <CheckCard title={t("Problems still open after the correction")} problems={problems} hint={t("The task was sent back once to correct these. Do not rely on the parts they name.")} />
       {checked.checked > 0 && checked.missing.length > 0 && (
         <p className="mt-2.5 text-[11.5px] text-soft">

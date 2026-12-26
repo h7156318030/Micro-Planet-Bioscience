@@ -540,6 +540,7 @@ export const core: Record<string, string> = {
   "This file type is not embedded in the page; download it separately.": "这种文件不嵌入网页，请单独下载。",
   "Error while reading.": "读取时出错。",
   "References": "参考文献",
+  "Sources & references": "来源与文献",
   "Mechanical step model": "机械步骤模型",
   "{n} sub-agents working": "{n} 个子代理在运行",
   "{n} background jobs running": "{n} 个后台任务在运行",
@@ -2017,4 +2018,5 @@ export const core: Record<string, string> = {
   "auth_required": "需 OAuth 授权",
   "key_required": "需填密钥",
   "unreachable": "暂不可达",
+  "LibreOffice is not installed on this computer — showing structured slide preview. Click Open or Download to view full PowerPoint layout.": "本机未安装 LibreOffice，当前展示结构化幻灯片预览。点击“打开”或“下载”可查看完整 PowerPoint 排版。",
 };

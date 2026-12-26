@@ -69,3 +69,62 @@ export function hasMarkdownImage(markdown: string, filename: string): boolean {
   const re = new RegExp(`!\\[[^\\]]*\\]\\([^)]*${escapeRe(filename)}[^)]*\\)`);
   return re.test(markdown);
 }
+
+const TRAILING_FILE_LABEL =
+  /^\s*(?:\*\*|__)?(?:结果|生成|输出|导出|产出|交付)?(?:文件|产出文件|结果文件|附件|Files?|Output\s+files?|Generated\s+files?|Deliverables?)(?:\*\*|__)?\s*[：:]\s*.+$/i;
+const TRAILING_BARE_FILE =
+  /^\s*(?:[-*•]\s*)?(?:`[^`\n]+`|\[[^\]]+\]\([^)]+\)|[^\s,;；]+(?:\.[a-z0-9]{2,5}))\s*(?:[（(][^）)\n]{1,32}[）)])?\s*[。；;,.，、]?\s*$/i;
+
+/**
+ * Strip a redundant trailing plain-text filename list (e.g. `文件：a.png (300 dpi)；b.csv。`)
+ * when `DeliverableBar` is already rendering clickable file cards for those artifacts below the answer.
+ * Only removes trailing lines/bullets that actually reference at least one delivered artifact filename.
+ */
+export function stripTrailingFileList(markdown: string, artifactNames: string[]): string {
+  const names = artifactNames.filter((n) => n && n.length >= 3);
+  if (names.length === 0) return markdown;
+  const lowerNames = names.map((n) => n.toLowerCase());
+  const mentionsArtifact = (line: string) => {
+    const low = line.toLowerCase();
+    return lowerNames.some((n) => low.includes(n));
+  };
+
+  const lines = markdown.split(/\r?\n/);
+  let end = lines.length;
+  while (end > 0 && lines[end - 1].trim() === "") end -= 1;
+
+  let removedAny = false;
+  let scan = end;
+  // Walk backwards across a short trailing file-list block (label line + optional wrapped bare filenames)
+  while (scan > 0) {
+    const cur = lines[scan - 1];
+    if (cur.trim() === "") {
+      if (!removedAny) break;
+      scan -= 1;
+      continue;
+    }
+    if (TRAILING_FILE_LABEL.test(cur) && (mentionsArtifact(cur) || removedAny)) {
+      scan -= 1;
+      removedAny = true;
+      break;
+    }
+    if (TRAILING_BARE_FILE.test(cur) && mentionsArtifact(cur)) {
+      scan -= 1;
+      removedAny = true;
+      continue;
+    }
+    // Wrapped continuation line of a label like `destiny_breast03_efficacy_summary.csv。`
+    if (scan >= 2 && TRAILING_FILE_LABEL.test(lines[scan - 2]) && mentionsArtifact(cur) && cur.length < 180) {
+      scan -= 1;
+      removedAny = true;
+      continue;
+    }
+    break;
+  }
+
+  // Never leave a standalone bare-filename bullet block orphaned unless preceded by a label or clearly just filenames
+  if (!removedAny) return markdown;
+  const kept = lines.slice(0, scan);
+  while (kept.length > 0 && kept[kept.length - 1].trim() === "") kept.pop();
+  return kept.join("\n");
+}

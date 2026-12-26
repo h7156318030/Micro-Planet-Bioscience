@@ -107,10 +107,10 @@ FORMAT_HINT = (
     "\n"
     "The answer (inside <solution>, in Markdown, in the user's language): the first paragraph gives the conclusion directly, in no more than three sentences, without repeating the question. Organise the rest by task type; do not use one template for everything:\n"
     "- Facts, literature, databases: key points one by one, each followed directly by its source (PMID, DOI or URL); a table when comparing.\n"
-    "- Data analysis: what was done (data, methods, parameters), then results (key numbers, chart file names), then the conclusion, then caveats (sample size, quality control, assumptions).\n"
+    "- Data analysis: what was done (data, methods, parameters), then results (key numbers, chart file names), then the conclusion.\n"
     "- Designs and plans (primers, sgRNA, experiments, clinical trials): the recommended plan and key parameters, then the rationale, then the risks and what needs experimental validation.\n"
     "- Calculations and simple questions: the answer directly, with the necessary derivation.\n"
-    "Give sources only when the answer uses external sources, and after each source give the query date or the date of the material. "
+    "Give sources only when the answer uses external sources. "
     "Be objective and direct: state facts, and note sources and dates. "
     "For name lookups, an entity name in the search results must match the name the user gave (or be clearly an alias of it) before you use it. Exclude companies, genes or drugs with similar but different names, and go by the user's own words. "
     "Do not paste code into the answer, and do not write process narration such as \"I will ...\"."
@@ -331,6 +331,7 @@ _READONLY_SEARCH_AND_WEB_TOOLS = frozenset({
     "search_literature",
     "paper_abstracts",
     "paper_fulltext",
+    "fda_drug_label",
     "find_tools",
     "find_skills",
     "use_skill",
@@ -1364,8 +1365,9 @@ class Manager:
             cancel=lambda: task.cancel_requested, cwd=work, load_skill=load_skill, on_text=llm_calls.push_draft, nudge=nudge, escalate_to=eff, allow_ask=task.allow_ask,
             mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
             delegate_effort=roles.get("subagent_effort") or "medium", max_parallel=n_sub, allow_subagents=offers_subagents, delegation_mode=task.delegation,
-            require_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled() and lanes.pacing(),  # the plan is asked for in the instructions; steps are held back for it only with the pacing rules on
-            finish_by_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled(), detailed_plan=lane == "deep" and plan_contract.enabled() and lanes.pacing(),
+            require_plan=os.environ.get("BIOMNI_UI_STRICT_PLAN", "0") == "1" and lane in lanes.PLAN_TIERS and plan_contract.enabled() and lanes.pacing(),
+            finish_by_plan=os.environ.get("BIOMNI_UI_STRICT_PLAN", "0") == "1" and lane in lanes.PLAN_TIERS and plan_contract.enabled(),
+            detailed_plan=lane == "deep" and plan_contract.enabled() and lanes.pacing(),
             soft_rounds=lanes.SOFT_ROUNDS if lane == "standard" and lanes.enabled() and lanes.pacing() else None,
             deadline_soft=time_left(), wide=chat is None,  # the ChatGPT membership's models take large requests (native_agent.view_budget)
             image_call=self._image_call(),

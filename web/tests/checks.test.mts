@@ -62,3 +62,10 @@ test("the line about what was looked at says what could not be reached", () => {
 test("counts by kind", () => {
   assert.deepEqual(countsByKind(problemList(["DOI x", "DOI y", "Methods: m"])), { identifier: 2, methods: 1 });
 });
+
+test("splitAnswerNotes strips duplicate Worth a second look block", () => {
+  const text = "Summary line.\n\nWorth a second look:\n\n- PMID 27448564: the line says 2026, the record says 2016.";
+  const { body, notes } = splitAnswerNotes(text);
+  assert.equal(body, "Summary line.");
+  assert.ok(notes.startsWith("Worth a second look:"));
+});

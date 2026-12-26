@@ -29,6 +29,16 @@ _DOI = re.compile(rf"\b10\.\d{{4,9}}/(?:{_DOI_SEG}+|\({_DOI_SEG}+\))+", re.IGNOR
 _DOI_URL_TAIL = re.compile(r"/(?:full|abstract|pdf|epdf|html|summary|figures|supplementary)(?:/.*)?$", re.IGNORECASE)
 _PMID = re.compile(r"(?<![A-Za-z0-9])PMID\s*[:：]?\s*(\d{5,9})(?!\d)", re.IGNORECASE)  # not \b: "研究PMID 1" counts
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
+_ACCESS_DATE = re.compile(
+    r"(?:检索日期|查询日期|访问日期|截至日期|query\s+date|retrieved(?:\s+on)?|accessed(?:\s+on)?|search\s+date)\s*[:：]?\s*(?:19|20)\d{2}[-/.年]\d{1,2}[-/.月]\d{1,2}日?",
+    re.IGNORECASE,
+)
+
+
+def _line_years(line: str) -> set[str]:
+    """Publication years mentioned on a citation line, ignoring retrieval/query dates (e.g. `检索日期：2026-12-26`)."""
+    cleaned = _ACCESS_DATE.sub("", line)
+    return set(_YEAR.findall(cleaned))
 
 
 def identifiers(text: str) -> list[dict[str, str]]:
@@ -84,7 +94,7 @@ def _one(item: dict[str, str]) -> dict[str, Any]:
         result = _doi(item["id"]) if item["kind"] == "doi" else _pmid(item["id"])
     except Exception as e:  # no network, a timeout: nothing is claimed
         result = {"status": "unchecked", "why": type(e).__name__}
-    years = set(_YEAR.findall(item["line"]))
+    years = _line_years(item["line"])
     if result["status"] == "ok" and result.get("year") and len(years) == 1:
         said = int(next(iter(years)))
         if abs(said - int(result["year"])) > 1:
