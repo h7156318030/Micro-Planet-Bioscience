@@ -18,14 +18,14 @@ test("what a task hands over is the result, whatever else it wrote or named", ()
   assert.deepEqual(results([turn]), ["汇报.pptx"]);
 });
 
-test("the list and its counts name the same files as the groups: the plan and a handed-over file come with their own events", () => {
+test("the list and its counts name the same files as the groups: a handed-over file is final while plan.md stays in working files", () => {
   const events = [
     { seq: 1, ts: 1, type: "plan", steps: [], artifacts: [art("plan.md")] },
     obs("数据.csv", "屏幕.png"),
     { seq: 3, ts: 3, type: "deliver", files: [], artifacts: [art("结果.xlsx")] },
   ];
   assert.deepEqual(eventFiles(events as never, (a) => !a.name.startsWith("屏幕")).map((a) => a.name), ["plan.md", "数据.csv", "结果.xlsx"]);
-  assert.deepEqual(results([{ id: "t", prompt: "做一个表", created: 1, events }]), ["plan.md", "结果.xlsx"]);
+  assert.deepEqual(results([{ id: "t", prompt: "做一个表", created: 1, events }]), ["结果.xlsx"]);
 });
 
 test("an empty hand-over means no result file", () => {

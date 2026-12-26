@@ -24,7 +24,7 @@ test("a finished job is no notice; a running one and a fresh failure are", () =>
 
 const art = (path: string) => ({ name: path.split("/").pop()!, path, kind: "text" });
 
-test("when the answer names the deliverables, only they and the plan are results", () => {
+test("when the answer names the deliverables, only they are results and plan.md stays in working files", () => {
   const dir = "C:/Workspace/results/abc";
   const turn = {
     id: "t",
@@ -41,7 +41,7 @@ test("when the answer names the deliverables, only they and the plan are results
     ] as never[],
   };
   const roles = Object.fromEntries(artifactGroups([turn])[0].artifacts.map((a) => [a.path.replace(dir + "/", ""), a.role]));
-  assert.deepEqual(Object.entries(roles).filter(([, r]) => r === "final").map(([p]) => p).sort(), ["plan.md", "汇报.pptx"].sort());
+  assert.deepEqual(Object.entries(roles).filter(([, r]) => r === "final").map(([p]) => p).sort(), ["汇报.pptx"]);
 });
 
 test("when the answer names none, documents and pictures of the task are results, downloaded sources are not", () => {

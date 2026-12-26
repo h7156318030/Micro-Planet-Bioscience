@@ -25,6 +25,7 @@ from biomni_ui.agent.id_text import normalize_ids
 MAX_ITEMS = 15
 TIMEOUT = 8
 _DOI = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>\]\[(){}，。；、]+", re.IGNORECASE)
+_DOI_URL_TAIL = re.compile(r"/(?:full|abstract|pdf|epdf|html|summary|figures|supplementary)(?:/.*)?$", re.IGNORECASE)
 _PMID = re.compile(r"(?<![A-Za-z0-9])PMID\s*[:：]?\s*(\d{5,9})(?!\d)", re.IGNORECASE)  # not \b: "研究PMID 1" counts
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
 
@@ -34,7 +35,7 @@ def identifiers(text: str) -> list[dict[str, str]]:
     found: dict[tuple[str, str], str] = {}
     for line in normalize_ids(text).splitlines():
         for m in _DOI.finditer(line):
-            doi = m.group(0).rstrip(".,;:)*_|")
+            doi = _DOI_URL_TAIL.sub("", m.group(0).rstrip(".,;:)*_|"))
             found.setdefault(("doi", doi.lower()), line)
         for m in _PMID.finditer(line):
             found.setdefault(("pmid", m.group(1)), line)

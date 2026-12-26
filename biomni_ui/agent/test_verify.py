@@ -110,6 +110,10 @@ class Citations(unittest.TestCase):
     def test_trailing_punctuation_is_not_part_of_a_doi(self):
         self.assertEqual(citation_check.identifiers("(doi 10.1000/abc.def).")[0]["id"], "10.1000/abc.def")
         self.assertEqual(citation_check.identifiers("see https://doi.org/10.1000/xyz123, then")[0]["id"], "10.1000/xyz123")
+        self.assertEqual(
+            citation_check.identifiers("https://www.frontiersin.org/journals/oncology/articles/10.3389/fonc.2024.1328728/full")[0]["id"],
+            "10.3389/fonc.2024.1328728",
+        )
 
     def test_a_real_and_an_invented_doi(self):
         text = "Real: 10.1038/nature12373 (Nature 2013). Invented: 10.9999/made.up.2020."

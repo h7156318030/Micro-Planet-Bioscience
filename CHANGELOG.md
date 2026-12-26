@@ -2,6 +2,19 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.1] - 2026-12-26
+
+### Added
+- **Proactive Biomedical Model Architecture (`/agent`):** Live workspace Session Bridge linking active projects and memory, read-only knowledge-folder watchers, and proactive suggestion cards with strict draft-first approval and cross-project isolation.
+- **38 Cached Biomedical Connectors & Jev Screening:** Persistent SQLite WAL TTL caching, pooled HTTP connections, progressive bilingual skill/connector routing, 80/20 context budgeting, and 4-way concurrent literature screening.
+- **KB Autodiscovery & Hybrid Bi-Temporal Memory:** One-click local research folder discovery and unified full-text + vector recall with bi-temporal conflict resolution.
+- **2026 Bio-Model Hub & Hypothesis Exploration:** Zero-bloat adapter hub with live connectivity probes for Boltz-2, AlphaFold 3/Kinome, AlphaGenome, Evo 2, ESM3, TxGemma, and Cell2Sentence; hypothesis branching trees and automated figure quality critique.
+- **Open Scientific Export Stack & Live MCP Diagnostics:** Export to Marimo (`.py`), Typst, MolViewSpec (`.mvsj`), W3C RO-Crate, sandboxed MCP Apps (`ui://`), and A2A Agent Card (`/.well-known/agent.json`); live MCP store probe and one-click connection for 5 zero-auth biomedical MCP servers.
+- **Autonomous Auto-Updater & One-Click Runtime Installers:** Background release checks, SHA-256 verification, pre-upgrade snapshots, 180-day offline grace, silent persistent scientific pack setup, and one-click R & bioinformatics CLI installers.
+
+### Changed
+- **Non-Backtracking Concurrent Execution:** Removed mechanical regex tool-stripping and legacy `A1` pre-loading; switched to unified model-autonomous epistemic routing, zero post-answer rollbacks, concurrent multi-session execution, parallel file reads, deterministic result-file hand-over, whole-filename matching (`plan.md` placed under working files), and publisher URL suffix normalization during DOI verification.
+
 ## [v0.2.0] - 2026-12-12
 
 ### Added
