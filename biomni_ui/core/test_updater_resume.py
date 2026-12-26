@@ -170,6 +170,73 @@ class TestUpdaterResumableDownload(unittest.TestCase):
             self.assertEqual(st2["phase"], "available")
             self.assertEqual(st2["downloaded_bytes"], 0)
 
+    def test_status_clears_stale_pending_after_restart_only(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            (root / "pyproject.toml").write_text('[project]\nname="x"\nversion="0.2.2"\n', encoding="utf-8")
+            pdir = root / "ui_updates"
+            pdir.mkdir(parents=True, exist_ok=True)
+            pending_file = pdir / "pending.json"
+            # Current-session pending (at >= _BOOT_AT) is preserved
+            pending_file.write_text(json.dumps({"from": "0.2.1", "to": "0.2.2", "state": "applied", "at": updater._BOOT_AT + 10}), encoding="utf-8")
+            self.assertIsNotNone(updater.status(root)["pending"])
+            self.assertTrue(pending_file.exists())
+            # Previous-boot pending (at < _BOOT_AT) is automatically cleared
+            pending_file.write_text(json.dumps({"from": "0.2.1", "to": "0.2.2", "state": "applied", "at": updater._BOOT_AT - 10}), encoding="utf-8")
+            self.assertIsNone(updater.status(root)["pending"])
+            self.assertFalse(pending_file.exists())
+
+    def test_apply_refuses_source_zip_on_packaged_desktop(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            root = parent / "app"
+            staged = parent / "staged"
+            root.mkdir()
+            staged.mkdir()
+            (parent / "Micro-Planet-Bioscience.exe").write_bytes(b"exe")
+            (root / "pyproject.toml").write_text('[project]\nname="x"\nversion="0.2.1"\n', encoding="utf-8")
+            (staged / "pyproject.toml").write_text('[project]\nname="x"\nversion="0.2.2"\n', encoding="utf-8")
+            with self.assertRaises(RuntimeError):
+                updater.apply(staged, root=root, confirm=True)
+
+    def test_install_and_restart_stops_electron_before_nsis_on_windows(self) -> None:
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as td:
+            parent = Path(td)
+            root = parent / "app"
+            dl = root / "ui_updates" / "downloads"
+            dl.mkdir(parents=True)
+            inst = dl / "MicroPlanetBioscience-Setup-0.2.2.exe"
+            inst.write_bytes(b"MZ" + b"0" * 16)
+            (parent / "Micro-Planet-Bioscience.exe").write_bytes(b"MZ")
+            (root / "pyproject.toml").write_text('[project]\nname="x"\nversion="0.2.1"\n', encoding="utf-8")
+            (root / "ui_updates" / "pending.json").write_text(json.dumps({"from": "0.2.1", "to": "0.2.2", "state": "applied", "at": updater._BOOT_AT + 1}), encoding="utf-8")
+            (root / "ui_updates" / "last_check.json").write_text(json.dumps({"available": True, "latest": "0.2.2", "installer_name": inst.name}), encoding="utf-8")
+            (dl / f"{inst.name}.verified.json").write_text(json.dumps({"verified": True, "sha256": "0" * 64}), encoding="utf-8")
+
+            captured_scripts: list[str] = []
+
+            def fake_popen(cmd, **kw):
+                ps_path = Path(cmd[-1])
+                if ps_path.exists():
+                    captured_scripts.append(ps_path.read_text(encoding="utf-8"))
+                return mock.Mock()
+
+            with updater._AUTO_LOCK:
+                updater._AUTO_STATE["phase"] = "idle"
+                updater._AUTO_STATE["installer_path"] = ""
+            with mock.patch.object(updater.platform, "system", return_value="Windows"), \
+                 mock.patch.object(updater.subprocess, "Popen", side_effect=fake_popen), \
+                 mock.patch.object(updater.threading, "Thread", return_value=mock.Mock()):
+                res = updater.install_and_restart(root=root, confirm=True)
+            self.assertEqual(res["mode"], "windows_silent_relaunch")
+            self.assertFalse((root / "ui_updates" / "pending.json").exists())
+            self.assertTrue(captured_scripts)
+            script = captured_scripts[0]
+            self.assertIn("Stop-Process -Force", script)
+            self.assertLess(script.index("Stop-Process"), script.index("Start-Process -FilePath $inst"))
+
 
 if __name__ == "__main__":
     unittest.main()

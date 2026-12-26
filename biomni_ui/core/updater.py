@@ -28,6 +28,13 @@ from biomni_ui.store import versioning
 
 ROOT = versioning.ROOT
 UPDATES = ROOT / "ui_updates"
+_BOOT_AT = time.time()
+
+
+def _is_packaged_desktop(root: Path) -> bool:
+    """True when `root` is the `app/` folder inside a packaged desktop installation (bundled `web/` + exe/launcher)."""
+    parent = root.parent
+    return (parent / "Micro-Planet-Bioscience.exe").is_file() or ((parent / "web").is_dir() and (parent / "launch.py").is_file())
 DEFAULT_SOURCE = {"repo": "h7156318030/Micro-Planet-Bioscience", "channel": "stable"}  # the project's public repository (Apache-2.0)
 # Folders at the top of an installation that belong to the user or the machine, never to the release.
 TOP_PROTECTED = {"ui_data", ".venv", "execution_trace", "workspace", "uploads", "logs", "ui_updates", "data"}
@@ -205,6 +212,11 @@ def apply(staged: Path, root: Path = ROOT, confirm: bool = False) -> dict[str, A
     Protected paths are never written. Files the new release no longer has are removed, so no stale module is left behind."""
     if not confirm:
         raise PermissionError("Applying an update needs your confirmation.")
+    if _is_packaged_desktop(root):
+        raise RuntimeError(
+            "Packaged desktop installations must be updated with the full platform installer (.exe/.dmg) "
+            "so the bundled frontend and desktop shell are updated together."
+        )
     current = versioning.app_version(root)
     new = versioning.app_version(staged)
     if not is_newer(new, current):
@@ -345,14 +357,24 @@ def status(root: Path = ROOT) -> dict[str, Any]:
     snapshots = sorted(p.name for p in (root / "ui_updates" / "rollback").glob("*")) if (root / "ui_updates" / "rollback").exists() else []
     backups_dir = root / "ui_data" / "backups"
     backups = sorted(p.name for p in backups_dir.glob("pre-upgrade-*.zip")) if backups_dir.is_dir() else []
+    current_ver = versioning.app_version(root)
+    pending = read("pending.json")
+    if (
+        isinstance(pending, dict)
+        and pending.get("state") in ("applied", "finished")
+        and pending.get("to") == current_ver
+        and float(pending.get("at") or 0) < _BOOT_AT
+    ):
+        _write_pending(root, None)
+        pending = None
     return {
-        "version": versioning.app_version(root),
+        "version": current_ver,
         "schema": versioning.SCHEMA,
         "api": versioning.API,
         "data_schema": versioning.read_schema(root / "ui_data"),
         "source": load_source(),
         "last_check": read("last_check.json"),
-        "pending": read("pending.json"),
+        "pending": pending,
         "snapshots": snapshots,
         "backups": backups[-5:],
         "history": history,
@@ -992,6 +1014,7 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
         raise FileNotFoundError("No verified installer is downloaded yet. Run Download first.")
 
     backup = create_pre_upgrade_backup(root)
+    _write_pending(root, None)
     with _AUTO_LOCK:
         _AUTO_STATE["phase"] = "installing"
     _log({"event": "install_and_restart", "from": st.get("current"), "to": st.get("latest"), "installer": installer_path.name, "backup": backup["name"]}, root)
@@ -1008,7 +1031,9 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
         install_dir = app_exe.parent
         helper = Path(tempfile.gettempdir()) / f"mpb_auto_upgrade_{int(time.time())}.ps1"
         ps_script = (
-            "Start-Sleep -Milliseconds 1500\n"
+            "Start-Sleep -Milliseconds 1200\n"
+            "Get-Process -Name 'Micro-Planet-Bioscience' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+            "Start-Sleep -Milliseconds 1200\n"
             f"$inst = '{str(installer_path).replace(chr(39), chr(39)*2)}'\n"
             f"$exe  = '{str(app_exe).replace(chr(39), chr(39)*2)}'\n"
             f"$dir  = '{str(install_dir).replace(chr(39), chr(39)*2)}'\n"
