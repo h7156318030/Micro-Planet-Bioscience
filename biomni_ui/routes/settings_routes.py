@@ -883,16 +883,16 @@ def update_backup_now():
 
 
 @router.post("/api/update/download-installer")
-def update_download_installer():
+def update_download_installer(force: bool = False):
     from biomni_ui.core import updater
 
     info = updater.status().get("last_check")
-    if not info or not info.get("available"):
+    if not info or (not info.get("available") and not info.get("installer_url")):
         try:
             info = updater.check()
         except Exception as e:
             raise HTTPException(status_code=502, detail=str(e)[:200]) from e
-    if not info.get("available"):
+    if not info.get("available") and not force:
         return {"started": False, "auto": updater.get_auto_state()}
     if not info.get("installer_url"):
         raise HTTPException(status_code=404, detail="No OS installer asset found on this release.")

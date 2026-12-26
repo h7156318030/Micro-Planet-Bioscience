@@ -50,25 +50,12 @@ function Loading({ error }: { error: string | null }) {
 
 export function PersonalizationSection() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["look", "instructions"] as const, "look");
-  const { data, loadError, setPrefs } = usePrefs();
+  const { data, loadError, status, setPrefs } = usePrefs();
   if (!data) return <Loading error={loadError} />;
   const f = data.prefs;
   return (
     <div className="space-y-4">
-      <Tabs
-        label={t("Personalisation")}
-        value={tab}
-        onChange={setTab}
-        options={[
-          { id: "look", label: t("Look and output") },
-          { id: "instructions", label: t("Instructions") },
-        ]}
-      />
-
-      {tab !== "instructions" && (
-      <Card hint={t("Each option really changes how the agent works or how pages look.")}>
-        {tab === "look" && (<>
+      <Card title={t("Code & image output")} hint={t("Default language and chart format the agent prefers when generating code and figures.")}>
         <Field label={t("Preferred language")} hint={t("Which language the agent prefers when it writes code.")}>
           <Segmented
             label={t("Preferred language")}
@@ -93,20 +80,15 @@ export function PersonalizationSection() {
             ]}
           />
         </Field>
-        {/* Interface style, theme, colour and background moved to the Appearance page (AIPOCH's split). */}
-        </>)}
+        <SaveBadge state={status.state} error={status.error} />
       </Card>
-      )}
 
-      {tab === "instructions" && (
       <Card
         title={t("Custom instructions")}
         hint={t("Standing requirements added to every task you start, e.g. “answer in English”, “every citation must include a PMID”.")}
       >
         <ListEditor items={f.instructions} onChange={(v) => setPrefs({ instructions: v })} placeholder={t("Write an instruction and press Enter to add it")} max={20} />
       </Card>
-      )}
-
     </div>
   );
 }

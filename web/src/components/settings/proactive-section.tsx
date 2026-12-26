@@ -10,7 +10,6 @@ import { Card, Segmented, Toggle, inputCls, panelStack, useUrlTab } from "@/comp
 import { BriefAndDatesSection } from "@/components/settings/brief-dates-section";
 import { OrbCard } from "@/components/settings/orb-card";
 import { ChatAudit } from "@/components/settings/chat-audit";
-import { OsOperatorCard } from "@/components/settings/os-operator-card";
 
 /** Whether a job sends anything outside this computer, in words. Shown under each job's name. */
 const OUTSIDE: Record<ProactiveJob["outside"], string> = {
@@ -154,7 +153,12 @@ export function ProactiveSection() {
 
       {tab === "jobs" && (
         <>
-          <OsOperatorCard />
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-line bg-card px-4 py-3 text-sm">
+            <span className="text-soft">{t("OS-level system privilege, emergency pause, and audit log are managed centrally in Permissions.")}</span>
+            <a href="/settings?section=permissions&tab=defaults" className="shrink-0 font-medium text-accent hover:underline">
+              {t("Manage in Permissions →")}
+            </a>
+          </div>
           <OrbCard />
           <AnswerStyleCard />
           <Card

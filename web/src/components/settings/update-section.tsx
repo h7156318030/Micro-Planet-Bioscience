@@ -85,8 +85,8 @@ export function UpdateSection() {
 
   const downloadingInstaller = st?.auto?.phase === "downloading" || st?.auto?.phase === "checking";
   useEffect(() => {
-    if (!downloadingInstaller) return;
-    const timer = setInterval(() => void load(), 800);
+    const ms = downloadingInstaller ? 700 : 2500;
+    const timer = setInterval(() => void load(), ms);
     return () => clearInterval(timer);
   }, [downloadingInstaller, load]);
 
@@ -111,30 +111,34 @@ export function UpdateSection() {
       setMsg({ ok: true, text: i.available ? t("A newer version is available: {version}", { version: i.latest }) : t("You have the latest version.") });
     });
 
-  const downloadInstaller = () =>
+  const downloadInstaller = (force = false) =>
     run("download-installer", async () => {
-      await updateDownloadInstaller();
+      const r = await updateDownloadInstaller(force);
+      if (r?.auto) setSt((prev) => (prev ? { ...prev, auto: r.auto } : prev));
       setMsg({ ok: true, text: t("Downloading the verified installer in the background…") });
       await load();
     });
 
   const pauseDownload = () =>
     run("pause", async () => {
-      await updatePauseDownload();
+      const r = await updatePauseDownload();
+      if (r?.auto) setSt((prev) => (prev ? { ...prev, auto: r.auto } : prev));
       setMsg({ ok: true, text: t("Download paused. Progress is saved and can be resumed anytime.") });
       await load();
     });
 
   const resumeDownload = () =>
     run("resume", async () => {
-      await updateResumeDownload();
+      const r = await updateResumeDownload();
+      if (r?.auto) setSt((prev) => (prev ? { ...prev, auto: r.auto } : prev));
       setMsg({ ok: true, text: t("Resuming download from saved progress…") });
       await load();
     });
 
   const cancelDownload = () =>
     run("cancel", async () => {
-      await updateCancelDownload();
+      const r = await updateCancelDownload();
+      if (r?.auto) setSt((prev) => (prev ? { ...prev, auto: r.auto } : prev));
       setMsg({ ok: true, text: t("Download cancelled.") });
       await load();
     });
@@ -342,7 +346,14 @@ export function UpdateSection() {
               </div>
               <span className="font-mono font-semibold tabular-nums text-ink">{auto.percent.toFixed(1)}%</span>
             </div>
-            <div className="h-2.5 w-full overflow-hidden rounded-full bg-codebg">
+            <div
+              role="progressbar"
+              aria-label={t("Download progress")}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={Math.round(auto.percent)}
+              className="h-2.5 w-full overflow-hidden rounded-full bg-codebg"
+            >
               <div
                 className={`h-full rounded-full transition-all duration-300 ${auto.phase === "error" ? "bg-warn" : auto.phase === "paused" ? "bg-amber-500" : "bg-accent"}`}
                 style={{ width: `${Math.max(auto.percent > 0 ? 2 : 0, Math.min(100, auto.percent))}%` }}
@@ -410,6 +421,11 @@ export function UpdateSection() {
           <button type="button" onClick={check} disabled={!!busy} className={btnSecondaryHover}>
             {busy === "check" ? t("Checking…") : t("Check for updates")}
           </button>
+          {auto?.phase !== "downloading" && auto?.phase !== "paused" && auto?.phase !== "ready_to_install" && (
+            <button type="button" onClick={() => void downloadInstaller(true)} disabled={!!busy} className={btnSecondaryHover}>
+              {info?.available ? t("Download verified installer") : t("Download / repair installer")}
+            </button>
+          )}
           <button type="button" onClick={backupNow} disabled={!!busy} className={btnSecondaryHover}>
             {busy === "backup" ? t("Backing up…") : t("Back up data snapshot now")}
           </button>
@@ -435,9 +451,8 @@ export function UpdateSection() {
         )}
       </Card>
 
-      {info && (
-        <Card title={info.available ? t("Version {version} is available", { version: info.latest }) : t("Up to date")} hint={info.name}>
-          {info.available && (
+      {info && info.available && (
+        <Card title={t("Version {version} is available", { version: info.latest })} hint={info.name}>
             <>
               <div className="space-y-3">
                 {hasInstallerAsset ? (
@@ -461,7 +476,7 @@ export function UpdateSection() {
                         </button>
                       </>
                     ) : (
-                      <button type="button" onClick={downloadInstaller} disabled={!!busy || auto?.phase === "ready_to_install"} className={btnSecondaryHover}>
+                      <button type="button" onClick={() => void downloadInstaller(false)} disabled={!!busy || auto?.phase === "ready_to_install"} className={btnSecondaryHover}>
                         {auto?.phase === "ready_to_install"
                           ? t("Downloaded & verified")
                           : t("Download verified installer")}
@@ -501,7 +516,6 @@ export function UpdateSection() {
                 </a>
               )}
             </>
-          )}
         </Card>
       )}
 

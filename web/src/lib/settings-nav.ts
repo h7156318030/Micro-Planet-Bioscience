@@ -90,7 +90,7 @@ export const SECTION_PURPOSE: Record<string, string> = {
   messaging: "Reach your proactive OS agent from your phone via WeChat, Telegram, or Feishu.",
   network: "HTTP proxy settings, Python network allowlist, and optional LAN access.",
   appearance: "Light or dark theme, accent colour, background, and interface language (EN / 中文).",
-  general: "Updates, performance telemetry, diagnostics, Python/R runtime, usage, storage, and data management.",
+  general: "Updates, diagnostics, Python/R runtime, scientific packages, usage, and stored data.",
 };
 
 export function groupOf(id: string): string | null {
@@ -110,6 +110,7 @@ export type SettingsHit = { section: string; tab?: string; label: string; terms:
 export const SETTINGS_INDEX: SettingsHit[] = [
   { section: "models", tab: "installed", label: "Model selection", terms: ["use", "kilo", "free", "best", "reasoning", "effort", "thinking", "test", "delete", "chatgpt"] },
   { section: "models", tab: "add", label: "Add models", terms: ["protocol", "messages", "responses", "anthropic", "claude", "deepseek", "qwen", "openai", "api key", "key", "base url", "openrouter", "ollama"] },
+  { section: "models", tab: "biohub", label: "Bio-Model Hub", terms: ["boltz", "alphafold", "alphagenome", "evo", "esm3", "txgemma", "foundation"] },
   { section: "models", tab: "scene", label: "Auxiliary model selection", terms: ["planner", "sub-agent", "reviewer", "checker", "proactive", "helper"] },
   { section: "models", tab: "benchmark", label: "Benchmark", terms: ["evalbench", "accuracy", "hallucination", "latency", "compare"] },
   { section: "proactive", tab: "jobs", label: "Proactive OS Agent", terms: ["os", "system operator", "floating ball", "orb", "desktop", "voice", "proactive", "privilege", "pause", "idle"] },
@@ -133,6 +134,7 @@ export const SETTINGS_INDEX: SettingsHit[] = [
   { section: "general", tab: "diagnostics", label: "Diagnostics", terms: ["performance", "ripgrep", "orjson", "cache", "check", "install", "package", "python", "log"] },
   { section: "general", tab: "updates", label: "Updates", terms: ["version", "update", "download", "changes", "notifications"] },
   { section: "general", tab: "runtime", label: "Notebook runtime", terms: ["rscript", "bioconductor", "deseq2", "seurat", "interpreter", "kernel", "python", "r"] },
+  { section: "general", tab: "packages", label: "Packages & components", terms: ["pip", "conda", "scanpy", "rdkit", "lazyslide", "datalake", "offline", "mirror"] },
   { section: "general", tab: "usage", label: "Usage", terms: ["token", "input", "output", "cost", "tasks", "speed"] },
   { section: "general", tab: "data", label: "Stored data", terms: ["export", "conversations", "size", "folder", "privacy", "version history", "clear", "delete", "archived"] },
   ...SETTINGS_GROUPS.flatMap((g) => g.items.map((i) => ({ section: i.id, label: i.label, terms: [] as string[] }))),

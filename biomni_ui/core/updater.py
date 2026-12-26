@@ -630,7 +630,12 @@ def cancel_installer_download(root: Path = ROOT) -> dict[str, Any]:
         })
     if iname:
         part = root / "ui_updates" / "downloads" / f"{iname}.part"
-        part.unlink(missing_ok=True)
+        for _ in range(5):
+            try:
+                part.unlink(missing_ok=True)
+                break
+            except OSError:
+                time.sleep(0.08)
     return get_auto_state(root)
 
 
@@ -640,6 +645,11 @@ def start_installer_download_async(info: dict[str, Any], root: Path = ROOT) -> d
     with _AUTO_LOCK:
         if _DOWNLOAD_ACTIVE and _AUTO_STATE.get("phase") == "downloading":
             return {"started": False, "already_running": True, "auto": dict(_AUTO_STATE)}
+        _AUTO_STATE["phase"] = "downloading"
+        _AUTO_STATE["latest"] = str(info.get("latest") or _AUTO_STATE.get("latest") or "")
+        _AUTO_STATE["installer_name"] = str(info.get("installer_name") or _AUTO_STATE.get("installer_name") or "")
+        _AUTO_STATE["error"] = None
+        _AUTO_STATE["resumable"] = True
     _PAUSE_EVENT.clear()
     _CANCEL_EVENT.clear()
 

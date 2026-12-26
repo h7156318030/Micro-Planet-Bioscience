@@ -2,16 +2,13 @@
 
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import Link from "next/link";
-import { PersonalizationSection } from "@/components/settings/prefs-sections";
 import { AppearanceSection } from "@/components/settings/appearance-section";
-import { ProfileCard } from "@/components/settings/profile-card";
-import { AccountCard } from "@/components/settings/account-card";
 import { CredentialsSection } from "@/components/settings/credentials-section";
 import { NetworkSection } from "@/components/settings/network-section";
 import { MessagingSection } from "@/components/settings/messaging-section";
 import { VoiceSection } from "@/components/settings/voice-section";
 import { ProactiveSection } from "@/components/settings/proactive-section";
-import { AgentPage, GeneralPage, MemoryPage, ModelsPage, PermissionsPage } from "@/components/settings/pages";
+import { AgentPage, GeneralPage, MemoryPage, ModelsPage, PermissionsPage, ProfilePage } from "@/components/settings/pages";
 import { SECTION_PURPOSE, filterSettings, groupOf, labelOf, navGroups, pageOf, resolveSection, searchSettings } from "@/lib/settings-nav";
 import { useI18n } from "@/lib/i18n";
 
@@ -35,13 +32,7 @@ function Section({ id }: { id: string }) {
     case "memory":
       return <MemoryPage />;
     case "profile":
-      return (
-        <div className="space-y-6">
-          <AccountCard />
-          <ProfileCard />
-          <PersonalizationSection />
-        </div>
-      );
+      return <ProfilePage />;
     case "credentials":
       return <CredentialsSection />;
     case "messaging":
@@ -239,7 +230,7 @@ export function SettingsShell({
           {t("Settings")}
           {groupOf(section) && <> / {t(groupOf(section) as string)}</>}
         </p>
-        <h1 className="mt-1 font-serif text-3xl font-semibold">{t(labelOf(section) ?? "Settings")}</h1>
+        <h1 className="mt-1 text-2xl font-semibold tracking-tight text-ink">{t(labelOf(section) ?? "Settings")}</h1>
         {SECTION_PURPOSE[section] && <p className="mt-1 text-sm text-soft">{t(SECTION_PURPOSE[section])}</p>}
       </div>
       <div

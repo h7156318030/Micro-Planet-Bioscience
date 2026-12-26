@@ -712,6 +712,7 @@ export const core: Record<string, string> = {
   "Folders": "文件夹",
   "Back to root": "回到根目录",
   "Root": "根目录",
+  "1 file": "1 个文件",
   "{n} files": "{n} 个文件",
   "Select {name}": "选择 {name}",
   "See the step in the working trace that produced it": "在执行过程里查看生成它的步骤",

@@ -6,8 +6,6 @@ import { useI18n } from "@/lib/i18n";
 import { Card, btnPrimary, btnSecondary, inputCls, panel } from "@/components/settings/ui";
 import { VoicePackCard } from "@/components/settings/voice-pack-card";
 import { LiveSettings } from "@/components/settings/live-settings";
-import { ComponentsCard } from "@/components/settings/components-card";
-import { OptionalCard } from "@/components/settings/optional-card";
 
 const SAMPLE = "这是这个声音角色的试听。";
 type Msg = { ok: boolean; text: string } | null;
@@ -98,20 +96,6 @@ export function VoiceSection() {
               .catch(() => undefined)
           }
         />
-      </Card>
-
-      <Card
-        title={t("Components and offline deployment")}
-        hint={t("Everything the app downloads on request (speech recognition, data lake datasets, R packages): where it is, how big it is, and how to put it on another computer.")}
-      >
-        <ComponentsCard />
-      </Card>
-
-      <Card
-        title={t("Optional packages and programs")}
-        hint={t("What the open-source Biomni installs with conda and shell scripts, offered here as a list for you to choose from. Nothing is installed without your confirmation.")}
-      >
-        <OptionalCard />
       </Card>
 
       <Card

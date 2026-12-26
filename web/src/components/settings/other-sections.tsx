@@ -119,10 +119,8 @@ function ReloadSetting({
 
 /** The switches for what the agent may reach beyond the project's own files. Each one is saved at once and applies to the next task. */
 const AGENT_FLAGS = [
-  // browser and computer control are set once, in the "Browser and computer" card above (they were listed twice)
+  // browser/computer control live in DeviceCard; memory_auto lives in Memory -> Memory settings; result_check lives in Agent -> Answer review.
   { field: "library_access", label: "Library access", hint: "The agent may search and read your file libraries and paper library when a task needs them." },
-  { field: "memory_auto", label: "Suggest memories after tasks", hint: "After a task, the agent may suggest lasting facts for the memory. You approve each one before it is used." },
-  { field: "result_check", label: "Review each answer", hint: "Each answer is checked against the task before it is shown; a weak answer is revised once." },
 ] as const;
 
 type AgentFlagField = (typeof AGENT_FLAGS)[number]["field"];

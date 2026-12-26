@@ -952,8 +952,8 @@ export const saveUpdatePrefs = (prefs: { auto_check?: boolean; auto_download?: b
   send<{ ok: boolean; prefs: { auto_check: boolean; auto_download: boolean }; auto: AutoUpdateState }>("PUT", "/api/update/prefs", prefs);
 export const updateBackupNow = () =>
   send<{ ok: boolean; backup: { name: string; bytes: number; files_count: number } }>("POST", "/api/update/backup");
-export const updateDownloadInstaller = () =>
-  send<{ started: boolean; already_running?: boolean; auto: AutoUpdateState }>("POST", "/api/update/download-installer");
+export const updateDownloadInstaller = (force = false) =>
+  send<{ started: boolean; already_running?: boolean; auto: AutoUpdateState }>("POST", `/api/update/download-installer${force ? "?force=true" : ""}`);
 export const updatePauseDownload = () =>
   send<{ ok: boolean; auto: AutoUpdateState }>("POST", "/api/update/pause-download");
 export const updateResumeDownload = () =>

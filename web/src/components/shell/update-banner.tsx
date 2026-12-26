@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAutoUpdate, updateInstallAndRestart, updatePauseDownload, updateResumeDownload, type AutoUpdateState } from "@/lib/api";
+import { getAutoUpdate, updateCancelDownload, updateInstallAndRestart, updatePauseDownload, updateResumeDownload, type AutoUpdateState } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 /** Non-intrusive global update bar shown whenever a new release is downloading, paused, or SHA-256 verified and ready. */
@@ -63,7 +63,14 @@ export function UpdateBanner() {
           <span className="font-mono text-soft tabular-nums">
             {mbDone} / {mbTot} MB{spd ? ` · ${spd}` : ""}
           </span>
-          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-codebg">
+          <div
+            role="progressbar"
+            aria-label={t("Download progress")}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-valuenow={Math.round(st.percent)}
+            className="h-1.5 w-24 overflow-hidden rounded-full bg-codebg"
+          >
             <div className="h-full bg-accent transition-all duration-300" style={{ width: `${Math.max(2, st.percent)}%` }} />
           </div>
         </div>
@@ -77,6 +84,9 @@ export function UpdateBanner() {
               {t("Resume download")}
             </button>
           )}
+          <button type="button" onClick={() => void updateCancelDownload().then((r) => setSt(r.auto))} className="rounded-md border border-line bg-card px-2 py-0.5 text-xs text-soft hover:border-warn hover:text-warn">
+            {t("Cancel")}
+          </button>
           <button type="button" onClick={() => setDismissed(true)} className="rounded-md px-2 py-0.5 text-xs text-soft hover:text-ink">
             {t("Later")}
           </button>

@@ -401,7 +401,7 @@ export function ProfileCard() {
                   onClick={() => toggleArea(a)}
                   className={`rounded-full border px-2.5 py-0.5 text-xs ${draft.areas.includes(a) ? "border-accent bg-accent-soft text-accent" : "border-line text-soft"}`}
                 >
-                  {a}
+                  {t(a)}
                 </button>
               ))}
               {customAreas.map((a) => (

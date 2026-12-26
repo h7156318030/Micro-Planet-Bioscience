@@ -25,11 +25,16 @@ import { ToolCatalogCard } from "@/components/settings/tool-catalog-card";
 import { ArchiveSection } from "@/components/settings/archive-section";
 import { NotificationsCard } from "@/components/settings/notifications-card";
 import { BioHubSettingsCard } from "@/components/settings/bio-hub-settings";
+import { ComponentsCard } from "@/components/settings/components-card";
+import { OptionalCard } from "@/components/settings/optional-card";
+import { AccountCard } from "@/components/settings/account-card";
+import { ProfileCard } from "@/components/settings/profile-card";
+import { PersonalizationSection } from "@/components/settings/prefs-sections";
 
 /** Models: one-click Kilo Auto-Best free setup, active selection, provider keys, Bio-Model Hub endpoints, auxiliary roles, and benchmark. */
 export function ModelsPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["installed", "add", "scene", "benchmark"] as const, "installed");
+  const [tab, setTab] = useUrlTab(["installed", "add", "biohub", "scene", "benchmark"] as const, "installed");
   return (
     <div className="space-y-4">
       <Tabs
@@ -39,6 +44,7 @@ export function ModelsPage() {
         options={[
           { id: "installed", label: t("Model selection") },
           { id: "add", label: t("Add models") },
+          { id: "biohub", label: t("Bio-Model Hub") },
           { id: "scene", label: t("Auxiliary model selection") },
           { id: "benchmark", label: t("Benchmark") },
         ]}
@@ -47,18 +53,17 @@ export function ModelsPage() {
         <EvalBenchCard />
       ) : tab === "scene" ? (
         <ModelRolesSection />
+      ) : tab === "biohub" ? (
+        <BioHubSettingsCard />
       ) : tab === "add" ? (
         <>
-          <KiloQuickCard />
           <ModelsSection part="sources" />
           <ModelsSection part="add" />
-          <BioHubSettingsCard />
         </>
       ) : (
         <>
           <KiloQuickCard />
           <ModelsSection part="installed" />
-          <BioHubSettingsCard />
         </>
       )}
     </div>
@@ -109,10 +114,10 @@ export function MemoryPage() {
   );
 }
 
-/** Consolidated System & Data page: Performance & Diagnostics, Updates & Alerts, Python/R Runtime, Usage, and Stored Data. */
+/** Consolidated System & Data page: Performance & Diagnostics, Updates & Alerts, Python/R Runtime, Packages & Components, Usage, and Stored Data. */
 export function GeneralPage() {
   const { t } = useI18n();
-  const [tab, setTab] = useUrlTab(["diagnostics", "updates", "runtime", "usage", "data"] as const, "diagnostics");
+  const [tab, setTab] = useUrlTab(["diagnostics", "updates", "runtime", "packages", "usage", "data"] as const, "diagnostics");
   return (
     <div className="space-y-4">
       <Tabs
@@ -123,6 +128,7 @@ export function GeneralPage() {
           { id: "diagnostics", label: t("Diagnostics") },
           { id: "updates", label: t("Updates") },
           { id: "runtime", label: t("Notebook runtime") },
+          { id: "packages", label: t("Packages & components") },
           { id: "usage", label: t("Usage") },
           { id: "data", label: t("Stored data") },
         ]}
@@ -141,6 +147,12 @@ export function GeneralPage() {
           <RCard />
         </div>
       )}
+      {tab === "packages" && (
+        <div className="space-y-4">
+          <ComponentsCard />
+          <OptionalCard />
+        </div>
+      )}
       {tab === "usage" && (
         <div className="space-y-4">
           <UsageSection />
@@ -157,6 +169,33 @@ export function GeneralPage() {
           <ClearConversationsCard />
           <DatasetLicenceCard />
         </div>
+      )}
+    </div>
+  );
+}
+
+/** Profile: single clean tab bar separating Account & Profile from Output & Instructions (no nested tab bars). */
+export function ProfilePage() {
+  const { t } = useI18n();
+  const [tab, setTab] = useUrlTab(["account", "output"] as const, "account");
+  return (
+    <div className="space-y-4">
+      <Tabs
+        label={t("Profile")}
+        value={tab}
+        onChange={setTab}
+        options={[
+          { id: "account", label: t("Account & profile") },
+          { id: "output", label: t("Output & instructions") },
+        ]}
+      />
+      {tab === "account" ? (
+        <div className="space-y-5">
+          <AccountCard />
+          <ProfileCard />
+        </div>
+      ) : (
+        <PersonalizationSection />
       )}
     </div>
   );
