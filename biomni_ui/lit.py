@@ -60,6 +60,7 @@ CACHE_SECONDS = 15 * 60
 def _get(url: str, **kw: Any) -> Any:
     """GET with a short in-memory cache (the same search twice in a session costs nothing) and one retry on 429/5xx."""
     headers = kw.pop("headers", {})
+    req_timeout = kw.pop("timeout", TIMEOUT)
     key = url + "?" + repr(sorted((kw.get("params") or {}).items()))
     hit = _CACHE.get(key)
     if hit and time.time() - hit[0] < CACHE_SECONDS:
@@ -70,7 +71,7 @@ def _get(url: str, **kw: Any) -> Any:
         return hit[1]
     r = None
     for attempt in range(2):
-        r = requests.get(url, timeout=TIMEOUT, headers={**UA, **headers}, **kw)
+        r = requests.get(url, timeout=req_timeout, headers={**UA, **headers}, **kw)
         if getattr(r, "status_code", 200) in (429, 500, 502, 503) and attempt == 0:
             time.sleep(1.5)
             continue

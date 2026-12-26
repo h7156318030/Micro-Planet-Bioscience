@@ -27,6 +27,7 @@ from pathlib import Path
 from typing import Any
 
 BUILTIN_DIR = Path(__file__).parent / "builtin_skills"
+USER_SPACE_DIR = Path(__file__).resolve().parents[2] / "ui_data" / "user_skills"
 FIELDS = ("title", "description", "category", "when_to_use", "avoid", "uses", "chain", "status", "source_task")
 # status: "" or "active" (in use), "candidate" (drafted from a well-rated task, waiting to prove itself), "retired" (kept on disk, not offered).
 ID_RE = re.compile(r"^[a-z0-9][a-z0-9_-]{0,47}$")
@@ -90,7 +91,7 @@ class SkillStore:
     def _path(self, skill_id: str) -> tuple[Path, str] | None:
         if not ID_RE.match(skill_id):
             return None
-        for root, source in ((self.user_dir, "mine"), (BUILTIN_DIR, "builtin")):
+        for root, source in ((self.user_dir, "mine"), (USER_SPACE_DIR, "mine"), (BUILTIN_DIR, "builtin")):
             p = root / f"{skill_id}.md"
             if p.is_file():
                 return p, source
@@ -132,7 +133,7 @@ class SkillStore:
 
     def list(self, include_retired: bool = False) -> list[dict[str, Any]]:
         ids: dict[str, None] = {}
-        for root in (self.user_dir, BUILTIN_DIR):
+        for root in (self.user_dir, USER_SPACE_DIR, BUILTIN_DIR):
             for p in sorted(root.glob("*.md")) if root.exists() else []:
                 ids.setdefault(p.stem)
         from biomni_ui.skills import plugins

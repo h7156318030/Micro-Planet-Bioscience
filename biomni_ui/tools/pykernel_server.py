@@ -198,6 +198,36 @@ def _variables() -> list[dict]:
     return sorted(rows, key=lambda r: r["name"])
 
 
+_LAST_PKG_MTIME: float = -1.0
+_LAST_TOOLS_MTIME: float = -1.0
+
+
+def _maybe_hot_reload_user_dirs() -> None:
+    """Hot-reload newly installed ui_data/packages and authored ui_data/custom_tools without restarting."""
+    global _LAST_PKG_MTIME, _LAST_TOOLS_MTIME
+    try:
+        if os.path.isdir(_USER_PKGS):
+            mt = os.path.getmtime(_USER_PKGS)
+            if mt != _LAST_PKG_MTIME:
+                _LAST_PKG_MTIME = mt
+                if _USER_PKGS not in sys.path:
+                    sys.path.insert(0, _USER_PKGS)
+                importlib.invalidate_caches()
+    except OSError:
+        pass
+    try:
+        custom_dir = os.path.join(ROOT, "ui_data", "custom_tools")
+        if os.path.isdir(custom_dir):
+            mt = os.path.getmtime(custom_dir)
+            if mt != _LAST_TOOLS_MTIME:
+                _LAST_TOOLS_MTIME = mt
+                sdk = G.get("mpb")
+                if sdk is not None and hasattr(sdk, "load_custom_tools"):
+                    sdk.load_custom_tools()
+    except Exception:
+        pass
+
+
 def main() -> None:
     proto = sys.stdout
     os.chdir(os.environ.get("BIOMNI_KERNEL_CWD") or ROOT)
@@ -238,6 +268,7 @@ def main() -> None:
         t0 = time.time()
         error = ""
         try:
+            _maybe_hot_reload_user_dirs()
             with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
                 _run(str(req.get("code") or ""))
         except SystemExit:

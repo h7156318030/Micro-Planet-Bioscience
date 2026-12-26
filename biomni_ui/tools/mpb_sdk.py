@@ -9,10 +9,45 @@ the concise, citation-grounded result.
 
 from __future__ import annotations
 
+import importlib.util
+import types
 from concurrent.futures import ThreadPoolExecutor, as_completed
+from pathlib import Path
 from typing import Any, Callable
 
 from biomni_ui import dbtools, lit
+
+CUSTOM_TOOLS_DIR = Path(__file__).resolve().parents[2] / "ui_data" / "custom_tools"
+custom = types.SimpleNamespace()
+
+
+def load_custom_tools(*, tools_dir: Path | None = None) -> list[str]:
+    """Dynamically load/hot-reload user-authored Python tools from ui_data/custom_tools/ into mpb.custom."""
+    target = tools_dir if tools_dir is not None else CUSTOM_TOOLS_DIR
+    loaded: list[str] = []
+    # Clear previous entries so deletions are reflected immediately
+    for attr in list(vars(custom).keys()):
+        delattr(custom, attr)
+    if not target.is_dir():
+        return loaded
+    for p in sorted(target.glob("*.py")):
+        if p.name.startswith("_"):
+            continue
+        mod_name = f"mpb_custom_{p.stem}"
+        try:
+            spec = importlib.util.spec_from_file_location(mod_name, str(p))
+            if spec is None or spec.loader is None:
+                continue
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            setattr(custom, p.stem, mod)
+            loaded.append(p.stem)
+        except Exception:
+            continue
+    return loaded
+
+
+load_custom_tools()
 
 
 def parallel(tasks: dict[str, Callable[[], Any]], *, max_workers: int = 8) -> dict[str, Any]:

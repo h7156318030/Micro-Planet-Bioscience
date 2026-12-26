@@ -2411,6 +2411,9 @@ export const getOptional = () => get<OptionalListing>("/api/optional");
 export const previewOptional = (ids: string[], mirror = "official") => send<{ ok: boolean; would_install: string[]; output: string }>("POST", "/api/optional/preview", { ids, confirm: false, mirror });
 export const installOptional = (ids: string[], mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/install", { ids, confirm: true, mirror });
 export const installOptionalPack = (pack_id: string, mirror = "official") => send<{ state: string; log: string[] }>("POST", "/api/optional/packs/install", { pack_id, confirm: true, mirror });
+export type QuickInstallJob = { job_id: string; package: string; mirror: string; status: "running" | "done" | "failed"; returncode: number | null; log_tail: string[]; error: string; target?: string };
+export const quickInstallPackage = (pkg: string, mirror = "official") => send<QuickInstallJob>("POST", "/api/packages/quick-install", { package: pkg, mirror });
+export const getQuickInstallStatus = (jobId: string) => get<QuickInstallJob>(`/api/packages/quick-install/${encodeURIComponent(jobId)}`);
 export const setOptionalBootstrap = (enabled: boolean) => send<OptionalBootstrap>("PUT", "/api/optional/bootstrap", { enabled });
 export const installOptionalCli = (tool_id: string) => send<{ state: string; log: string[] }>("POST", "/api/optional/cli/install", { tool_id, confirm: true });
 export const mountOptionalFolder = (path: string, add: boolean) => send<{ folders: string[] }>("POST", "/api/optional/folders", { path, add });
@@ -2623,6 +2626,76 @@ export const getEvalBenchSuite = () => get<{ suite: EvalBenchItem[] }>("/api/eva
 export const getEvalBenchRuns = () => get<{ runs: EvalBenchRun[] }>("/api/evalbench/runs");
 export const runEvalBench = (itemIds?: string[]) =>
   send<EvalBenchRun>("POST", "/api/evalbench/run", { item_ids: itemIds ?? [] });
+
+/** Official Stanford Biomni-Eval1 433-question suite (biomni_ui/eval/biomni_eval1.py). */
+export type Eval1Category = {
+  task_name: string;
+  count: number;
+  label_zh: string;
+  label_en: string;
+  baseline_pct: number | null;
+  baseline_note: string;
+  answer_type: string;
+};
+export type Eval1Catalog = {
+  suite: string;
+  source: string;
+  downloaded: boolean;
+  total: number;
+  categories: Eval1Category[];
+};
+export type Eval1CategoryStat = {
+  task_name: string;
+  label_zh: string;
+  baseline_pct: number | null;
+  baseline_note: string;
+  total: number;
+  correct: number;
+  accuracy_pct: number;
+  avg_elapsed_s: number;
+};
+export type Eval1ItemResult = {
+  instance_id: number;
+  task_name: string;
+  prompt_excerpt: string;
+  gold: string;
+  extracted: string;
+  raw_excerpt: string;
+  correct: boolean;
+  elapsed_s: number;
+  tool_calls: string[];
+  error: string;
+};
+export type Eval1Run = {
+  run_id: string;
+  suite: string;
+  preset: string;
+  execution_mode: "direct" | "agent";
+  model: string;
+  status: "running" | "done" | "stopped" | "failed";
+  total: number;
+  completed: number;
+  correct: number;
+  accuracy_pct: number;
+  avg_elapsed_s: number;
+  started_at: string;
+  finished_at: string;
+  error: string;
+  by_category: Eval1CategoryStat[];
+  results: Eval1ItemResult[];
+};
+export const getEval1Catalog = () => get<Eval1Catalog>("/api/evalbench/eval1/catalog");
+export const listEval1Runs = () => get<{ runs: Eval1Run[] }>("/api/evalbench/eval1/runs");
+export const getEval1Run = (runId: string) => get<Eval1Run>(`/api/evalbench/eval1/runs/${encodeURIComponent(runId)}`);
+export const stopEval1Run = (runId: string) => send<{ ok: boolean; run_id: string }>("POST", `/api/evalbench/eval1/runs/${encodeURIComponent(runId)}/stop`);
+export const startEval1Run = (opts: {
+  preset: "quick10" | "stratified30" | "categories" | "custom" | "full";
+  categories?: string[];
+  max_per_category?: number;
+  limit?: number;
+  execution_mode?: "direct" | "agent";
+  concurrency?: number;
+}) => send<Eval1Run>("POST", "/api/evalbench/eval1/start", opts);
 
 /** Runtime performance & accelerator telemetry (biomni_ui/core/perf_stats.py). */
 export type PerfStats = {

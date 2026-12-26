@@ -89,8 +89,8 @@ def analyze_task_for_skill(
             elif error_indices:
                 success_after_error += 1
 
-    # Count recovered errors: at least one error happened before final answer (or before a later clean observation)
-    recovered_errors = len(error_indices) if (error_indices and (has_answer or success_after_error > 0)) else 0
+    # Count recovered errors: only when a clean succeeding observation occurred after the error
+    recovered_errors = len(error_indices) if (error_indices and success_after_error > 0) else 0
 
     reasons: list[str] = []
     if has_answer and recovered_errors > 0:

@@ -142,6 +142,11 @@ class SoftwareBatchIn(BaseModel):
     mirror: str = Field(default="official", max_length=32)
 
 
+class QuickInstallIn(BaseModel):
+    package: str = Field(..., min_length=1, max_length=64)
+    mirror: str = Field(default="official", max_length=32)
+
+
 class PipelineSetupIn(BaseModel):
     confirm: bool = False
     second_confirm: bool = False
@@ -235,6 +240,16 @@ class ExtractorExportIn(BaseModel):
 
 class EvalBenchRunIn(BaseModel):
     item_ids: list[str] = Field(default_factory=list, max_length=20)
+
+
+class Eval1StartIn(BaseModel):
+    preset: str = Field(default="quick10", max_length=32)
+    categories: list[str] = Field(default_factory=list, max_length=20)
+    max_per_category: int | None = Field(default=None, ge=1, le=50)
+    limit: int | None = Field(default=None, ge=1, le=433)
+    instance_ids: list[int] = Field(default_factory=list, max_length=433)
+    execution_mode: str = Field(default="direct", max_length=16)
+    concurrency: int = Field(default=2, ge=1, le=3)
 
 
 class ConnectorCallIn(BaseModel):
@@ -1234,6 +1249,42 @@ def export_extractor_api(body: ExtractorExportIn):
     )
 
 
+@router.post("/api/packages/quick-install")
+def quick_install_package_api(body: QuickInstallIn):
+    from biomni_ui.core import installer
+
+    try:
+        return installer.start_quick_install(body.package, mirror=body.mirror)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/api/packages/quick-install/{job_id}")
+def get_quick_install_package_api(job_id: str):
+    from biomni_ui.core import installer
+
+    try:
+        return installer.get_quick_install(job_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.get("/api/custom-tools")
+def list_custom_tools_api():
+    from biomni_ui.skills import self_author
+
+    return {"tools": self_author.list_custom_tools()}
+
+
+@router.delete("/api/custom-tools/{name}")
+def delete_custom_tool_api(name: str):
+    from biomni_ui.skills import self_author
+
+    if not self_author.delete_custom_tool(name):
+        raise HTTPException(status_code=404, detail=f"Custom tool not found: {name}")
+    return {"ok": True, "deleted": name}
+
+
 @router.get("/api/evalbench/suite")
 def get_evalbench_suite():
     from biomni_ui.eval import evalbench_lite
@@ -1264,6 +1315,110 @@ def run_evalbench_api(body: EvalBenchRunIn):
             llm,
             model_label=model_label,
             item_ids=body.item_ids or None,
+        )
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.get("/api/evalbench/eval1/catalog")
+def get_eval1_catalog_api():
+    from biomni_ui.eval import biomni_eval1
+
+    try:
+        return biomni_eval1.catalog()
+    except Exception as e:
+        raise HTTPException(status_code=502, detail=f"Could not load Biomni-Eval1 catalog: {e}") from e
+
+
+@router.get("/api/evalbench/eval1/runs")
+def list_eval1_runs_api():
+    from biomni_ui.eval import biomni_eval1
+
+    return {"runs": biomni_eval1.list_runs()}
+
+
+@router.get("/api/evalbench/eval1/runs/{run_id}")
+def get_eval1_run_api(run_id: str):
+    from biomni_ui.eval import biomni_eval1
+
+    try:
+        return biomni_eval1.get_run(run_id)
+    except KeyError as e:
+        raise HTTPException(status_code=404, detail=str(e)) from e
+
+
+@router.post("/api/evalbench/eval1/runs/{run_id}/stop")
+def stop_eval1_run_api(run_id: str):
+    from biomni_ui.eval import biomni_eval1
+
+    return {"ok": biomni_eval1.stop_run(run_id), "run_id": run_id}
+
+
+@router.post("/api/evalbench/eval1/start")
+def start_eval1_api(body: Eval1StartIn):
+    srv = _srv()
+    from biomni_ui.eval import biomni_eval1
+
+    entry = srv._active_entry() or {}
+    model_label = str(entry.get("name") or entry.get("model") or "active-model")
+    try:
+        srv._llm()  # fail fast if no model configured
+    except Exception as e:
+        raise HTTPException(status_code=400, detail=f"No ready model: {e}") from e
+
+    mode = "agent" if body.execution_mode == "agent" else "direct"
+
+    def _eval_one(item: dict[str, Any]) -> tuple[str, list[str]]:
+        if mode == "agent":
+            import tempfile
+            from pathlib import Path
+            from biomni_ui.agent import native_agent
+
+            tool_names: list[str] = []
+
+            def _emit(ev: dict[str, Any]) -> None:
+                if ev.get("type") == "tool" and ev.get("tool"):
+                    tool_names.append(str(ev["tool"]))
+                elif ev.get("type") == "code" and ev.get("language"):
+                    tool_names.append(str(ev["language"]))
+
+            with tempfile.TemporaryDirectory(prefix="eval1_task_") as tmp:
+                prompt_txt = biomni_eval1._prompt_for_mode(item["prompt"], item["task_name"], "agent")
+                agent_model = str(entry.get("model") or model_label)
+                ans, _, _ = native_agent.run(
+                    session=f"eval1_{item['instance_id']}_{time.time_ns()}",
+                    model=agent_model,
+                    effort="medium",
+                    question=prompt_txt,
+                    history=[],
+                    instructions="You are a concise biomedical benchmark solver. Verify facts with tools when needed and strictly end with <answer>...</answer>.",
+                    emit=_emit,
+                    cwd=Path(tmp),
+                    allow_ask=False,
+                    allow_subagents=False,
+                    mid_effort="medium",
+                )
+            return str(ans or ""), tool_names
+
+        llm = srv._llm()
+        prompt_txt = biomni_eval1._prompt_for_mode(item["prompt"], item["task_name"], "direct")
+        resp = llm.invoke(prompt_txt)
+        content = getattr(resp, "content", resp)
+        if isinstance(content, list):
+            content = "".join(str(x.get("text", x) if isinstance(x, dict) else x) for x in content)
+        return str(content or ""), []
+
+    try:
+        return biomni_eval1.start_run(
+            preset=body.preset,
+            categories=body.categories or None,
+            max_per_category=body.max_per_category,
+            limit=body.limit,
+            instance_ids=body.instance_ids or None,
+            execution_mode=mode,
+            concurrency=1 if mode == "agent" else body.concurrency,
+            model_label=model_label,
+            eval_fn=_eval_one,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

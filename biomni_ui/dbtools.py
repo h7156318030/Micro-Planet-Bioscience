@@ -93,13 +93,13 @@ def fda_adverse_events(drug: str, top: int = 15) -> str:
 def chembl_target_compounds(target: str, max_results: int = 15, standard_type: str = "IC50") -> str:
     """Most potent measured compounds for a target in ChEMBL (human single-protein targets): molecule | value nM | assay type | SMILES."""
     try:
-        found = lit._json("https://www.ebi.ac.uk/chembl/api/data/target/search.json", params={"q": target, "limit": 10}).get("targets", [])
+        found = lit._json("https://www.ebi.ac.uk/chembl/api/data/target/search.json", params={"q": target, "limit": 10}, timeout=18).get("targets", [])
         pick = next((t for t in found if t.get("target_type") == "SINGLE PROTEIN" and t.get("organism") == "Homo sapiens"), None)
         if not pick:
             return f"ChEMBL has no human single-protein target for {target}. Candidates: " + "; ".join(f"{t.get('pref_name')}({t.get('target_chembl_id')},{t.get('organism')})" for t in found[:5])
         tid = pick["target_chembl_id"]
         acts = lit._json("https://www.ebi.ac.uk/chembl/api/data/activity.json", params={"target_chembl_id": tid, "standard_type": standard_type, "standard_units": "nM",
-                                                                                          "standard_relation": "=", "limit": 200, "order_by": "standard_value"}).get("activities", [])
+                                                                                          "standard_relation": "=", "limit": 200, "order_by": "standard_value"}, timeout=18).get("activities", [])
     except Exception as e:
         return _fail("ChEMBL ", e)
     seen, rows = set(), []

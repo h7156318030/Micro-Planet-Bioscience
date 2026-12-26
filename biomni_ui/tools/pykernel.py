@@ -210,7 +210,14 @@ class Kernel:
         err = (reply.get("err") or "").strip()
         if err:
             text = (text + "\n" if text else "") + err
-        return _truncate(text) or "(no output)"
+        secs = float(reply.get("secs") or 0.0)
+        out = _truncate(text) or "(no output)"
+        if secs > 45.0:
+            out += (
+                f"\n\n[perf note: this python step took {secs:.1f}s. "
+                "For independent API/database lookups or batch work, prefer `mpb.parallel({...})` or smaller batches.]"
+            )
+        return out
 
     def rebind(self, cwd: Path, session: str) -> bool:
         """Fast-claim a pre-warmed Python kernel for a specific conversation & cwd (< 5 ms)."""

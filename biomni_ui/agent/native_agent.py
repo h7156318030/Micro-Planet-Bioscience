@@ -213,7 +213,7 @@ def active_tools() -> list[dict[str, Any]]:
     (no picking step before the first move); BIOMNI_UI_EXTRA_TOOLS=1 adds search_literature, use_skill, find_tools and run_tool."""
     if os.environ.get("BIOMNI_UI_EXTRA_TOOLS", "0") == "1":
         return SEARCH_FUNCS + [t for t in ALL_TOOLS if t.get("name") != "r" or _r_on()]
-    keep = _CORE | {"find_tools", "run_tool"} | set(FAST_CONNECTOR_NAMES) | set(TOOLUNIVERSE_NAMES) | set(MEMORY_NAMES) | set(PAPER_NAMES) |(set(PAPERQA_NAMES) if _paperqa_on() else set()) | (set(MCP_NAMES) if _mcp_on() else set()) | (set(LIB_NAMES) if _libraries_on() else set()) | set(_device_names_on()) | ({"r"} if _r_on() else set()) | ({"use_skill", "find_skills"} if os.environ.get("BIOMNI_UI_SKILLS", "1") == "1" else set())  # find_tools / run_tool / fast_connectors: zero-code-gen cached lookups  # skills: a catalog in the prompt, a manual loaded on demand
+    keep = _CORE | {"find_tools", "run_tool", "author_user_extension"} | set(FAST_CONNECTOR_NAMES) | set(TOOLUNIVERSE_NAMES) | set(MEMORY_NAMES) | set(PAPER_NAMES) |(set(PAPERQA_NAMES) if _paperqa_on() else set()) | (set(MCP_NAMES) if _mcp_on() else set()) | (set(LIB_NAMES) if _libraries_on() else set()) | set(_device_names_on()) | ({"r"} if _r_on() else set()) | ({"use_skill", "find_skills"} if os.environ.get("BIOMNI_UI_SKILLS", "1") == "1" else set())  # find_tools / run_tool / fast_connectors: zero-code-gen cached lookups  # skills: a catalog in the prompt, a manual loaded on demand
     return _with_library_paths(SEARCH_FUNCS + [t for t in ALL_TOOLS if t.get("name") in keep])
 
 
@@ -250,6 +250,33 @@ SKILL_FIND_SPEC: dict[str, Any] = {
 }
 
 ALL_TOOLS.append(SKILL_FIND_SPEC)  # find_skills: offered with use_skill when skills are on
+
+AUTHOR_USER_EXT_SPEC: dict[str, Any] = {
+    "type": "function",
+    "name": "author_user_extension",
+    "description": (
+        "Author a reusable user-space Skill (Markdown run-book under ui_data/user_skills/) or "
+        "custom Python connector/helper (under ui_data/custom_tools/, AST-checked, sandbox-tested, "
+        "and hot-loaded as `mpb.custom.<name>`). Never modifies core app source code and persists across upgrades."
+    ),
+    "parameters": {
+        "type": "object",
+        "properties": {
+            "title": {"type": "string", "description": "Short human title in the user's language."},
+            "kind": {"type": "string", "enum": ["tool", "skill"], "description": "Extension type: 'tool' for Python helper or 'skill' for Markdown skill."},
+            "name": {"type": "string", "description": "Identifier (lowercase letters, digits, underscores for tools; hyphens allowed for skills)."},
+            "description": {"type": "string", "description": "One-line summary of what this extension does."},
+            "code": {"type": "string", "description": "Python module source (required when kind='tool')."},
+            "test_code": {"type": "string", "description": "Optional Python assertion snippet executed in an isolated sandbox before saving (kind='tool')."},
+            "body": {"type": "string", "description": "Markdown run-book body (required when kind='skill')."},
+            "when_to_use": {"type": "string", "description": "Optional trigger guidance (kind='skill')."},
+        },
+        "required": ["title", "kind", "name"],
+        "additionalProperties": False,
+    },
+}
+
+ALL_TOOLS.append(AUTHOR_USER_EXT_SPEC)
 
 ASK_USER_SPEC: dict[str, Any] = {
     "type": "function",
@@ -2772,6 +2799,35 @@ def _fast_connector_call(name: str, args: dict[str, Any], cwd: Path | None = Non
     return f"Unknown fast connector tool: {name}"
 
 
+_PLACEHOLDER_PATH_TOKENS = frozenset({"", "x", "xx", "none", "null", "skip", "n/a", "na", "placeholder", "dummy", "ignore"})
+
+
+def _is_placeholder_tool_call(name: str, args: dict[str, Any]) -> str | None:
+    """Detect dummy/placeholder tool invocations (e.g. `skip x`, `path="x"`, `pmids="00000000"`).
+
+    Returns a short skip reason string if the call should be skipped cleanly without
+    executing, failing, incrementing `invalid_streak`, or emitting a red error step.
+    """
+    n = str(name or "").strip()
+    title_low = str(args.get("title") or "").strip().lower()
+    if title_low.startswith(("skip ", "(ignore)", "ignore ")) or title_low in ("skip", "ignore", "(ignore)", "noop"):
+        return f"placeholder title {args.get('title')!r}"
+    if n == "pdf_section_read":
+        raw_path = str(args.get("path") or "").strip().lower()
+        if raw_path in _PLACEHOLDER_PATH_TOKENS:
+            return f"placeholder path {args.get('path')!r}"
+    if n == "paper_abstracts":
+        raw = args.get("pmids")
+        if isinstance(raw, list):
+            tokens = [str(x).strip().lower() for x in raw]
+        else:
+            tokens = [x.strip().lower() for x in re.split(r"[,;\s]+", str(raw or ""))]
+        meaningful = [t for t in tokens if t and t not in ("none", "null", "skip", "x", "n/a") and not re.fullmatch(r"0+", t)]
+        if not meaningful:
+            return f"placeholder pmids {args.get('pmids')!r}"
+    return None
+
+
 def _fetch_one(fc: dict[str, Any]) -> Any:
     """Do one lookup (no events, no shared state), for running several at once. Returns what the sequential step needs."""
     try:
@@ -2779,6 +2835,9 @@ def _fetch_one(fc: dict[str, Any]) -> Any:
     except ValueError:
         args = {}
     name = fc.get("name")
+    skip_reason = _is_placeholder_tool_call(str(name or ""), args if isinstance(args, dict) else {})
+    if skip_reason:
+        return f"[skipped placeholder call: {skip_reason}]"
     try:
         if name == "web_search":
             from biomni_ui import web
@@ -3787,6 +3846,11 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                 items.append({"type": "function_call_output", "call_id": fc.get("call_id"), "output": problems[str(fc.get("call_id"))]})
                 continue
             invalid_streak = 0
+            skip_reason = _is_placeholder_tool_call(str(fc.get("name") or ""), args if isinstance(args, dict) else {})
+            if skip_reason:
+                steps -= 1
+                items.append({"type": "function_call_output", "call_id": fc.get("call_id"), "output": f"[skipped placeholder call: {skip_reason}]"})
+                continue
             sig = call_signature(fc.get("name"), args)
             seen_calls[sig] = seen_calls.get(sig, 0) + 1
             if seen_calls[sig] >= 4 and fc.get("name") != "todo":  # the same call a fourth time gives the same result: going round in circles
@@ -3997,6 +4061,28 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                     query = str(args.get("query") or "")
                     emit({"type": "code", "language": "python", "code": (f"# {title}\n" if title else "") + f"search_literature({query!r})"})
                     result = ahead.get(str(fc.get("call_id"))) if str(fc.get("call_id")) in ahead else run_literature(query)
+                elif fc.get("name") == "author_user_extension":
+                    from biomni_ui.skills import self_author as _sa
+
+                    ext_kind = str(args.get("kind") or "tool").strip().lower()
+                    ext_name = str(args.get("name") or "").strip()
+                    emit({"type": "code", "language": "text", "code": (f"# {title}\n" if title else "") + f"author_user_extension(kind={ext_kind!r}, name={ext_name!r})"})
+                    if ext_kind == "skill":
+                        res = _sa.author_user_skill(
+                            ext_name,
+                            str(args.get("title") or ext_name),
+                            str(args.get("body") or ""),
+                            description=str(args.get("description") or ""),
+                            when_to_use=str(args.get("when_to_use") or ""),
+                        )
+                    else:
+                        res = _sa.author_custom_tool(
+                            ext_name,
+                            str(args.get("code") or ""),
+                            description=str(args.get("description") or ""),
+                            test_code=str(args.get("test_code") or ""),
+                        )
+                    result = json.dumps(res, ensure_ascii=False)
                 elif fc.get("name") == "find_tools":
                     from biomni_ui.tools import biomni_tools
 
