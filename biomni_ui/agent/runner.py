@@ -1389,6 +1389,10 @@ class Manager:
             note += plan_contract.final_note(plan_report, plan_contract.is_zh(task.prompt))
             if plan_contract.unmet(plan_report):
                 checks["plan"] = plan_contract.unmet(plan_report)
+        try:  # the files the answer names are the result: handed over here, with no extra model round and no answer taken back (agent/auto_deliver.py)
+            self._auto_deliver(task, answer)
+        except Exception as e:  # an extra: without it the panel falls back to its own rules
+            print(f"auto hand-over skipped: {type(e).__name__}: {e}")
         task.emit({"type": "answer", "text": answer + note, **({"checks": checks} if checks else {}), **({"quick": True} if direct else {})})
         task.emit({"type": "done"})
         if memory_on:  # the project's work log: what this task did, for later tasks in the project (no model call)
@@ -1399,6 +1403,17 @@ class Manager:
         if memory_on and roles.get("memory_auto", True):
             self._learn_later(task.prompt, answer, project_id, llm, task.id)
         return True
+
+    def _auto_deliver(self, task: Task, answer: str) -> None:
+        """When the task never handed files over itself (deliver_files), hand over the files its final answer names, once, before the answer is shown."""
+        from biomni_ui.agent import auto_deliver
+
+        if any(e.get("type") == "deliver" for e in task.events):
+            return
+        made = [{"name": a.get("name"), "path": a.get("path")} for e in task.events if e.get("type") == "observation" for a in (e.get("artifacts") or [])]
+        picked = auto_deliver.pick_results(answer, made)
+        if picked:
+            self._emit_step(task)({"type": "deliver", "files": picked, "auto": True})
 
     def _plan_check(self, task: Task, run_round, answer: str, items: list, steps: int, lane: str, call, model: str, judge_effort: str, work: Path) -> tuple:
         """The answer held against the plan the agent made (plan_contract.py): one short model call compares each planned step with the answer and the
@@ -1615,22 +1630,13 @@ class Manager:
         wm_block = project_wm.render_prompt_brief(project_id) if (memory_on and project_id) else ""
 
         kb_block = ""
-        if memory_on and task.prompt:
+        if memory_on and task.prompt and project_id:  # only items the user linked to THIS project; the whole library and other projects are never injected
             try:
                 from biomni_ui.store import hybrid_memory
 
-                hits = hybrid_memory.hybrid_search(
-                    task.prompt,
-                    note_items=[],
-                    include_superseded=False,
-                    limit=5,
-                )
-                kb_hits = [
-                    h for h in hits
-                    if h.get("source") == "kb" and (float(h.get("cosine") or 0.0) >= 0.08 or float(h.get("score") or 0.0) >= 0.25)
-                ]
+                kb_hits = hybrid_memory.project_kb_hits(task.prompt, project_id, limit=3)
                 if kb_hits:
-                    lines = ["## Relevant items from the knowledge base (use library_read with the id if you need full text)"]
+                    lines = ["## Items linked to this project that match the question (use library_read with the id if you need full text; ignore them if they do not help)"]
                     used = len(lines[0])
                     for h in kb_hits:
                         snippet = " ".join(str(h.get("snippet") or "").split())[:180]

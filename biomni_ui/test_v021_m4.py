@@ -276,15 +276,28 @@ class TestM4KnowledgeAndMemory(unittest.TestCase):
 
         mgr = object.__new__(runner.Manager)
         task = runner.Task(prompt="CAR-T potency assay IFN-gamma", conversation_id="c-recall")
+        item_id = f"file:{lib['id']}:car_t_sop.md"
+
+        # A quick task (no project) is never shown library items: the whole library is not injected into unrelated work.
         recalled = mgr._recall_for(task, project_id=None, memory_on=True, roles={})
-        self.assertIn(f"file:{lib['id']}:car_t_sop.md", recalled)
-        self.assertIn("always", recalled)
-        self.assertIn("## Relevant items from the knowledge base", recalled)
-        kb_section = recalled.split("## Relevant items from the knowledge base", 1)[1].split("\n\n")[0]
-        self.assertLessEqual(len("## Relevant items from the knowledge base" + kb_section), 1200)
+        self.assertNotIn(item_id, recalled)
+        self.assertNotIn("## Items linked to this project", recalled)
+        self.assertIn("always", recalled)  # the user's memory notes still reach it
+
+        # An item linked to ANOTHER project does not reach this project either.
+        kb.link(item_id, "project", "other-project")
+        self.assertNotIn(item_id, mgr._recall_for(task, project_id="p1", memory_on=True, roles={}))
+
+        # Linked to this project, it is shown, within the size bound.
+        kb.link(item_id, "project", "p1")
+        recalled = mgr._recall_for(task, project_id="p1", memory_on=True, roles={})
+        self.assertIn(item_id, recalled)
+        self.assertIn("## Items linked to this project", recalled)
+        kb_section = recalled.split("## Items linked to this project", 1)[1].split("\n\n")[0]
+        self.assertLessEqual(len("## Items linked to this project" + kb_section), 1300)
 
         # Disabled memory returns no KB supplement either
-        self.assertEqual(mgr._recall_for(task, project_id=None, memory_on=False, roles={}), "")
+        self.assertEqual(mgr._recall_for(task, project_id="p1", memory_on=False, roles={}), "")
 
         # _memory_call excludes superseded agent note
         mem_out = native_agent._memory_call({"query": "CAR-T potency"}, lambda _pid: True, earlier_tasks=False)

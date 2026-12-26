@@ -11,6 +11,8 @@ import uuid
 from pathlib import Path
 from typing import Any
 
+from biomni_ui.agent import auto_deliver  # whole-file-name matching of the files an answer names
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS conversations (
     id TEXT PRIMARY KEY, title TEXT NOT NULL, created REAL NOT NULL, updated REAL NOT NULL
@@ -558,7 +560,7 @@ class Store:
                     continue
                 seen.add(path)
                 name = str(a.get("name") or path)
-                mentioned = name.lower() in answers.get(r["task_id"], "").lower()
+                mentioned = auto_deliver.mentioned(answers.get(r["task_id"], ""), name)
                 if mentioned and name.lower() != "plan.md":
                     named_tasks.add(r["task_id"])
                 out.append({"name": name, "path": path, "kind": a.get("kind"), "size": a.get("size"),

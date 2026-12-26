@@ -35,9 +35,11 @@ export function namesAny(answer: string, files: { name: string; path: string }[]
   return files.some((f) => !PLAN_DOCUMENT.test(f.name) && !WORKING_FOLDER.test(f.path) && !outsideTasks(f.path) && mentionedIn(answer, f.name));
 }
 
-/** Whether the answer text names the file (by its name, whatever the case). */
+/** Whether the answer names the file: its whole name, delimited (`a.png` is not in `data.png`, `report.pdf` is not in `report.pdf.bak`). Same rule as agent/auto_deliver.py. */
 export function mentionedIn(answer: string, name: string): boolean {
-  return name.length > 0 && answer.toLowerCase().includes(name.toLowerCase());
+  if (!name || !answer) return false;
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  return new RegExp(`(?:^|[^\\w.\\-])${escaped}(?![\\w\\-])(?!\\.\\w)`, "i").test(answer);
 }
 
 export const ROLE_ORDER: ArtifactRole[] = ["final", "intermediate"];

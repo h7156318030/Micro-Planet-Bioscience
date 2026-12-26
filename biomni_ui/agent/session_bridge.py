@@ -13,6 +13,15 @@ from pathlib import Path
 from typing import Any
 
 
+def scope_notes(items: list[dict[str, Any]], project_id: str | None) -> list[dict[str, Any]]:
+    """Notes this scope may see: the user's global notes (no project) and the notes of this project, never another project's."""
+    pid = None if project_id in (None, "", "quick") else project_id
+    return [n for n in items if n.get("project_id") in (None, "") or (pid is not None and n.get("project_id") == pid)]
+
+
+_QUICK = "(c.project_id IS NULL OR c.project_id = '' OR c.project_id = 'quick')"  # the conversations that belong to no project
+
+
 def _load_recent_conversations(project_id: str | None = None, limit: int = 5) -> list[dict[str, Any]]:
     try:
         from biomni_ui.store import notes
@@ -25,19 +34,12 @@ def _load_recent_conversations(project_id: str | None = None, limit: int = 5) ->
                     "WHERE (origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id)) "
                     "AND project_id = ? ORDER BY updated DESC LIMIT ?",
                     (project_id, limit),
-                ).fetchall()
-                if not rows:
-                    rows = db.execute(
-                        "SELECT id, title, project_id, updated FROM conversations "
-                        "WHERE origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id) "
-                        "ORDER BY updated DESC LIMIT ?",
-                        (limit,),
-                    ).fetchall()
+                ).fetchall()  # a project with no conversation yet has none: it never borrows another project's
             else:
                 rows = db.execute(
-                    "SELECT id, title, project_id, updated FROM conversations "
-                    "WHERE origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = conversations.id) "
-                    "ORDER BY updated DESC LIMIT ?",
+                    "SELECT c.id, c.title, c.project_id, c.updated FROM conversations c "
+                    f"WHERE {_QUICK} AND (c.origin = '' OR EXISTS (SELECT 1 FROM tasks x WHERE x.conversation_id = c.id)) "
+                    "ORDER BY c.updated DESC LIMIT ?",
                     (limit,),
                 ).fetchall()
             return [
@@ -70,8 +72,9 @@ def _load_recent_artifacts(project_id: str | None = None, limit: int = 8) -> lis
                 ).fetchall()
             else:
                 rows = db.execute(
-                    "SELECT body FROM events WHERE body LIKE '%\"artifacts\"%' OR body LIKE '%\"files\"%' "
-                    "ORDER BY rowid DESC LIMIT 20"
+                    "SELECT e.body FROM events e JOIN tasks t ON t.id = e.task_id JOIN conversations c ON c.id = t.conversation_id "
+                    f"WHERE {_QUICK} AND (e.body LIKE '%\"artifacts\"%' OR e.body LIKE '%\"files\"%') "
+                    "ORDER BY e.rowid DESC LIMIT 20"
                 ).fetchall()
         finally:
             db.close()
@@ -113,7 +116,7 @@ def build_bridge_snapshot(
             from biomni_ui.store import hybrid_memory, notes
 
             active_notes = [
-                n for n in hybrid_memory.resolve_bitemporal_notes(notes.list_items()) if n["is_active"]
+                n for n in hybrid_memory.resolve_bitemporal_notes(scope_notes(notes.list_items(), norm_pid)) if n["is_active"]
             ][:8]
         except Exception:
             pass

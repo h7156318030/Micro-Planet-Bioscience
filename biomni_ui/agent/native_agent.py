@@ -3683,7 +3683,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                 pass
             if not said:
                 return "", items, steps
-            if offer_delivery and wrote_result and not delivered and not asked_delivery and not enough and not cancel():
+            if offer_delivery and wrote_result and not delivered and not asked_delivery and not enough and not cancel() and os.environ.get("BIOMNI_UI_DELIVER_NUDGE") == "1":  # off by default: the runner hands over the files the answer names (agent/auto_deliver.py); a reminder here took back an answer already written
                 asked_delivery = True
                 items.append({"type": "message", "role": "user", "content": [{"type": "input_text", "text": HINT_MARK + DELIVER_NUDGE}]})
                 continue

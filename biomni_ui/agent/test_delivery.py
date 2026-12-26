@@ -3,9 +3,11 @@
 from __future__ import annotations
 
 import json
+import os
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from biomni_ui.agent import native_agent as na
 
@@ -56,12 +58,21 @@ class WhatIsHandedOver(unittest.TestCase):
             return [fc("python", "c1", code="open('table.csv','w').write('a')")]
 
         turns = [write, [said("done")], [fc("deliver_files", "c2", files=["table.csv"])], [said("here it is")]]
-        events, asked, items = self.run_loop(turns, offer_delivery=True)
+        with mock.patch.dict(os.environ, {"BIOMNI_UI_DELIVER_NUDGE": "1"}):  # the reminder is opt-in now: the runner hands over the files the answer names
+            events, asked, items = self.run_loop(turns, offer_delivery=True)
         self.assertIn("deliver_files", asked[0][0])
         self.assertIn("call deliver_files", asked[2][1])
         handed = [e for e in events if e["type"] == "deliver"]
         self.assertEqual([Path(f).name for f in handed[0]["files"]], ["table.csv"])
         self.assertNotIn("call deliver_files", json.dumps(items, ensure_ascii=False))  # the reminder is not kept in the conversation
+
+    def test_by_default_a_finished_answer_is_never_sent_back_to_ask_for_the_files(self):
+        def write():
+            return [fc("python", "c1", code="open('table.csv','w').write('a')")]
+
+        events, asked, _ = self.run_loop([write, [said("done: table.csv")]], offer_delivery=True)
+        self.assertEqual(len(asked), 2)  # one round of work, one answer: no third round for a reminder
+        self.assertEqual([e for e in events if e["type"] == "deliver"], [])
 
     def test_without_the_offer_nothing_changes_and_sub_agents_never_get_it(self):
         events, asked, _ = self.run_loop([[said("done")]])

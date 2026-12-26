@@ -457,3 +457,27 @@ def hybrid_search(
             scored.append({**item, "score": score, "cosine": round(vec_score, 4)})
     scored.sort(key=lambda x: (-x["score"], x["source"]))
     return scored[:limit]
+
+
+def project_kb_hits(query: str, project_id: str | None, *, limit: int = 3, min_cosine: float = 0.30) -> list[dict[str, Any]]:
+    """Knowledge-base items a task may be shown: ONLY items the user linked to this project, and only when they really match the question.
+
+    The whole library is never injected into a task (that mixed other projects' papers and files into unrelated work); the agent reaches the rest
+    on purpose with its library tools. No project (a quick task) means no injection."""
+    if not project_id or project_id == "quick" or not (query or "").strip():
+        return []
+    from biomni_ui.store import kb
+
+    out: list[dict[str, Any]] = []
+    for h in hybrid_search(query, note_items=[], include_superseded=False, limit=max(limit * 6, 18)):
+        if h.get("source") != "kb" or float(h.get("cosine") or 0.0) < min_cosine:
+            continue
+        try:
+            linked = any(l.get("level") == "project" and l.get("ref_id") == project_id for l in kb.links_of(str(h.get("id") or "")))
+        except Exception:
+            linked = False
+        if linked:
+            out.append(h)
+            if len(out) >= limit:
+                break
+    return out
