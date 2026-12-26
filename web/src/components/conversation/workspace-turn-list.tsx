@@ -90,8 +90,9 @@ export function WorkspaceTurnList({
         const hasReview = turn.events.some((e) => e.type === "review");
         const sugg = turn.events.find((e) => e.type === "suggestions");
         const ask = turn.events.find((e) => e.type === "ask");
-        const turnLedger = buildLedger(turn.events);
-        const turnSources = observationTexts(turn.events, turn.prompt);
+        const priorAndCurrentEvents = shownTurns.slice(0, ti + 1).flatMap((tItem) => tItem.events);
+        const turnLedger = buildLedger(priorAndCurrentEvents);
+        const turnSources = shownTurns.slice(0, ti + 1).flatMap((tItem) => observationTexts(tItem.events, tItem.prompt));
         const live = turn.id === liveId;
         return (
           <div key={turn.id} id={`turn-${turn.id}`} className="space-y-5" data-turn={turn.id}>

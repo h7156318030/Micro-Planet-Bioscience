@@ -175,7 +175,8 @@ export function numberCitations(
       });
     }
     const ref = refs[n - 1];
-    const tip = (ref.title ?? ref.label).replace(/"/g, "'");
+    // Strip pipes, newlines, and quotes so a page title like "Enhertu | eMC SmPC" never breaks a Markdown table cell.
+    const tip = (ref.title ?? ref.label).replace(/[\r\n|]+/g, " ").replace(/"/g, "'").replace(/\s+/g, " ").trim();
     const safeHref = ref.href ? ref.href.replace(/\(/g, "%28").replace(/\)/g, "%29") : "";
     if (ref.verified) return `[\\[${n}\\]](${safeHref} "${tip}")`;
     if (ref.weak) return `[\\[${n}\\]](${safeHref} "${tip} (${tr("not in this run's tool output, but confirmed to exist")})")`;
@@ -225,6 +226,8 @@ export function numberCitations(
       });
     })
     .join("")
+    // unwrap stray square brackets around one or more citation markers (handling titles that contain parentheses)
+    .replace(/\[\s*((?:\[\\\[\d+\??\\\]\]\([^\s)]+(?:\s+"[^"]*")?\)(?:\s*[;；,，、]\s*)?)+)\s*\]/g, "$1")
     // tidy what is left around removed tokens: empty brackets and spaces before punctuation
     .replace(/[（(]\s*[;；,，]?\s*[)）]/g, "")
     .replace(/\s+([。，；.,;])/g, "$1")

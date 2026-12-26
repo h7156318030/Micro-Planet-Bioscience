@@ -180,15 +180,15 @@ def read_webpage(url: str, max_chars: int = 30000) -> str:
 
 _PDF_CACHE: dict[str, bytes] = {}
 MAX_PDF_BYTES = 18 * 1024 * 1024
-PDF_DOWNLOAD_SECONDS = 20
-PDF_SECONDS = 15
+PDF_DOWNLOAD_SECONDS = 12
+PDF_SECONDS = 12
 
 
 def _download_pdf(url: str) -> bytes:
     if url in _PDF_CACHE:
         return _PDF_CACHE[url]
     deadline = time.monotonic() + PDF_DOWNLOAD_SECONDS
-    r = requests.get(url, headers=UA, timeout=(10, 12), stream=True)
+    r = requests.get(url, headers=UA, timeout=(8, 10), stream=True)
     r.raise_for_status()
     data, size = [], 0
     for chunk in r.iter_content(256 * 1024):
