@@ -896,8 +896,36 @@ def update_download_installer():
         return {"started": False, "auto": updater.get_auto_state()}
     if not info.get("installer_url"):
         raise HTTPException(status_code=404, detail="No OS installer asset found on this release.")
-    threading.Thread(target=updater.download_installer, args=(info,), daemon=True, name="mpb-installer-dl").start()
-    return {"started": True, "auto": updater.get_auto_state()}
+    return updater.start_installer_download_async(info)
+
+
+@router.post("/api/update/pause-download")
+def update_pause_download():
+    from biomni_ui.core import updater
+
+    return {"ok": True, "auto": updater.pause_installer_download()}
+
+
+@router.post("/api/update/resume-download")
+def update_resume_download():
+    from biomni_ui.core import updater
+
+    info = updater.status().get("last_check")
+    if not info or not info.get("installer_url"):
+        try:
+            info = updater.check()
+        except Exception as e:
+            raise HTTPException(status_code=502, detail=str(e)[:200]) from e
+    if not info.get("installer_url"):
+        raise HTTPException(status_code=404, detail="No OS installer asset found on this release.")
+    return updater.start_installer_download_async(info)
+
+
+@router.post("/api/update/cancel-download")
+def update_cancel_download():
+    from biomni_ui.core import updater
+
+    return {"ok": True, "auto": updater.cancel_installer_download()}
 
 
 @router.post("/api/update/install-and-restart")
@@ -912,6 +940,14 @@ def update_install_and_restart(body: UpdateApplyIn):
         raise HTTPException(status_code=409, detail=str(e)) from e
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/api/app/restart")
+def app_restart_now():
+    """Flush SQLite WAL and restart the desktop application cleanly."""
+    from biomni_ui.core import updater
+
+    return updater.restart_app()
 
 
 @router.get("/api/grants")

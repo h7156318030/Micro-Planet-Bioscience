@@ -761,10 +761,13 @@ export type Prefs = {
   notify?: { done: boolean; failed: boolean };  // desktop notices for finished and failed tasks (Settings → Notifications)
   history_keep?: "forever" | "30" | "60" | "90";  // S6-3: older tasks are archived after this many days (never deleted)
   action_tier?: "manual" | "auto" | "full" | "system";  // T19 + v0.2.0 OS System Operator tier
+  close_action?: "ask" | "tray" | "quit";  // desktop window close behavior: ask every time, minimize to system tray, or quit completely
 };
 export type PrefsView = { profile: Profile; prefs: Prefs; areas: string[] };
 export const getPrefs = () => get<PrefsView>("/api/prefs");
 export const setUiLang = (ui_lang: "en" | "zh") => send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { ui_lang } });
+export const setCloseAction = (close_action: "ask" | "tray" | "quit") =>
+  send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { close_action } });
 /** Switch the proactive agent on or off: the only field this sends, and the rest of the preferences are kept. */
 export const setProactive = (on: boolean) => send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { proactive: on } });
 
@@ -913,7 +916,7 @@ export type UpdateInfo = {
   installer_name?: string; installer_url?: string; installer_size?: number; installer_sha256_url?: string;
 };
 export type AutoUpdateState = {
-  phase: "idle" | "checking" | "available" | "downloading" | "ready_to_install" | "installing" | "up_to_date" | "error";
+  phase: "idle" | "checking" | "available" | "downloading" | "paused" | "ready_to_install" | "installing" | "up_to_date" | "error";
   current: string;
   latest: string;
   name: string;
@@ -926,6 +929,10 @@ export type AutoUpdateState = {
   downloaded_bytes: number;
   total_bytes: number;
   percent: number;
+  speed_bps?: number;
+  eta_seconds?: number | null;
+  resumable?: boolean;
+  retries?: number;
   checked_at: number | null;
   last_backup: { name: string; bytes: number; files_count: number; created_at: number } | null;
   error: string;
@@ -946,9 +953,16 @@ export const saveUpdatePrefs = (prefs: { auto_check?: boolean; auto_download?: b
 export const updateBackupNow = () =>
   send<{ ok: boolean; backup: { name: string; bytes: number; files_count: number } }>("POST", "/api/update/backup");
 export const updateDownloadInstaller = () =>
-  send<{ started: boolean; auto: AutoUpdateState }>("POST", "/api/update/download-installer");
+  send<{ started: boolean; already_running?: boolean; auto: AutoUpdateState }>("POST", "/api/update/download-installer");
+export const updatePauseDownload = () =>
+  send<{ ok: boolean; auto: AutoUpdateState }>("POST", "/api/update/pause-download");
+export const updateResumeDownload = () =>
+  send<{ started: boolean; already_running?: boolean; auto: AutoUpdateState }>("POST", "/api/update/resume-download");
+export const updateCancelDownload = () =>
+  send<{ ok: boolean; auto: AutoUpdateState }>("POST", "/api/update/cancel-download");
 export const updateInstallAndRestart = () =>
   send<{ ok: boolean; mode: string; installer: string; backup: { name: string } }>("POST", "/api/update/install-and-restart", { confirm: true });
+export const restartApp = () => send<{ ok: boolean; mode: string }>("POST", "/api/app/restart");
 export const updateCheck = () => send<UpdateInfo>("POST", "/api/update/check");
 export const updateDownload = () => send<{ version: string; staged: string; downloaded: { verified: boolean; bytes: number } }>("POST", "/api/update/download");
 export const updateApply = (acceptUnverified: boolean) =>

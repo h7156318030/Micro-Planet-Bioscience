@@ -107,13 +107,13 @@ function Fold({
   tone?: keyof typeof TAG_STYLE;
 }) {
   return (
-    <details open={open} className={`group rounded-lg border bg-card ${tone === "error" ? "border-warn" : "border-line"}`}>
-      <summary className="cursor-pointer select-none break-words px-3 py-2 text-sm text-soft marker:content-none [overflow-wrap:anywhere]">
+    <details open={open} className={`group rounded-xl border bg-card shadow-xs ${tone === "error" ? "border-warn/70" : "border-line"}`}>
+      <summary className="cursor-pointer select-none break-words px-3.5 py-2 text-[13px] text-soft marker:content-none [overflow-wrap:anywhere] hover:text-ink">
         <span className="mr-2 inline-block text-xs transition-transform group-open:rotate-90">▸</span>
-        {tag && <span className={`mr-2 rounded px-1.5 py-0.5 text-xs ${TAG_STYLE[tone]}`}>{tag}</span>}
+        {tag && <span className={`mr-2 rounded-md px-1.5 py-0.5 text-[11px] font-medium ${TAG_STYLE[tone]}`}>{tag}</span>}
         {title}
       </summary>
-      <div className="border-t border-line px-3 py-2">{children}</div>
+      <div className="border-t border-line/80 px-3.5 py-2.5">{children}</div>
     </details>
   );
 }
@@ -207,7 +207,7 @@ export function ProcessGroup({ items, live, children }: { items: AgentEvent[]; l
         type="button"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}
-        className="inline-flex max-w-full cursor-pointer select-none items-center gap-1.5 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink"
+        className="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1.5 text-[12.5px] text-soft shadow-xs transition-colors hover:border-accent/50 hover:bg-panel hover:text-ink"
       >
         {live ? (
           <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />

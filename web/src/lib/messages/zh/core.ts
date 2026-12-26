@@ -397,6 +397,7 @@ export const core: Record<string, string> = {
   "Fully automatic": "全自动",
   "The model plans, judges and runs by itself, with no questions": "模型自己规划、判决并执行，不提问",
   "Working late": "夜深了",
+  "Bridge": "会话桥接",
   "Good morning": "上午好",
   "Good afternoon": "下午好",
   "Good evening": "晚上好",

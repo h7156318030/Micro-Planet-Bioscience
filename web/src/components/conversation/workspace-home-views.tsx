@@ -84,19 +84,21 @@ export function WorkspaceHomeViews({
         </div>
       )}
       {homeMode === "chat" && !sending && (
-        <div className="pt-12 text-center">
-          <svg width="44" height="44" viewBox="0 0 28 28" aria-hidden="true" className="mx-auto mb-5 text-accent">
-            <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-            <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-            <circle cx="14" cy="14" r="1.9" fill="currentColor" />
-          </svg>
-          <h2 className="font-serif text-3xl font-semibold tracking-tight">{t("{greeting}, what would you like to research today?", { greeting: t(hello) })}</h2>
-          <p className="mx-auto mt-2 max-w-md text-sm text-soft">{t("The agent first lists a plan, then queries databases and runs code step by step, and finally gives an answer with sources.")}</p>
-          <div className="mt-4 flex flex-wrap justify-center gap-2">
+        <div className="mx-auto max-w-2xl pt-12 text-center">
+          <div className="mx-auto mb-5 inline-flex size-12 items-center justify-center rounded-2xl border border-accent/20 bg-accent-soft/70 text-accent shadow-xs">
+            <svg width="26" height="26" viewBox="0 0 28 28" aria-hidden="true">
+              <circle cx="14" cy="14" r="12.5" fill="none" stroke="currentColor" strokeWidth="1.6" />
+              <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" />
+              <circle cx="14" cy="14" r="2" fill="currentColor" />
+            </svg>
+          </div>
+          <h2 className="font-serif text-[28px] font-semibold tracking-tight text-ink sm:text-[32px]">{t("{greeting}, what would you like to research today?", { greeting: t(hello) })}</h2>
+          <p className="mx-auto mt-2.5 max-w-lg text-[14.5px] leading-relaxed text-soft">{t("The agent first lists a plan, then queries databases and runs code step by step, and finally gives an answer with sources.")}</p>
+          <div className="mt-5 flex flex-wrap justify-center gap-2.5">
             <button
               type="button"
               onClick={() => setRecipesOpen(true)}
-              className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink hover:border-accent"
+              className="rounded-full border border-line bg-card px-4 py-2 text-xs font-medium text-ink shadow-xs hover:border-accent/60 hover:bg-accent-soft/40 hover:text-accent"
             >
               ✦ {t("Deterministic Scientific Recipes")} (/recipe)
             </button>
@@ -106,7 +108,7 @@ export function WorkspaceHomeViews({
                 setPrompt("/debate ");
                 input.current?.focus();
               }}
-              className="rounded-lg border border-line bg-card px-3 py-1.5 text-xs text-ink hover:border-accent"
+              className="rounded-full border border-line bg-card px-4 py-2 text-xs font-medium text-ink shadow-xs hover:border-accent/60 hover:bg-accent-soft/40 hover:text-accent"
             >
               ⚖ {t("Adversarial red-team hypothesis debate & scorecard")} (/debate)
             </button>

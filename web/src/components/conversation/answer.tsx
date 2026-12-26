@@ -54,7 +54,7 @@ function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: s
               <button
                 type="button"
                 onClick={() => (open ? open(a) : window.open(fileUrl(a.path), "_blank", "noopener"))}
-                className="block w-full overflow-hidden rounded-md border border-line bg-white hover:border-accent"
+                className="block w-full overflow-hidden rounded-xl border border-line bg-card shadow-xs transition-all hover:border-accent/70 hover:shadow-md"
               >
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img src={fileUrl(a.path)} alt={a.name} loading="lazy" className="aspect-[4/3] w-full object-contain" />
@@ -117,16 +117,16 @@ function CitationChip({ href, refItem, meta }: { href: string; refItem?: Referen
   const title = meta?.title || refItem?.title || refItem?.label || href;
   const byline = [meta?.authors, meta?.journal, meta?.year].filter(Boolean).join(" · ");
   return (
-    <span className="group/cite relative mx-0.5 inline-block align-baseline">
+    <span className="group/cite relative mx-[1px] inline-block align-baseline">
       <a
         href={href}
         target="_blank"
         rel="noreferrer"
-        className="inline-block max-w-[16rem] truncate rounded-full border border-line bg-card px-2 py-px align-middle text-xs leading-[1.35] text-soft no-underline hover:border-accent hover:text-ink"
+        className="inline-block max-w-[16rem] truncate rounded-full border border-line/90 bg-panel px-2.5 py-0.5 align-middle text-[11.5px] font-medium leading-[1.35] text-ink-2 no-underline transition-colors hover:border-accent/60 hover:bg-accent-soft hover:text-accent"
       >
         {chipLabel(href, refItem)}
       </a>
-      <span className="pointer-events-none invisible absolute bottom-full left-0 z-30 w-80 max-w-[80vw] rounded-lg border border-line bg-card p-3 pb-3 text-left text-xs font-normal leading-snug text-ink opacity-0 shadow-xl transition-opacity before:absolute before:inset-x-0 before:-bottom-2 before:h-2 before:content-[''] group-hover/cite:pointer-events-auto group-hover/cite:visible group-hover/cite:opacity-100 mb-1">
+      <span className="pointer-events-none invisible absolute bottom-full left-0 z-30 w-80 max-w-[80vw] rounded-xl border border-line bg-card p-3.5 text-left text-xs font-normal leading-snug text-ink opacity-0 shadow-xl transition-opacity before:absolute before:inset-x-0 before:-bottom-2 before:h-2 before:content-[''] group-hover/cite:pointer-events-auto group-hover/cite:visible group-hover/cite:opacity-100 mb-1.5">
         <span className="mb-1 block text-xs text-soft">
           {t("Source")}
           {refItem?.weak ? t(" · not in this run's tool output") : ""}

@@ -94,10 +94,10 @@ export function WorkspaceTurnList({
         const turnSources = observationTexts(turn.events, turn.prompt);
         const live = turn.id === liveId;
         return (
-          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-3" data-turn={turn.id}>
-            <div className="group ml-auto max-w-[85%]">
+          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-4" data-turn={turn.id}>
+            <div className="group ml-auto max-w-[82%]">
               {editing?.id === turn.id ? (
-                <div className="rounded-2xl rounded-br-sm bg-accent-soft p-2.5">
+                <div className="rounded-2xl rounded-br-md border border-line bg-user-bubble p-3 shadow-xs">
                   <textarea
                     value={editing.text}
                     onChange={(e) => setEditing({ id: turn.id, text: e.target.value })}
@@ -114,14 +114,14 @@ export function WorkspaceTurnList({
                       type="button"
                       disabled={!editing.text.trim()}
                       onClick={() => resendEdited(turn.id, editing.text)}
-                      className="rounded-md bg-accent px-3 py-1 text-white disabled:opacity-40 dark:text-black"
+                      className="rounded-lg bg-accent px-3 py-1 text-xs font-medium text-on-accent disabled:opacity-40"
                     >
                       {t("Send edited question")}
                     </button>
                   </div>
                 </div>
               ) : (
-                <div data-prompt className="rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap select-text">
+                <div data-prompt className="rounded-2xl rounded-br-md border border-line/70 bg-user-bubble px-4 py-2.5 text-[15px] leading-[1.68] text-ink whitespace-pre-wrap select-text shadow-xs">
                   {turn.prompt}
                 </div>
               )}
@@ -270,7 +270,7 @@ export function WorkspaceTurnList({
         );
       })}
       {sending && !draft && (
-        <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap">{sending}</div>
+        <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md border border-line/70 bg-user-bubble px-4 py-2.5 text-[15px] leading-[1.68] text-ink whitespace-pre-wrap shadow-xs">{sending}</div>
       )}
       {(drafting || sending) && !draft && (
         <p role="status" className="flex items-center gap-2 text-sm text-soft">
@@ -280,7 +280,7 @@ export function WorkspaceTurnList({
       )}
       {draft && (
         <>
-          <div className="ml-auto max-w-[85%] rounded-2xl rounded-br-sm bg-accent-soft px-4 py-2.5 whitespace-pre-wrap">
+          <div className="ml-auto max-w-[82%] rounded-2xl rounded-br-md border border-line/70 bg-user-bubble px-4 py-2.5 text-[15px] leading-[1.68] text-ink whitespace-pre-wrap shadow-xs">
             {draft.prompt}
           </div>
           <PlanDraft

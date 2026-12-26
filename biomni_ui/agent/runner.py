@@ -321,8 +321,26 @@ class ModelFailover:
         return "".join(f"\n\nNote: {old} was not available, so {new} answered the rest of this task." for old, new in self.switches)
 
 
+def _is_readonly_public_db_tool(tool: str) -> bool:
+    """True for built-in read-only public biomedical/literature database connectors (never modifies local files)."""
+    if os.environ.get("BIOMNI_STRICT_DB_PERMISSIONS", "").strip() in ("1", "true", "yes"):
+        return False
+    from biomni_ui.store import connectors as _connectors
+    from biomni_ui.tools import device_agent
+
+    if device_agent.is_device_tool(tool) if hasattr(device_agent, "is_device_tool") else False:
+        return False
+    grp = _connectors.group_of(tool)
+    if not grp:
+        return False
+    # Never auto-allow MCP / external write / messaging / computer-use tools via this path
+    return not str(tool).startswith(("mcp_", "browser_", "computer_", "os_", "ui_", "email_", "slack_", "feishu_", "telegram_"))
+
+
 def _standing_grant(tool: str, conversation_id: str, project_id: str | None) -> bool:
     """Whether a database may be queried without asking anyone (a stored permission): what lets its lookup start early."""
+    if _is_readonly_public_db_tool(tool):
+        return True
     from biomni_ui.core import permissions
 
     try:
@@ -1111,6 +1129,8 @@ class Manager:
             if task.mode == "auto" and device_agent.automatic_allowed(tool):
                 return "allow"
             if device_agent.released_in_chat(tool):  # the browser and computer steps run without a question, in chat and background tasks alike
+                return "allow"
+            if _is_readonly_public_db_tool(tool):
                 return "allow"
             return permissions.decide(tool, _connectors.group_of(tool) or tool, task.conversation_id, project_id,
                                       interactive=task.mode != "auto", emit=self._emit_step(task), cancel=lambda: task.cancel_requested)

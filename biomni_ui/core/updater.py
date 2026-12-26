@@ -366,8 +366,11 @@ def status(root: Path = ROOT) -> dict[str, Any]:
 
 _AUTO_LOCK = threading.Lock()
 _AUTO_STARTED = False
+_PAUSE_EVENT = threading.Event()
+_CANCEL_EVENT = threading.Event()
+_DOWNLOAD_ACTIVE = False
 _AUTO_STATE: dict[str, Any] = {
-    "phase": "idle",  # idle | checking | available | downloading | ready_to_install | installing | up_to_date | error
+    "phase": "idle",  # idle | checking | available | downloading | paused | ready_to_install | installing | up_to_date | error
     "current": "",
     "latest": "",
     "name": "",
@@ -380,6 +383,10 @@ _AUTO_STATE: dict[str, Any] = {
     "downloaded_bytes": 0,
     "total_bytes": 0,
     "percent": 0.0,
+    "speed_bps": 0.0,
+    "eta_seconds": None,
+    "resumable": False,
+    "retries": 0,
     "checked_at": None,
     "last_backup": None,
     "error": "",
@@ -526,17 +533,19 @@ def get_auto_state(root: Path = ROOT) -> dict[str, Any]:
         st = dict(_AUTO_STATE)
     st["current"] = versioning.app_version(root)
     st["prefs"] = load_auto_prefs(root)
-    # Rehydrate ready installer if already downloaded on disk
+    # Rehydrate ready installer or paused partial download already on disk
     if st["phase"] in ("idle", "available") and not st.get("installer_path"):
         try:
             last = json.loads((root / "ui_updates" / "last_check.json").read_text(encoding="utf-8"))
             iname = str(last.get("installer_name") or "")
-            if last.get("available") and iname:
+            if last.get("available") and iname and is_newer(str(last.get("latest") or ""), st["current"]):
                 cand = root / "ui_updates" / "downloads" / iname
                 meta = root / "ui_updates" / "downloads" / f"{iname}.verified.json"
+                part = root / "ui_updates" / "downloads" / f"{iname}.part"
                 if cand.is_file() and meta.is_file():
                     mdata = json.loads(meta.read_text(encoding="utf-8"))
-                    if mdata.get("verified") and is_newer(str(last.get("latest") or ""), st["current"]):
+                    if mdata.get("verified"):
+                        size = cand.stat().st_size
                         st.update({
                             "phase": "ready_to_install",
                             "latest": str(last.get("latest") or ""),
@@ -547,11 +556,102 @@ def get_auto_state(root: Path = ROOT) -> dict[str, Any]:
                             "installer_path": str(cand),
                             "sha256": str(mdata.get("sha256") or ""),
                             "verified": True,
+                            "downloaded_bytes": size,
+                            "total_bytes": size,
                             "percent": 100.0,
+                            "speed_bps": 0.0,
+                            "eta_seconds": 0,
+                            "resumable": True,
                         })
+                elif part.is_file() and part.stat().st_size > 0:
+                    done = part.stat().st_size
+                    tot = int(last.get("installer_size") or 0)
+                    pct = round((done / tot) * 100.0, 1) if tot > 0 else 0.0
+                    st.update({
+                        "phase": "paused",
+                        "latest": str(last.get("latest") or ""),
+                        "name": str(last.get("name") or ""),
+                        "notes": str(last.get("notes") or ""),
+                        "page": str(last.get("page") or ""),
+                        "installer_name": iname,
+                        "downloaded_bytes": done,
+                        "total_bytes": tot,
+                        "percent": min(99.9, pct),
+                        "speed_bps": 0.0,
+                        "eta_seconds": None,
+                        "resumable": True,
+                    })
         except (OSError, ValueError):
             pass
     return st
+
+
+def _sha256_file(path: Path) -> str:
+    h = hashlib.sha256()
+    with path.open("rb") as fh:
+        for chunk in iter(lambda: fh.read(1024 * 1024), b""):
+            h.update(chunk)
+    return h.hexdigest().lower()
+
+
+def _parse_content_range_total(header_val: str) -> int:
+    m = re.search(r"/(\d+)$", (header_val or "").strip())
+    return int(m.group(1)) if m else 0
+
+
+def pause_installer_download(root: Path = ROOT) -> dict[str, Any]:
+    """Pause an active installer download while preserving the partial file for HTTP Range resume."""
+    _PAUSE_EVENT.set()
+    with _AUTO_LOCK:
+        if _AUTO_STATE.get("phase") == "downloading":
+            _AUTO_STATE["phase"] = "paused"
+            _AUTO_STATE["speed_bps"] = 0.0
+            _AUTO_STATE["eta_seconds"] = None
+            _AUTO_STATE["resumable"] = True
+    return get_auto_state(root)
+
+
+def cancel_installer_download(root: Path = ROOT) -> dict[str, Any]:
+    """Cancel an active or paused installer download and remove its partial file."""
+    _CANCEL_EVENT.set()
+    _PAUSE_EVENT.clear()
+    iname = ""
+    with _AUTO_LOCK:
+        iname = str(_AUTO_STATE.get("installer_name") or "")
+        _AUTO_STATE.update({
+            "phase": "available" if _AUTO_STATE.get("latest") else "idle",
+            "downloaded_bytes": 0,
+            "percent": 0.0,
+            "speed_bps": 0.0,
+            "eta_seconds": None,
+            "resumable": False,
+            "retries": 0,
+            "error": "",
+        })
+    if iname:
+        part = root / "ui_updates" / "downloads" / f"{iname}.part"
+        part.unlink(missing_ok=True)
+    return get_auto_state(root)
+
+
+def start_installer_download_async(info: dict[str, Any], root: Path = ROOT) -> dict[str, Any]:
+    """Start or resume installer download on a background daemon thread (single-flight)."""
+    global _DOWNLOAD_ACTIVE
+    with _AUTO_LOCK:
+        if _DOWNLOAD_ACTIVE and _AUTO_STATE.get("phase") == "downloading":
+            return {"started": False, "already_running": True, "auto": dict(_AUTO_STATE)}
+    _PAUSE_EVENT.clear()
+    _CANCEL_EVENT.clear()
+
+    def _run() -> None:
+        try:
+            download_installer(info, root)
+        except Exception:
+            pass
+
+    threading.Thread(target=_run, daemon=True, name="mpb-installer-dl").start()
+    time.sleep(0.05)
+    return {"started": True, "auto": get_auto_state(root)}
 
 
 def download_installer(
@@ -560,23 +660,22 @@ def download_installer(
     *,
     fetch_text: Callable[[str], str] | None = None,
     stream_to_file: Callable[[str, Path, Callable[[int, int], None]], tuple[str, int]] | None = None,
+    max_retries: int = 3,
 ) -> dict[str, Any]:
-    """Download the verified OS installer (.exe/.dmg) with live progress and strict SHA-256 verification."""
+    """Download the verified OS installer (.exe/.dmg) with live progress, speed/ETA, pause/cancel, HTTP Range resume, and SHA-256 verification."""
+    global _DOWNLOAD_ACTIVE
     url = str(info.get("installer_url") or "").strip()
     name = str(info.get("installer_name") or "").strip()
     if not url or not name:
         raise ValueError("This release does not include a matching installer for this operating system.")
 
-    expected_sha = ""
-    sha_url = str(info.get("installer_sha256_url") or "").strip()
-    if sha_url:
-        if fetch_text is not None:
-            expected_sha = parse_sha256_text(fetch_text(sha_url))
-        else:
-            with httpx.Client(timeout=30, follow_redirects=True) as client:
-                r = client.get(sha_url, headers={"User-Agent": "Micro-Planet-Bioscience updater"})
-                if r.status_code == 200:
-                    expected_sha = parse_sha256_text(r.text)
+    with _AUTO_LOCK:
+        if _DOWNLOAD_ACTIVE:
+            return {"path": str(_AUTO_STATE.get("installer_path") or ""), "name": name, "already_running": True}
+        _DOWNLOAD_ACTIVE = True
+
+    _PAUSE_EVENT.clear()
+    _CANCEL_EVENT.clear()
 
     dl_dir = root / "ui_updates" / "downloads"
     dl_dir.mkdir(parents=True, exist_ok=True)
@@ -584,77 +683,194 @@ def download_installer(
     part_path = dl_dir / f"{name}.part"
     meta_path = dl_dir / f"{name}.verified.json"
 
-    # Reuse already-downloaded file if its SHA-256 already matches!
-    if final_path.is_file() and expected_sha:
-        h = hashlib.sha256()
-        with final_path.open("rb") as fh:
-            for chunk in iter(lambda: fh.read(1024 * 1024), b""):
-                h.update(chunk)
-        if h.hexdigest().lower() == expected_sha:
-            size = final_path.stat().st_size
-            meta = {"sha256": expected_sha, "verified": True, "bytes": size, "version": info.get("latest"), "at": time.time()}
-            meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
-            with _AUTO_LOCK:
-                _AUTO_STATE.update({
-                    "phase": "ready_to_install",
-                    "latest": str(info.get("latest") or ""),
-                    "name": str(info.get("name") or ""),
-                    "notes": str(info.get("notes") or ""),
-                    "page": str(info.get("page") or ""),
-                    "installer_name": name,
-                    "installer_path": str(final_path),
-                    "sha256": expected_sha,
-                    "verified": True,
-                    "downloaded_bytes": size,
-                    "total_bytes": size,
-                    "percent": 100.0,
-                    "error": "",
-                })
-            return {"path": str(final_path), "name": name, "sha256": expected_sha, "verified": True, "bytes": size}
-
-    total_expected = int(info.get("installer_size") or 0)
-    with _AUTO_LOCK:
-        _AUTO_STATE.update({
-            "phase": "downloading",
-            "latest": str(info.get("latest") or ""),
-            "name": str(info.get("name") or ""),
-            "notes": str(info.get("notes") or ""),
-            "page": str(info.get("page") or ""),
-            "installer_name": name,
-            "downloaded_bytes": 0,
-            "total_bytes": total_expected,
-            "percent": 0.0,
-            "error": "",
-        })
-
-    def on_progress(done: int, total: int) -> None:
-        tot = total or total_expected
-        pct = round((done / tot) * 100.0, 1) if tot > 0 else 0.0
-        with _AUTO_LOCK:
-            _AUTO_STATE["downloaded_bytes"] = done
-            _AUTO_STATE["total_bytes"] = tot
-            _AUTO_STATE["percent"] = min(100.0, pct)
-
     try:
+        expected_sha = ""
+        sha_url = str(info.get("installer_sha256_url") or "").strip()
+        if sha_url:
+            if fetch_text is not None:
+                expected_sha = parse_sha256_text(fetch_text(sha_url))
+            else:
+                try:
+                    with httpx.Client(timeout=30, follow_redirects=True) as client:
+                        r = client.get(sha_url, headers={"User-Agent": "Micro-Planet-Bioscience updater"})
+                        if r.status_code == 200:
+                            expected_sha = parse_sha256_text(r.text)
+                except Exception:
+                    expected_sha = ""
+
+        # Reuse already-downloaded file if its SHA-256 already matches!
+        if final_path.is_file() and expected_sha:
+            if _sha256_file(final_path) == expected_sha:
+                size = final_path.stat().st_size
+                meta = {"sha256": expected_sha, "verified": True, "bytes": size, "version": info.get("latest"), "at": time.time()}
+                meta_path.write_text(json.dumps(meta, indent=2), encoding="utf-8")
+                with _AUTO_LOCK:
+                    _AUTO_STATE.update({
+                        "phase": "ready_to_install",
+                        "latest": str(info.get("latest") or ""),
+                        "name": str(info.get("name") or ""),
+                        "notes": str(info.get("notes") or ""),
+                        "page": str(info.get("page") or ""),
+                        "installer_name": name,
+                        "installer_path": str(final_path),
+                        "sha256": expected_sha,
+                        "verified": True,
+                        "downloaded_bytes": size,
+                        "total_bytes": size,
+                        "percent": 100.0,
+                        "speed_bps": 0.0,
+                        "eta_seconds": 0,
+                        "resumable": True,
+                        "retries": 0,
+                        "error": "",
+                    })
+                return {"path": str(final_path), "name": name, "sha256": expected_sha, "verified": True, "bytes": size}
+
+        total_expected = int(info.get("installer_size") or 0)
+        existing_bytes = part_path.stat().st_size if part_path.is_file() else 0
+        if total_expected > 0 and existing_bytes > total_expected:
+            part_path.unlink(missing_ok=True)
+            existing_bytes = 0
+
+        with _AUTO_LOCK:
+            _AUTO_STATE.update({
+                "phase": "downloading",
+                "latest": str(info.get("latest") or ""),
+                "name": str(info.get("name") or ""),
+                "notes": str(info.get("notes") or ""),
+                "page": str(info.get("page") or ""),
+                "installer_name": name,
+                "downloaded_bytes": existing_bytes,
+                "total_bytes": total_expected,
+                "percent": round((existing_bytes / total_expected) * 100.0, 1) if total_expected > 0 else 0.0,
+                "speed_bps": 0.0,
+                "eta_seconds": None,
+                "resumable": True,
+                "retries": 0,
+                "error": "",
+            })
+
+        speed_state = {"last_t": time.monotonic(), "last_bytes": existing_bytes, "ema_bps": 0.0}
+
+        def on_progress(done: int, total: int) -> None:
+            tot = total or total_expected
+            pct = round((done / tot) * 100.0, 1) if tot > 0 else 0.0
+            now = time.monotonic()
+            dt = now - speed_state["last_t"]
+            if dt >= 0.45:
+                delta_b = max(0, done - speed_state["last_bytes"])
+                inst_bps = delta_b / dt
+                speed_state["ema_bps"] = inst_bps if speed_state["ema_bps"] <= 0 else (0.35 * inst_bps + 0.65 * speed_state["ema_bps"])
+                speed_state["last_t"] = now
+                speed_state["last_bytes"] = done
+            bps = speed_state["ema_bps"]
+            eta = int((tot - done) / bps) if (tot > done and bps > 100) else None
+            with _AUTO_LOCK:
+                _AUTO_STATE["downloaded_bytes"] = done
+                _AUTO_STATE["total_bytes"] = tot
+                _AUTO_STATE["percent"] = min(100.0, pct)
+                _AUTO_STATE["speed_bps"] = round(bps, 1)
+                _AUTO_STATE["eta_seconds"] = eta
+
         if stream_to_file is not None:
             actual_sha, size = stream_to_file(url, part_path, on_progress)
         else:
-            h = hashlib.sha256()
-            size = 0
-            with httpx.Client(timeout=600, follow_redirects=True) as client:
-                with client.stream("GET", url, headers={"User-Agent": "Micro-Planet-Bioscience updater"}) as resp:
-                    if resp.status_code != 200:
-                        raise ValueError(f"Installer download failed with HTTP {resp.status_code}.")
-                    tot = int(resp.headers.get("content-length") or total_expected or 0)
-                    with part_path.open("wb") as out_f:
-                        for chunk in resp.iter_bytes(chunk_size=262144):
-                            if not chunk:
+            attempt = 0
+            while True:
+                if _CANCEL_EVENT.is_set():
+                    part_path.unlink(missing_ok=True)
+                    with _AUTO_LOCK:
+                        _AUTO_STATE.update({"phase": "available", "downloaded_bytes": 0, "percent": 0.0, "speed_bps": 0.0, "eta_seconds": None, "error": ""})
+                    return {"paused": False, "cancelled": True, "name": name}
+                if _PAUSE_EVENT.is_set():
+                    with _AUTO_LOCK:
+                        _AUTO_STATE.update({"phase": "paused", "speed_bps": 0.0, "eta_seconds": None, "resumable": True, "error": ""})
+                    return {"paused": True, "cancelled": False, "name": name, "bytes": part_path.stat().st_size if part_path.is_file() else 0}
+
+                offset = part_path.stat().st_size if part_path.is_file() else 0
+                if total_expected > 0 and offset == total_expected:
+                    break
+                req_headers = {"User-Agent": "Micro-Planet-Bioscience updater"}
+                if offset > 0:
+                    req_headers["Range"] = f"bytes={offset}-"
+
+                try:
+                    timeout = httpx.Timeout(connect=30.0, read=60.0, write=30.0, pool=30.0)
+                    with httpx.Client(timeout=timeout, follow_redirects=True) as client:
+                        with client.stream("GET", url, headers=req_headers) as resp:
+                            if resp.status_code == 416:
+                                if total_expected > 0 and offset >= total_expected:
+                                    break
+                                part_path.unlink(missing_ok=True)
+                                offset = 0
                                 continue
-                            out_f.write(chunk)
-                            h.update(chunk)
-                            size += len(chunk)
-                            on_progress(size, tot)
-            actual_sha = h.hexdigest().lower()
+                            if resp.status_code not in (200, 206):
+                                raise ValueError(f"Installer download failed with HTTP {resp.status_code}.")
+
+                            is_partial = resp.status_code == 206 and offset > 0
+                            supports_range = is_partial or ("bytes" in str(resp.headers.get("accept-ranges") or "").lower())
+                            if is_partial:
+                                cr_total = _parse_content_range_total(str(resp.headers.get("content-range") or ""))
+                                cl = int(resp.headers.get("content-length") or 0)
+                                tot = cr_total or (offset + cl if cl > 0 else total_expected)
+                                mode = "ab"
+                                size = offset
+                            else:
+                                cl = int(resp.headers.get("content-length") or 0)
+                                tot = cl or total_expected
+                                mode = "wb"
+                                size = 0
+
+                            if tot > 0:
+                                total_expected = tot
+                            with _AUTO_LOCK:
+                                _AUTO_STATE["resumable"] = supports_range
+                                _AUTO_STATE["total_bytes"] = total_expected
+
+                            speed_state["last_t"] = time.monotonic()
+                            speed_state["last_bytes"] = size
+
+                            with part_path.open(mode) as out_f:
+                                for chunk in resp.iter_bytes(chunk_size=262144):
+                                    if _CANCEL_EVENT.is_set():
+                                        break
+                                    if _PAUSE_EVENT.is_set():
+                                        break
+                                    if not chunk:
+                                        continue
+                                    out_f.write(chunk)
+                                    size += len(chunk)
+                                    on_progress(size, total_expected)
+                                out_f.flush()
+
+                    if _CANCEL_EVENT.is_set():
+                        part_path.unlink(missing_ok=True)
+                        with _AUTO_LOCK:
+                            _AUTO_STATE.update({"phase": "available", "downloaded_bytes": 0, "percent": 0.0, "speed_bps": 0.0, "eta_seconds": None, "error": ""})
+                        return {"paused": False, "cancelled": True, "name": name}
+                    if _PAUSE_EVENT.is_set():
+                        with _AUTO_LOCK:
+                            _AUTO_STATE.update({"phase": "paused", "speed_bps": 0.0, "eta_seconds": None, "resumable": True, "error": ""})
+                        return {"paused": True, "cancelled": False, "name": name, "bytes": size}
+                    if total_expected > 0 and size < total_expected:
+                        raise httpx.RemoteProtocolError(f"Incomplete download ({size}/{total_expected} bytes)")
+                    break
+                except (httpx.HTTPError, OSError) as exc:
+                    attempt += 1
+                    with _AUTO_LOCK:
+                        _AUTO_STATE["retries"] = attempt
+                        _AUTO_STATE["speed_bps"] = 0.0
+                        _AUTO_STATE["eta_seconds"] = None
+                    if attempt > max_retries:
+                        raise ValueError(f"Download interrupted after {max_retries} retries: {exc}") from exc
+                    # Wait briefly (interruptible by pause/cancel) before resuming from .part via Range
+                    for _ in range(int(min(5.0, 1.5 * attempt) * 5)):
+                        if _PAUSE_EVENT.is_set() or _CANCEL_EVENT.is_set():
+                            break
+                        time.sleep(0.2)
+
+            size = part_path.stat().st_size if part_path.is_file() else 0
+            actual_sha = _sha256_file(part_path)
 
         if expected_sha and actual_sha.lower() != expected_sha.lower():
             part_path.unlink(missing_ok=True)
@@ -673,15 +889,30 @@ def download_installer(
                 "downloaded_bytes": size,
                 "total_bytes": size,
                 "percent": 100.0,
+                "speed_bps": 0.0,
+                "eta_seconds": 0,
+                "resumable": True,
+                "retries": 0,
                 "error": "",
             })
         _log({"event": "installer_downloaded", "version": info.get("latest"), "name": name, "verified": verified, "bytes": size}, root)
         return {"path": str(final_path), "name": name, "sha256": actual_sha.lower(), "verified": verified, "bytes": size}
     except Exception as e:
-        part_path.unlink(missing_ok=True)
+        # Preserve .part file on network/transient errors so user can resume cleanly!
+        done_now = part_path.stat().st_size if part_path.is_file() else 0
         with _AUTO_LOCK:
-            _AUTO_STATE.update({"phase": "error", "error": str(e)[:240]})
+            _AUTO_STATE.update({
+                "phase": "error",
+                "downloaded_bytes": done_now,
+                "speed_bps": 0.0,
+                "eta_seconds": None,
+                "resumable": done_now > 0,
+                "error": str(e)[:240],
+            })
         raise
+    finally:
+        with _AUTO_LOCK:
+            _DOWNLOAD_ACTIVE = False
 
 
 def check_and_prepare_auto_update(root: Path = ROOT, *, silent_download: bool | None = None) -> dict[str, Any]:
@@ -760,16 +991,18 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
 
     sys_name = platform.system().lower()
     if sys_name.startswith("win") and installer_path.suffix.lower() == ".exe":
-        # Detect installed app executable (either parent of app/ or default LocalAppData path)
+        # Detect installed app executable and target directory (supports custom drives like G:\Micro-Planet-Bioscience)
         app_exe = root.parent / "Micro-Planet-Bioscience.exe"
         if not app_exe.is_file():
             app_exe = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Micro-Planet-Bioscience" / "Micro-Planet-Bioscience.exe"
+        install_dir = app_exe.parent
         helper = Path(tempfile.gettempdir()) / f"mpb_auto_upgrade_{int(time.time())}.ps1"
         ps_script = (
             "Start-Sleep -Milliseconds 1500\n"
             f"$inst = '{str(installer_path).replace(chr(39), chr(39)*2)}'\n"
             f"$exe  = '{str(app_exe).replace(chr(39), chr(39)*2)}'\n"
-            "$p = Start-Process -FilePath $inst -ArgumentList '/S' -PassThru -Wait\n"
+            f"$dir  = '{str(install_dir).replace(chr(39), chr(39)*2)}'\n"
+            "$p = Start-Process -FilePath $inst -ArgumentList \"/S /D=$dir\" -PassThru -Wait\n"
             "if ($p.ExitCode -eq 0 -and (Test-Path $exe)) {\n"
             "    Start-Sleep -Milliseconds 800\n"
             "    Start-Process -FilePath $exe\n"
@@ -793,3 +1026,50 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
         return {"ok": True, "mode": "macos_dmg_opened", "installer": str(installer_path), "backup": backup}
 
     raise ValueError(f"Unsupported installer format for {platform.system()}: {installer_path.name}")
+
+
+def restart_app(root: Path = ROOT, *, dry_run: bool = False) -> dict[str, Any]:
+    """Flush SQLite WAL journals and relaunch the desktop app (or local launcher) cleanly."""
+    _checkpoint_sqlite_dbs(root / "ui_data")
+    sys_name = platform.system().lower()
+    if dry_run:
+        return {"ok": True, "mode": "dry_run"}
+
+    if sys_name.startswith("win"):
+        app_exe = root.parent / "Micro-Planet-Bioscience.exe"
+        if not app_exe.is_file():
+            app_exe = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Micro-Planet-Bioscience" / "Micro-Planet-Bioscience.exe"
+        if app_exe.is_file():
+            helper = Path(tempfile.gettempdir()) / f"mpb_restart_{int(time.time())}.ps1"
+            ps_script = (
+                "Start-Sleep -Milliseconds 1200\n"
+                f"$exe = '{str(app_exe).replace(chr(39), chr(39)*2)}'\n"
+                "Get-Process -Name 'Micro-Planet-Bioscience' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+                "Start-Sleep -Milliseconds 600\n"
+                "if (Test-Path $exe) { Start-Process -FilePath $exe }\n"
+                "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n"
+            )
+            helper.write_text(ps_script, encoding="utf-8")
+            subprocess.Popen(
+                ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(helper)],
+                creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            )
+            mode = "windows_desktop_relaunch"
+        else:
+            mode = "process_exit_only"
+    elif "darwin" in sys_name or "mac" in sys_name:
+        app_bundle = Path("/Applications/Micro-Planet Bioscience.app")
+        if app_bundle.exists():
+            subprocess.Popen(["sh", "-c", f"sleep 1.2 && open -a '{app_bundle}'"])
+            mode = "macos_app_relaunch"
+        else:
+            mode = "process_exit_only"
+    else:
+        mode = "process_exit_only"
+
+    def _exit_soon() -> None:
+        time.sleep(0.8)
+        os._exit(0)
+
+    threading.Thread(target=_exit_soon, daemon=True, name="mpb-restart-exit").start()
+    return {"ok": True, "mode": mode}

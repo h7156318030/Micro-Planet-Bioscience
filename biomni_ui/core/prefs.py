@@ -28,6 +28,7 @@ STYLES = ("classic", "modern")
 APPEARANCES = ("auto", "light", "dark")
 # Colour palettes for the page (the accent and the paper tones; globals.css has the values). "default" is the original look.
 BALL_MODES = ("desktop", "page", "off")  # where the floating ball shows: on the whole desktop, only inside the page, or nowhere (Settings → Proactive agent)
+CLOSE_ACTIONS = ("ask", "tray", "quit")  # what happens when closing the desktop window: ask every time, minimize to system tray, or quit completely
 PALETTES = ("default", "white", "sage", "sea", "rose", "sand", "slate", "teal", "plum", "indigo")
 MAX_SECTIONS = 20  # the modules the user adds to the profile
 MAX_SECTION_ITEMS = 100
@@ -64,6 +65,7 @@ DEFAULTS: dict[str, Any] = {
         "brief": dict(BRIEF_DEFAULTS),  # the morning brief (brief.py)
         "proactive": True,  # one switch for everything the app does on its own (Settings → Proactive agent)
         "ball_mode": "desktop",  # BALL_MODES; "off" also switches `proactive` off (they are set together, see server.put_ball)
+        "close_action": "ask",  # CLOSE_ACTIONS: ask | tray | quit when clicking the window close button
         "notify": {"done": True, "failed": True},  # desktop notices when a task finishes or fails (Settings → Notifications)
     },
 }
@@ -214,6 +216,7 @@ def clean(data: dict[str, Any]) -> dict[str, Any]:
         "brief": _brief(prefs_in.get("brief")),
         "proactive": bool(prefs_in.get("proactive", DEFAULTS["prefs"]["proactive"])),
         "ball_mode": choice("ball_mode", BALL_MODES),
+        "close_action": choice("close_action", CLOSE_ACTIONS),
         "action_tier": choice("action_tier", TIERS),
         "history_keep": choice("history_keep", KEEP_CHOICES),
         "notify": _notify(prefs_in.get("notify")),

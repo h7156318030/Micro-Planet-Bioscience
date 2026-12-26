@@ -340,7 +340,7 @@ export function ResultsPanel({
                 >
                   <span aria-hidden="true" className="text-xs text-soft">{folded[g.id] ? "▸" : "▾"}</span>
                   <span className="min-w-0 flex-1 truncate">{g.title}</span>
-                  <span className="shrink-0 text-xs font-normal text-soft">{t("{n} files", { n: g.artifacts.length })}</span>
+                  <span className="shrink-0 text-xs font-normal text-soft">{g.artifacts.length === 1 ? t("1 file") : t("{n} files", { n: g.artifacts.length })}</span>
                 </button>
                 {!folded[g.id] && list(g.artifacts)}
               </section>
@@ -358,7 +358,7 @@ export function ResultsPanel({
                   <button type="button" onClick={() => setCwd([...cwd, e.name])} className="grid h-full w-full place-items-center rounded-lg border border-line bg-card p-3 text-sm hover:border-accent">
                     <span className="text-2xl text-soft">📁</span>
                     <span className="max-w-full truncate">{e.name}</span>
-                    <span className="text-xs text-soft">{t("{n} files", { n: e.count })}</span>
+                    <span className="text-xs text-soft">{e.count === 1 ? t("1 file") : t("{n} files", { n: e.count })}</span>
                   </button>
                 ) : (
                   <button type="button" onClick={() => setCwd([...cwd, e.name])} className="flex w-full items-center gap-2 rounded-lg px-1.5 py-1.5 text-left text-sm hover:bg-card">

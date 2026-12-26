@@ -2,23 +2,44 @@
 
 import { useCallback, useEffect, useState } from "react";
 import {
+  getPrefs,
+  restartApp,
   saveUpdatePrefs,
+  setCloseAction,
   updateApply,
   updateBackupNow,
+  updateCancelDownload,
   updateCheck,
   updateDownload,
   updateDownloadInstaller,
   updateInstallAndRestart,
+  updatePauseDownload,
+  updateResumeDownload,
   updateRollback,
   updateStatus,
   type UpdateInfo,
   type UpdateStatus,
 } from "@/lib/api";
-import { Card, Toggle, btnPrimary, btnSecondaryHover } from "@/components/settings/ui";
+import { Card, Segmented, Toggle, btnPrimary, btnSecondaryHover } from "@/components/settings/ui";
+import { Markdown } from "@/components/ui/markdown";
 import { useI18n } from "@/lib/i18n";
 
 function fmtMb(bytes: number): string {
   return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+}
+
+function fmtSpeed(bps?: number): string {
+  if (!bps || bps <= 0) return "";
+  if (bps >= 1024 * 1024) return `${(bps / (1024 * 1024)).toFixed(1)} MB/s`;
+  return `${Math.max(1, Math.round(bps / 1024))} KB/s`;
+}
+
+function fmtEta(sec?: number | null): string {
+  if (sec == null || sec <= 0) return "";
+  if (sec < 60) return `${sec}s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return `${m}m ${s}s`;
 }
 
 function eventLabel(ev: string, t: (k: string) => string): string {
@@ -41,14 +62,18 @@ export function UpdateSection() {
   const [verified, setVerified] = useState<boolean | null>(null);
   const [accept, setAccept] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
+  const [pendingAction, setPendingAction] = useState<"install-restart" | "apply" | "rollback" | "restart" | null>(null);
+  const [closeAction, setCloseActionState] = useState<"ask" | "tray" | "quit">("ask");
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const load = useCallback(
     () =>
-      updateStatus()
-        .then((s) => {
+      Promise.all([updateStatus(), getPrefs().catch(() => null)])
+        .then(([s, pv]) => {
           setSt(s);
           setInfo(s.last_check);
+          const ca = pv?.prefs?.close_action;
+          if (ca === "ask" || ca === "tray" || ca === "quit") setCloseActionState(ca);
         })
         .catch((e) => setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) })),
     [],
@@ -61,7 +86,7 @@ export function UpdateSection() {
   const downloadingInstaller = st?.auto?.phase === "downloading" || st?.auto?.phase === "checking";
   useEffect(() => {
     if (!downloadingInstaller) return;
-    const timer = setInterval(() => void load(), 1500);
+    const timer = setInterval(() => void load(), 800);
     return () => clearInterval(timer);
   }, [downloadingInstaller, load]);
 
@@ -93,12 +118,35 @@ export function UpdateSection() {
       await load();
     });
 
-  const installAndRestart = () =>
-    run("install-restart", async () => {
+  const pauseDownload = () =>
+    run("pause", async () => {
+      await updatePauseDownload();
+      setMsg({ ok: true, text: t("Download paused. Progress is saved and can be resumed anytime.") });
+      await load();
+    });
+
+  const resumeDownload = () =>
+    run("resume", async () => {
+      await updateResumeDownload();
+      setMsg({ ok: true, text: t("Resuming download from saved progress…") });
+      await load();
+    });
+
+  const cancelDownload = () =>
+    run("cancel", async () => {
+      await updateCancelDownload();
+      setMsg({ ok: true, text: t("Download cancelled.") });
+      await load();
+    });
+
+  const installAndRestart = () => {
+    if (pendingAction !== "install-restart") {
+      setPendingAction("install-restart");
+      return;
+    }
+    setPendingAction(null);
+    void run("install-restart", async () => {
       const ver = st?.auto?.latest || info?.latest || "";
-      if (!window.confirm(t("Install Micro-Planet Bioscience v{version} and restart now? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: ver }))) {
-        return;
-      }
       const r = await updateInstallAndRestart();
       setMsg({
         ok: true,
@@ -107,6 +155,7 @@ export function UpdateSection() {
           : t("Pre-upgrade backup saved ({name}). Installing v{version} silently and restarting…", { name: r.backup.name, version: ver }),
       });
     });
+  };
 
   const backupNow = () =>
     run("backup", async () => {
@@ -135,9 +184,13 @@ export function UpdateSection() {
       await load();
     });
 
-  const applyPatch = () =>
-    run("apply", async () => {
-      if (!window.confirm(t("Replace the program with version {version}? Your settings, keys, memory, results and conversations are kept. The old program is kept so you can roll back.", { version: info?.latest ?? "" }))) return;
+  const applyPatch = () => {
+    if (pendingAction !== "apply") {
+      setPendingAction("apply");
+      return;
+    }
+    setPendingAction(null);
+    void run("apply", async () => {
       const r = await updateApply(accept || verified === true);
       const p = r.pending;
       const steps = [
@@ -148,19 +201,44 @@ export function UpdateSection() {
       setMsg({ ok: true, text: steps.join(" ") });
       await load();
     });
+  };
 
-  const rollback = () =>
-    run("rollback", async () => {
-      if (!window.confirm(t("Go back to the previous program files? Your data is not changed."))) return;
+  const rollback = () => {
+    if (pendingAction !== "rollback") {
+      setPendingAction("rollback");
+      return;
+    }
+    setPendingAction(null);
+    void run("rollback", async () => {
       const r = await updateRollback();
       setMsg({ ok: true, text: t("Program files restored to {version}. Restart Micro-Planet Bioscience to run it.", { version: r.version }) });
       await load();
     });
+  };
 
   const updatePref = (patch: { auto_check?: boolean; auto_download?: boolean }) =>
     run("prefs", async () => {
       await saveUpdatePrefs(patch);
       await load();
+    });
+
+  const restartNow = () => {
+    if (pendingAction !== "restart") {
+      setPendingAction("restart");
+      return;
+    }
+    setPendingAction(null);
+    void run("restart", async () => {
+      await restartApp();
+      setMsg({ ok: true, text: t("Restarting Micro-Planet Bioscience…") });
+    });
+  };
+
+  const changeCloseAction = (v: "ask" | "tray" | "quit") =>
+    run("close-action", async () => {
+      setCloseActionState(v);
+      await setCloseAction(v);
+      setMsg({ ok: true, text: t("Window close preference saved.") });
     });
 
   if (!st) return <p className="text-sm text-soft">{msg ? msg.text : t("Loading…")}</p>;
@@ -171,9 +249,35 @@ export function UpdateSection() {
   return (
     <div className="space-y-4">
       {msg && (
-        <p role="status" className={`rounded-lg border p-2.5 text-sm ${msg.ok ? "border-accent/50 text-accent" : "border-warn/50 text-warn"}`}>
+        <p role="status" className={`rounded-xl border p-3 text-sm ${msg.ok ? "border-accent/40 bg-accent-soft/40 text-accent" : "border-warn/40 bg-warn/10 text-warn"}`}>
           {msg.text}
         </p>
+      )}
+      {pendingAction && (
+        <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/50 bg-accent-soft/60 p-3.5 text-sm text-ink shadow-xs">
+          <p className="min-w-0 flex-1">
+            {pendingAction === "install-restart"
+              ? t("Install Micro-Planet Bioscience v{version} and restart now? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.auto?.latest || info?.latest || "" })
+              : pendingAction === "apply"
+                ? t("Replace the program with version {version}? Your settings, keys, memory, results and conversations are kept. The old program is kept so you can roll back.", { version: info?.latest ?? "" })
+                : pendingAction === "restart"
+                  ? t("Restart Micro-Planet Bioscience now? Running background tasks will pause until the app relaunches.")
+                  : t("Go back to the previous program files? Your data is not changed.")}
+          </p>
+          <div className="flex shrink-0 items-center gap-2">
+            <button type="button" onClick={() => setPendingAction(null)} className={btnSecondaryHover}>
+              {t("Cancel")}
+            </button>
+            <button
+              type="button"
+              onClick={pendingAction === "install-restart" ? installAndRestart : pendingAction === "apply" ? applyPatch : pendingAction === "restart" ? restartNow : rollback}
+              disabled={!!busy}
+              className={btnPrimary}
+            >
+              {t("Confirm")}
+            </button>
+          </div>
+        </div>
       )}
 
       <Card
@@ -195,11 +299,15 @@ export function UpdateSection() {
                   ? t("v{version} downloaded & SHA-256 verified — ready to install", { version: auto.latest })
                   : auto.phase === "downloading"
                     ? t("Downloading v{version} ({pct}%)", { version: auto.latest, pct: auto.percent })
-                    : auto.phase === "checking"
-                      ? t("Checking…")
-                      : auto.phase === "up_to_date"
-                        ? t("You have the latest version.")
-                        : t("Standing by (checks every 12h)")}
+                    : auto.phase === "paused"
+                      ? t("Paused v{version} ({pct}%) — resumable", { version: auto.latest, pct: auto.percent })
+                      : auto.phase === "error"
+                        ? t("Download interrupted — ready to resume")
+                        : auto.phase === "checking"
+                          ? t("Checking…")
+                          : auto.phase === "up_to_date"
+                            ? t("You have the latest version.")
+                            : t("Standing by (checks every 12h)")}
               </dd>
             </>
           )}
@@ -220,14 +328,54 @@ export function UpdateSection() {
           </div>
         )}
 
-        {auto?.phase === "downloading" && (
-          <div className="mt-3 space-y-1">
-            <div className="h-2 w-full overflow-hidden rounded-full bg-paper-2">
-              <div className="h-full bg-accent transition-all" style={{ width: `${Math.max(2, auto.percent)}%` }} />
+        {auto && (auto.phase === "downloading" || auto.phase === "paused" || (auto.phase === "error" && (auto.downloaded_bytes > 0 || auto.error))) && (
+          <div className="mt-3 rounded-xl border border-line bg-panel p-3.5 space-y-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap items-center gap-2 font-medium text-ink">
+                <span className={`inline-block size-2 rounded-full ${auto.phase === "downloading" ? "bg-accent pulse" : auto.phase === "paused" ? "bg-amber-500" : "bg-warn"}`} />
+                <span className="font-mono">{auto.installer_name || `v${auto.latest}`}</span>
+                {auto.resumable && (
+                  <span className="rounded-full bg-accent-soft px-2 py-0.5 text-micro font-medium text-accent">
+                    {t("Resumable")}
+                  </span>
+                )}
+              </div>
+              <span className="font-mono font-semibold tabular-nums text-ink">{auto.percent.toFixed(1)}%</span>
             </div>
-            <p className="text-xs text-soft tabular-nums">
-              {auto.installer_name} · {fmtMb(auto.downloaded_bytes)} / {auto.total_bytes > 0 ? fmtMb(auto.total_bytes) : "…"} ({auto.percent}%)
-            </p>
+            <div className="h-2.5 w-full overflow-hidden rounded-full bg-codebg">
+              <div
+                className={`h-full rounded-full transition-all duration-300 ${auto.phase === "error" ? "bg-warn" : auto.phase === "paused" ? "bg-amber-500" : "bg-accent"}`}
+                style={{ width: `${Math.max(auto.percent > 0 ? 2 : 0, Math.min(100, auto.percent))}%` }}
+              />
+            </div>
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-soft tabular-nums">
+              <span>
+                {fmtMb(auto.downloaded_bytes)} / {auto.total_bytes > 0 ? fmtMb(auto.total_bytes) : "…"}
+                {auto.phase === "downloading" && fmtSpeed(auto.speed_bps) ? ` · ${fmtSpeed(auto.speed_bps)}` : ""}
+                {auto.phase === "downloading" && fmtEta(auto.eta_seconds) ? ` · ${t("ETA")} ${fmtEta(auto.eta_seconds)}` : ""}
+                {auto.phase === "paused" ? ` · ${t("Paused")}` : ""}
+                {auto.retries && auto.retries > 0 && auto.phase === "downloading" ? ` · ${t("Retry {n}", { n: auto.retries })}` : ""}
+              </span>
+              <div className="flex items-center gap-2">
+                {auto.phase === "downloading" ? (
+                  <button type="button" onClick={pauseDownload} disabled={!!busy} className="rounded-md border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink hover:border-accent disabled:opacity-50">
+                    {t("Pause")}
+                  </button>
+                ) : (
+                  <button type="button" onClick={resumeDownload} disabled={!!busy} className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-50">
+                    {t("Resume download")}
+                  </button>
+                )}
+                <button type="button" onClick={cancelDownload} disabled={!!busy} className="rounded-md border border-line bg-card px-2.5 py-1 text-xs text-soft hover:border-warn hover:text-warn disabled:opacity-50">
+                  {t("Cancel")}
+                </button>
+              </div>
+            </div>
+            {auto.phase === "error" && auto.error && (
+              <p className="rounded-md border border-warn/30 bg-warn/5 px-2.5 py-1.5 text-xs text-warn">
+                {auto.error}
+              </p>
+            )}
           </div>
         )}
 
@@ -248,9 +396,14 @@ export function UpdateSection() {
         )}
 
         {st.pending && (
-          <p className="mt-3 rounded-md border border-warn/50 p-2 text-sm text-warn">
-            {t("An update to {version} is in place. Restart Micro-Planet Bioscience to run it.", { version: st.pending.to })}
-          </p>
+          <div className="mt-3 flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-warn/50 bg-warn/5 p-3 text-sm text-warn">
+            <p className="min-w-0 flex-1">
+              {t("An update to {version} is in place. Restart Micro-Planet Bioscience to run it.", { version: st.pending.to })}
+            </p>
+            <button type="button" onClick={restartNow} disabled={!!busy} className={btnPrimary}>
+              {busy === "restart" ? t("Restarting…") : t("Restart now")}
+            </button>
+          </div>
         )}
 
         <div className="mt-4 flex flex-wrap gap-2">
@@ -260,8 +413,11 @@ export function UpdateSection() {
           <button type="button" onClick={backupNow} disabled={!!busy} className={btnSecondaryHover}>
             {busy === "backup" ? t("Backing up…") : t("Back up data snapshot now")}
           </button>
+          <button type="button" onClick={restartNow} disabled={!!busy} className={btnSecondaryHover}>
+            {busy === "restart" ? t("Restarting…") : t("Restart now")}
+          </button>
           {st.snapshots.length > 0 && (
-            <button type="button" onClick={rollback} disabled={!!busy} className="rounded-md border border-line px-3 py-1.5 text-sm hover:border-warn disabled:opacity-50">
+            <button type="button" onClick={rollback} disabled={!!busy} className="rounded-lg border border-line bg-card px-3.5 py-1.5 text-sm text-ink hover:border-warn disabled:opacity-50">
               {t("Roll back to the previous version")}
             </button>
           )}
@@ -286,13 +442,31 @@ export function UpdateSection() {
               <div className="space-y-3">
                 {hasInstallerAsset ? (
                   <div className="flex flex-wrap items-center gap-2">
-                    <button type="button" onClick={downloadInstaller} disabled={!!busy || downloadingInstaller || auto?.phase === "ready_to_install"} className={btnSecondaryHover}>
-                      {downloadingInstaller
-                        ? t("Downloading…")
-                        : auto?.phase === "ready_to_install"
+                    {auto?.phase === "downloading" ? (
+                      <>
+                        <button type="button" onClick={pauseDownload} disabled={!!busy} className={btnSecondaryHover}>
+                          {t("Pause")} ({auto.percent.toFixed(0)}%)
+                        </button>
+                        <button type="button" onClick={cancelDownload} disabled={!!busy} className="rounded-md border border-line px-3 py-1.5 text-sm text-soft hover:border-warn hover:text-warn disabled:opacity-50">
+                          {t("Cancel")}
+                        </button>
+                      </>
+                    ) : auto?.phase === "paused" || (auto?.phase === "error" && auto.downloaded_bytes > 0) ? (
+                      <>
+                        <button type="button" onClick={resumeDownload} disabled={!!busy} className={btnPrimary}>
+                          {t("Resume download")} ({auto.percent.toFixed(0)}%)
+                        </button>
+                        <button type="button" onClick={cancelDownload} disabled={!!busy} className={btnSecondaryHover}>
+                          {t("Cancel")}
+                        </button>
+                      </>
+                    ) : (
+                      <button type="button" onClick={downloadInstaller} disabled={!!busy || auto?.phase === "ready_to_install"} className={btnSecondaryHover}>
+                        {auto?.phase === "ready_to_install"
                           ? t("Downloaded & verified")
                           : t("Download verified installer")}
-                    </button>
+                      </button>
+                    )}
                     {auto?.phase === "ready_to_install" && (
                       <button type="button" onClick={installAndRestart} disabled={!!busy} className={btnPrimary}>
                         {t("Restart & update now")}
@@ -316,7 +490,11 @@ export function UpdateSection() {
                   </>
                 )}
               </div>
-              {info.notes && <pre className="mt-4 max-h-72 overflow-auto whitespace-pre-wrap rounded-md bg-codebg p-3 text-xs">{info.notes}</pre>}
+              {info.notes && (
+                <div className="md mt-4 max-h-80 overflow-auto rounded-xl border border-line bg-panel px-4 py-3 text-sm">
+                  <Markdown>{info.notes}</Markdown>
+                </div>
+              )}
               {info.page && (
                 <a href={info.page} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-accent hover:underline">
                   {t("Release page")}
@@ -326,6 +504,25 @@ export function UpdateSection() {
           )}
         </Card>
       )}
+
+      <Card
+        title={t("When closing the desktop window")}
+        hint={t("Choose whether clicking the window close button asks every time, minimizes Micro-Planet Bioscience to the system tray, or quits completely.")}
+      >
+        <p className="text-xs text-soft">
+          {t("Minimize to tray keeps running research tasks and the proactive agent active in the background.")}
+        </p>
+        <Segmented
+          label={t("When closing the desktop window")}
+          value={closeAction}
+          onChange={(v) => { if (!busy) void changeCloseAction(v); }}
+          options={[
+            { id: "ask", label: t("Ask every time") },
+            { id: "tray", label: t("Minimize to tray") },
+            { id: "quit", label: t("Quit completely") },
+          ]}
+        />
+      </Card>
 
       <Card title={t("Update history")} hint={t("Every check, download, backup, and update is logged here.")}>
         {st.history.length === 0 ? (

@@ -4,30 +4,30 @@ import { useEffect, useRef, useState } from "react";
 import { useI18n } from "@/lib/i18n";
 
 // Shared control styles (design tokens, see docs/SETTINGS_DESIGN.md). Every settings control uses one of these.
-export const btnPrimary = "rounded-md bg-accent px-3 py-1.5 text-sm text-white disabled:opacity-40 dark:text-black";
-export const btnSecondary = "rounded-md border border-line px-3 py-1.5 text-sm hover:bg-paper-2 disabled:opacity-50";
-export const btnSecondaryHover = "rounded-md border border-line px-3 py-1.5 text-sm hover:border-accent disabled:opacity-50";
-export const btnSmall = "rounded-md border border-line px-2.5 py-1 text-xs hover:border-accent";
-export const btnDanger = "rounded-md border border-warn/60 px-2.5 py-1 text-xs text-warn disabled:opacity-40";
-export const alertError = "rounded-md bg-red-50 px-3 py-2 text-sm text-red-700";
+export const btnPrimary = "rounded-lg bg-accent px-3.5 py-1.5 text-sm font-medium text-on-accent shadow-xs hover:opacity-95 disabled:opacity-40";
+export const btnSecondary = "rounded-lg border border-line bg-card px-3.5 py-1.5 text-sm text-ink hover:bg-panel disabled:opacity-50";
+export const btnSecondaryHover = "rounded-lg border border-line bg-card px-3.5 py-1.5 text-sm text-ink hover:border-accent/70 hover:bg-panel disabled:opacity-50";
+export const btnSmall = "rounded-lg border border-line bg-card px-2.5 py-1 text-xs font-medium text-ink hover:border-accent/70";
+export const btnDanger = "rounded-lg border border-warn/60 bg-card px-2.5 py-1 text-xs font-medium text-warn hover:bg-warn/5 disabled:opacity-40";
+export const alertError = "rounded-lg border border-warn/30 bg-warn/10 px-3.5 py-2 text-sm text-warn";
 
 export const btnGhost = "rounded-lg border border-line px-3 py-1.5 text-sm hover:border-accent";
-export const panel = "rounded-lg border border-line p-3";
-export const panelStack = "space-y-2 rounded-lg border border-line p-3";
-export const panelWarn = "rounded-lg border border-warn/50 p-2.5 text-sm text-warn";
+export const panel = "rounded-xl border border-line bg-panel/60 p-3.5";
+export const panelStack = "space-y-2 rounded-xl border border-line bg-panel/60 p-3.5";
+export const panelWarn = "rounded-xl border border-warn/40 bg-warn/5 p-3 text-sm text-warn";
 // Shared by the connected-apps store and the other lists of cards (P5-4): one card and one chip style.
-export const cardBox = "rounded-xl border border-line bg-card p-4";
-export const chipBox = "rounded-full border border-line px-2 py-0.5 text-soft";
-export const chipWarn = "rounded-full border border-warn px-2 py-0.5 text-warn";
+export const cardBox = "rounded-2xl border border-line bg-card p-4 shadow-xs";
+export const chipBox = "rounded-full border border-line bg-panel px-2.5 py-0.5 text-xs text-soft";
+export const chipWarn = "rounded-full border border-warn/60 bg-warn/5 px-2.5 py-0.5 text-xs text-warn";
 
-export const inputCls = "w-full rounded-md border border-line bg-paper px-2.5 py-1.5 text-sm outline-none focus:border-accent";
+export const inputCls = "w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent";
 
 /** A card's title. Its explanation, where a card needs one, shows when the pointer rests on the title; nothing else is written out. */
 export function Card({ title, hint, children }: { title?: string; hint?: string; children: React.ReactNode }) {
   return (
-    <section className="space-y-4 rounded-xl border border-line bg-card p-5">
+    <section className="space-y-4 rounded-2xl border border-line bg-card p-5 shadow-xs">
       {title && (
-        <h2 title={hint} className="font-serif text-xl font-semibold">
+        <h2 title={hint} className="font-serif text-[18px] font-semibold tracking-tight text-ink">
           {title}
         </h2>
       )}

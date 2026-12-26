@@ -203,8 +203,9 @@ export function useWorkspaceViewRestore(handlers: {
     let conv: string | null = null;
     let proj: string | null = null;
     let chat: string | null = null;
-    const wantTask = new URLSearchParams(window.location.search).get("task") === "1";
-    const wantOpen = new URLSearchParams(window.location.search).has("open");
+    const spInit = new URLSearchParams(window.location.search);
+    const wantTask = spInit.get("task") === "1";
+    const wantOpen = spInit.has("open") || spInit.has("c");
     let reload = false;
     try {
       reload = sessionStorage.getItem("workspace.tab") === "1";
@@ -268,10 +269,11 @@ export function useWorkspaceViewRestore(handlers: {
   }, []);
 
   useEffect(() => {
-    const id = new URLSearchParams(window.location.search).get("open");
+    const sp = new URLSearchParams(window.location.search);
+    const id = sp.get("open") || sp.get("c");
     if (!id) return;
     void handlersRef.current.openConversation(id);
-    window.history.replaceState(null, "", "/");
+    if (sp.get("open")) window.history.replaceState(null, "", "/");
   }, []);
 
   return viewReady;

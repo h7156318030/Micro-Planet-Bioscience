@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { getAutoUpdate, updateInstallAndRestart, type AutoUpdateState } from "@/lib/api";
+import { getAutoUpdate, updateInstallAndRestart, updatePauseDownload, updateResumeDownload, type AutoUpdateState } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-/** Non-intrusive global update bar shown whenever a new release has been silently downloaded & SHA-256 verified in the background. */
+/** Non-intrusive global update bar shown whenever a new release is downloading, paused, or SHA-256 verified and ready. */
 export function UpdateBanner() {
   const { t } = useI18n();
   const [st, setSt] = useState<AutoUpdateState | null>(null);
@@ -21,16 +21,17 @@ export function UpdateBanner() {
         })
         .catch(() => {});
     };
-    const t0 = setTimeout(poll, 2500);
-    const interval = setInterval(poll, 30000);
+    const t0 = setTimeout(poll, 2000);
+    const interval = setInterval(poll, st?.phase === "downloading" ? 1200 : 25000);
     return () => {
       alive = false;
       clearTimeout(t0);
       clearInterval(interval);
     };
-  }, []);
+  }, [st?.phase]);
 
-  if (dismissed || !st || st.phase !== "ready_to_install" || !st.latest) return null;
+  if (dismissed || !st || !st.latest) return null;
+  if (st.phase !== "ready_to_install" && st.phase !== "downloading" && st.phase !== "paused") return null;
 
   const onInstall = async () => {
     if (!window.confirm(t("Install Micro-Planet Bioscience v{version} and restart now? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.latest }))) {
@@ -46,6 +47,44 @@ export function UpdateBanner() {
     }
   };
 
+  if (st.phase === "downloading" || st.phase === "paused") {
+    const mbDone = (st.downloaded_bytes / (1024 * 1024)).toFixed(1);
+    const mbTot = st.total_bytes > 0 ? (st.total_bytes / (1024 * 1024)).toFixed(1) : "…";
+    const spd = st.speed_bps && st.speed_bps > 0 ? `${(st.speed_bps / (1024 * 1024)).toFixed(1)} MB/s` : "";
+    return (
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-accent/25 bg-accent-soft/60 px-4 py-1.5 text-xs text-ink">
+        <div className="flex flex-wrap items-center gap-2.5">
+          <span className={`inline-block size-2 rounded-full ${st.phase === "downloading" ? "bg-accent pulse" : "bg-amber-500"}`} aria-hidden />
+          <span className="font-medium">
+            {st.phase === "downloading"
+              ? t("Downloading v{version} ({pct}%)", { version: st.latest, pct: st.percent.toFixed(0) })
+              : t("Paused v{version} ({pct}%) — resumable", { version: st.latest, pct: st.percent.toFixed(0) })}
+          </span>
+          <span className="font-mono text-soft tabular-nums">
+            {mbDone} / {mbTot} MB{spd ? ` · ${spd}` : ""}
+          </span>
+          <div className="h-1.5 w-24 overflow-hidden rounded-full bg-codebg">
+            <div className="h-full bg-accent transition-all duration-300" style={{ width: `${Math.max(2, st.percent)}%` }} />
+          </div>
+        </div>
+        <div className="flex items-center gap-1.5">
+          {st.phase === "downloading" ? (
+            <button type="button" onClick={() => void updatePauseDownload().then((r) => setSt(r.auto))} className="rounded-md border border-line bg-card px-2 py-0.5 text-xs text-ink hover:border-accent">
+              {t("Pause")}
+            </button>
+          ) : (
+            <button type="button" onClick={() => void updateResumeDownload().then((r) => setSt(r.auto))} className="rounded-md bg-accent px-2 py-0.5 text-xs font-medium text-on-accent hover:opacity-90">
+              {t("Resume download")}
+            </button>
+          )}
+          <button type="button" onClick={() => setDismissed(true)} className="rounded-md px-2 py-0.5 text-xs text-soft hover:text-ink">
+            {t("Later")}
+          </button>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/30 bg-emerald-500/10 px-4 py-2 text-xs text-ink">
       <div className="flex flex-wrap items-center gap-2">
@@ -53,7 +92,7 @@ export function UpdateBanner() {
         <span className="font-medium">
           {t("Version {version} is downloaded and SHA-256 verified.", { version: st.latest })}
         </span>
-        <span className="text-ink-2">
+        <span className="text-soft">
           {t("Your history, memory, knowledge libraries, and scientific packs will be preserved.")}
         </span>
         {err && <span className="text-warn">{err}</span>}

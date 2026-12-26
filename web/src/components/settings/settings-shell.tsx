@@ -246,7 +246,7 @@ export function SettingsShell({
         className="mx-auto grid min-h-0 w-full max-w-[1200px] flex-1 px-6 pb-8 pt-6 md:grid-cols-[var(--nav-w,15rem)_12px_minmax(0,1fr)]"
         style={{ "--nav-w": `${navW}px` } as CSSProperties}
       >
-          <nav aria-label={t("Settings sections")} className="min-h-0 space-y-4 md:overflow-y-auto md:pr-1">
+          <nav aria-label={t("Settings sections")} className="min-h-0 space-y-2.5 pb-4 md:overflow-y-auto md:pr-1">
             {embedded ? (
               <button
                 type="button"
@@ -305,7 +305,7 @@ export function SettingsShell({
                         type="button"
                         aria-current={pageOf(section) === i.id ? "page" : undefined}
                         onClick={() => go(i.id)}
-                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-sm ${pageOf(section) === i.id ? "bg-accent-soft font-medium text-accent" : "text-soft hover:bg-card hover:text-ink"}`}
+                        className={`flex w-full items-center gap-2 rounded-lg px-2.5 py-1 text-left text-[13.5px] ${pageOf(section) === i.id ? "bg-accent-soft font-medium text-accent" : "text-soft hover:bg-card hover:text-ink"}`}
                       >
                         <span className="w-4 text-center" aria-hidden="true">
                           {i.icon}
