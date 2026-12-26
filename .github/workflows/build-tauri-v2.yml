@@ -21,7 +21,7 @@ jobs:
           - os: macos-14
             target: aarch64-apple-darwin
             bin_ext: ""
-          - os: macos-13
+          - os: macos-15-intel
             target: x86_64-apple-darwin
             bin_ext: ""
 
@@ -43,9 +43,19 @@ jobs:
 
       - name: Build Next.js static export
         working-directory: web
+        shell: bash
         env:
           NEXT_PUBLIC_API: http://127.0.0.1:18765
         run: |
+          node -e '
+const fs = require("fs");
+let s = fs.readFileSync("next.config.ts", "utf8");
+if (!s.includes("output:")) {
+  s = s.replace("const nextConfig: NextConfig = {", "const nextConfig: NextConfig = {\n  output: \"export\",");
+  s = s.replace(/\s*cacheComponents:\s*true,?/g, "").replace(/\s*partialPrefetching:\s*true,?/g, "");
+  fs.writeFileSync("next.config.ts", s, "utf8");
+}
+'
           npm ci --no-audit --no-fund || npm install --no-audit --no-fund
           npx next build
 
