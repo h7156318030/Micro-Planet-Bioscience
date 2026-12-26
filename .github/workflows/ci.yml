@@ -15,7 +15,7 @@ jobs:
         with:
           python-version: "3.11"
       - name: Install core and test deps
-        run: python -m pip install --upgrade pip && python -m pip install -r scripts/package/core-requirements.txt reportlab orjson
+        run: python -m pip install --upgrade pip && python -m pip install fastapi httpx pydantic pillow python-dotenv python-multipart uvicorn reportlab orjson requests pandas numpy biopython pyyaml beautifulsoup4 PyPDF2 pypinyin openpyxl python-docx markdown langchain langchain-core
       - name: Run v0.2.1 milestone unit tests
         env:
           BIOMNI_UI_NO_BACKGROUND: "1"
