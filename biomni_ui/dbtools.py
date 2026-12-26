@@ -451,6 +451,34 @@ def enrichr_enrichment(genes: str, library: str = "GO_Biological_Process_2023", 
 
 # ---- Ontology terms, Monarch and gene identifiers --------------------------------------------------------------------------
 
+def rare_disease_diagnose(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Re-export of `mpb_sdk.rare_disease_diagnose` for convenience imports."""
+    from biomni_ui.tools import mpb_sdk
+
+    return mpb_sdk.rare_disease_diagnose(*args, **kwargs)
+
+
+def hpo_match_genes(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Re-export of `mpb_sdk.hpo_match_genes` for convenience imports."""
+    from biomni_ui.tools import mpb_sdk
+
+    return mpb_sdk.hpo_match_genes(*args, **kwargs)
+
+
+def hpo_term(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Re-export of `mpb_sdk.hpo_term` for convenience imports."""
+    from biomni_ui.tools import mpb_sdk
+
+    return mpb_sdk.hpo_term(*args, **kwargs)
+
+
+def crispr_screen_search(*args: Any, **kwargs: Any) -> dict[str, Any]:
+    """Re-export of `mpb_sdk.crispr_screen_search` for convenience imports."""
+    from biomni_ui.tools import mpb_sdk
+
+    return mpb_sdk.crispr_screen_search(*args, **kwargs)
+
+
 def _multi_hpo_resolve(query: str) -> str | None:
     ids = list(dict.fromkeys(re.findall(r"\bHP:\d{7}\b", query.upper())))
     if len(ids) < 2:

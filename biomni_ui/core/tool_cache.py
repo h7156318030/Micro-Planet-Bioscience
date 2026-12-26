@@ -144,6 +144,8 @@ def _looks_like_error(text: str) -> bool:
         return True
     if any(s.startswith(p) for p in _ERROR_PREFIXES):
         return True
+    if s.startswith("No ontology term found for:"):
+        return True
     if s.startswith("{") and '"status": "error"' in s[:300]:
         return True
     return False

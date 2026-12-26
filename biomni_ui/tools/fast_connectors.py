@@ -1240,6 +1240,21 @@ def fda_drug_label(drug: str) -> str:
 
 def _ols_ontology(args: dict[str, Any]) -> dict[str, Any]:
     q = str(args["query"]).strip()
+    hpo_ids = list(dict.fromkeys(re.findall(r"\bHP:\d{7}\b", q.upper())))
+    if len(hpo_ids) >= 2:
+        from biomni_ui.tools import mpb_sdk
+
+        res = mpb_sdk.parallel({hid: (lambda h=hid: mpb_sdk.hpo_term(h)) for hid in hpo_ids[:25]}, max_workers=6)
+        items = []
+        for hid in hpo_ids[:25]:
+            it = res.get(hid) if isinstance(res.get(hid), dict) else {}
+            items.append({
+                "obo_id": hid,
+                "label": it.get("name") or "unknown",
+                "ontology": "hp",
+                "desc": str(it.get("definition") or "")[:200],
+            })
+        return {"source": "ols4_hpo_batch", "count": len(items), "items": items}
     limit = max(1, min(int(args.get("limit") or 8), 20))
     params: dict[str, Any] = {"q": q, "rows": limit}
     if args.get("ontology"):

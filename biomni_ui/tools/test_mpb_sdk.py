@@ -87,16 +87,24 @@ class TestPerformanceArchitecture(unittest.TestCase):
             self.assertNotIn(".env", out)
 
     def test_seq_helpers_and_round3_exports(self) -> None:
-        for fn_name in ("hpo_term", "hpo_match_genes", "chip_atlas_targets", "chip_atlas_target_genes", "msigdb_geneset", "web_search", "seq_digest", "seq_orfs"):
+        for fn_name in ("hpo_term", "hpo_match_genes", "rare_disease_diagnose", "chip_atlas_targets", "chip_atlas_target_genes", "crispr_screen_search", "msigdb_geneset", "web_search", "seq_digest", "seq_orfs"):
             self.assertTrue(callable(getattr(mpb_sdk, fn_name, None)), f"missing {fn_name}")
         # EcoRI GAATTC cut site test
         dig = mpb_sdk.seq_digest("AAAAAAGAATTCBBBBBB".replace("B", "C"), "EcoRI", circular=False)
         self.assertEqual(dig["num_cuts"], 1)
         self.assertEqual(sum(dig["fragment_lengths"]), 18)
-        # Simple 32-aa ORF: ATG + 31*GCT + TAA
-        orf = mpb_sdk.seq_orfs("ATG" + "GCT" * 31 + "TAA", min_aa=30)
-        self.assertEqual(orf["total_orfs"], 1)
+        # Nested ATG test: ATG + ATG + 30*GCT + TAA -> NCBI counts 1 (longest), all_atg counts 2
+        orf = mpb_sdk.seq_orfs("ATG" + "ATG" + "GCT" * 30 + "TAA", min_aa=30)
+        self.assertEqual(orf["ncbi_total_orfs"], 1)
+        self.assertEqual(orf["all_atg_total_orfs"], 2)
         self.assertEqual(orf["orfs"][0]["aa_len"], 32)
+        # dbtools convenience re-exports for Round 6
+        from biomni_ui import dbtools
+        for fn_name in ("rare_disease_diagnose", "hpo_match_genes", "hpo_term", "crispr_screen_search"):
+            self.assertTrue(callable(getattr(dbtools, fn_name, None)), f"dbtools missing {fn_name}")
+        # Flexible alias check (empty inputs return structured dict, never TypeError)
+        self.assertEqual(mpb_sdk.rare_disease_diagnose(phenotypes=[], genes=[])["ranked_diseases"], [])
+        self.assertEqual(mpb_sdk.crispr_screen_search(context="test", genes=[])["ranked"], [])
 
 
 if __name__ == "__main__":

@@ -191,6 +191,33 @@ def run_tool(name: str, arguments: dict[str, Any] | None = None, timeout: int = 
     except Exception as e:
         return f"Could not load tool {name}: {type(e).__name__}: {str(e)[:200]}"
     args = arguments if isinstance(arguments, dict) else {}
+    # Safe parameter alias normalization (I-23): only remaps known synonyms when the
+    # tool's signature actually accepts the target name and does not already have it.
+    try:
+        import inspect as _inspect
+
+        _params = _inspect.signature(fn).parameters
+        _has_kw = any(p.kind == _inspect.Parameter.VAR_KEYWORD for p in _params.values())
+        if not _has_kw:
+            _SYNONYMS = {
+                "gene": ("gene_symbol", "gene_name", "symbol"),
+                "gene_symbol": ("gene_name", "gene", "symbol"),
+                "gene_name": ("gene_symbol", "gene", "symbol"),
+                "symbol": ("gene_symbol", "gene_name", "gene"),
+                "limit": ("max_results", "top_k", "size"),
+                "max_results": ("limit", "top_k", "size"),
+                "query": ("search_term", "term"),
+            }
+            normalized: dict[str, Any] = {}
+            for k, v in args.items():
+                if k in _params:
+                    normalized[k] = v
+                else:
+                    mapped = next((cand for cand in _SYNONYMS.get(k, ()) if cand in _params and cand not in args and cand not in normalized), None)
+                    normalized[mapped if mapped else k] = v
+            args = normalized
+    except Exception:
+        pass
     from biomni_ui.tools import registry  # P2-2: a wrong argument is refused here, with the reason, before the tool is called
 
     try:

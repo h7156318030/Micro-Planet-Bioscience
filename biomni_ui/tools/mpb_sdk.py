@@ -10,6 +10,7 @@ the concise, citation-grounded result.
 from __future__ import annotations
 
 import importlib.util
+import re
 import types
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
@@ -433,12 +434,26 @@ def _resolve_hgnc(gene_or_ensg: str) -> dict[str, str]:
         return {"input": raw, "ensembl_id": raw.upper() if raw.upper().startswith("ENSG") else "", "symbol": raw, "hgnc_id": "", "mim": ""}
 
 
-def hpo_match_genes(hpo_ids: list[str], candidate_genes: list[str], max_workers: int = 6) -> dict[str, Any]:
+def hpo_match_genes(
+    hpo_ids: list[str] | None = None,
+    candidate_genes: list[str] | str | None = None,
+    max_workers: int = 6,
+    *,
+    phenotypes: list[str] | str | None = None,
+    genes: list[str] | str | None = None,
+    candidate_gene: str | None = None,
+) -> dict[str, Any]:
     """Rank candidate genes (ENSG* or symbols) by exact HPO overlap & linked rare diseases via Monarch v3."""
     from biomni_ui.core import http_cache
 
-    wanted_hpos = {str(h).strip().upper() for h in (hpo_ids or []) if str(h).strip()}
-    cands = [str(g).strip() for g in (candidate_genes or []) if str(g).strip()][:30]
+    raw_hpos = hpo_ids if hpo_ids is not None else phenotypes
+    if isinstance(raw_hpos, str):
+        raw_hpos = re.findall(r"\bHP:\d{7}\b", raw_hpos.upper()) or [s.strip() for s in re.split(r"[,;\s]+", raw_hpos) if s.strip()]
+    wanted_hpos = {str(h).strip().upper() for h in (raw_hpos or []) if str(h).strip()}
+    raw_genes = candidate_genes if candidate_genes is not None else (genes if genes is not None else ([candidate_gene] if candidate_gene else []))
+    if isinstance(raw_genes, str):
+        raw_genes = [s.strip() for s in re.split(r"[,;\s]+", raw_genes) if s.strip()]
+    cands = [str(g).strip() for g in (raw_genes or []) if str(g).strip()][:30]
     if not wanted_hpos or not cands:
         return {"source": "monarch_v3", "ranked": [], "note": "empty hpo_ids or candidate_genes"}
 
@@ -490,12 +505,25 @@ def hpo_match_genes(hpo_ids: list[str], candidate_genes: list[str], max_workers:
     return {"source": "monarch_v3", "query_hpo_count": len(wanted_hpos), "ranked": ok_rows}
 
 
-def rare_disease_diagnose(hpo_ids: list[str], candidate_genes: list[str]) -> dict[str, Any]:
+def rare_disease_diagnose(
+    hpo_ids: list[str] | None = None,
+    candidate_genes: list[str] | str | None = None,
+    *,
+    phenotypes: list[str] | str | None = None,
+    genes: list[str] | str | None = None,
+    candidate_gene: str | None = None,
+) -> dict[str, Any]:
     """Rank OMIM/MONDO rare diseases linked to candidate genes by exact HPO overlap (Monarch v3)."""
     from biomni_ui.core import http_cache
 
-    wanted_hpos = {str(h).strip().upper() for h in (hpo_ids or []) if str(h).strip()}
-    cands = [str(g).strip() for g in (candidate_genes or []) if str(g).strip()][:10]
+    raw_hpos = hpo_ids if hpo_ids is not None else phenotypes
+    if isinstance(raw_hpos, str):
+        raw_hpos = re.findall(r"\bHP:\d{7}\b", raw_hpos.upper()) or [s.strip() for s in re.split(r"[,;\s]+", raw_hpos) if s.strip()]
+    wanted_hpos = {str(h).strip().upper() for h in (raw_hpos or []) if str(h).strip()}
+    raw_genes = candidate_genes if candidate_genes is not None else (genes if genes is not None else ([candidate_gene] if candidate_gene else []))
+    if isinstance(raw_genes, str):
+        raw_genes = [s.strip() for s in re.split(r"[,;\s]+", raw_genes) if s.strip()]
+    cands = [str(g).strip() for g in (raw_genes or []) if str(g).strip()][:10]
     if not wanted_hpos or not cands:
         return {"source": "monarch_v3", "ranked_diseases": []}
 
@@ -551,6 +579,15 @@ def rare_disease_diagnose(hpo_ids: list[str], candidate_genes: list[str]) -> dic
                 if str(xr).upper().startswith("OMIM:"):
                     omim_id = str(xr).split(":", 1)[1].strip()
                     break
+            if not omim_id:
+                for key in ("mappings", "external_links"):
+                    for row in (ent.get(key) or []):
+                        rid = str((row.get("id") if isinstance(row, dict) else row) or "")
+                        if rid.upper().startswith("OMIM:"):
+                            omim_id = rid.split(":", 1)[1].strip()
+                            break
+                    if omim_id:
+                        break
             if not omim_id and str(did).upper().startswith("OMIM:"):
                 omim_id = str(did).split(":", 1)[1].strip()
         except Exception:
@@ -647,16 +684,69 @@ def seq_digest(seq: str, enzyme: str, circular: bool = False) -> dict[str, Any]:
         return {"error": f"{type(e).__name__}: {e}"}
 
 
-def seq_orfs(seq: str, min_aa: int = 30) -> dict[str, Any]:
-    """Compact 6-frame ORF finder (ATG -> stop codon) returning exact count & longest ORFs."""
+def crispr_screen_search(
+    context_keywords: str = "",
+    candidate_genes: list[str] | str | None = None,
+    max_workers: int = 6,
+    *,
+    context: str | None = None,
+    keywords: str | None = None,
+    query: str | None = None,
+    genes: list[str] | str | None = None,
+    gene: str | None = None,
+) -> dict[str, Any]:
+    """Rank candidate genes for a CRISPR perturbation / screen context using Europe PMC (no API key, zero DepMap 500s)."""
+    from biomni_ui.core import http_cache
+
+    ctx = str(context_keywords or context or keywords or query or "").strip()
+    raw_genes = candidate_genes if candidate_genes is not None else (genes if genes is not None else gene)
+    if raw_genes is None and ctx and re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{1,19}", ctx):
+        # Single-gene positional usage inside mpb.parallel({g: lambda g=g: mpb.crispr_screen_search(g, context=...)})
+        raw_genes, ctx = [ctx], str(context or keywords or query or "").strip()
+    if isinstance(raw_genes, str):
+        raw_genes = [s.strip() for s in re.split(r"[,;]+|\s+", raw_genes) if s.strip()]
+    cands = [str(g).strip() for g in (raw_genes or []) if str(g).strip()][:25]
+    if not cands:
+        return {"source": "europepmc", "context": ctx, "ranked": []}
+
+    def _query_one(gene: str) -> dict[str, Any]:
+        q = f'"{gene}" AND ({ctx})' if ctx else f'"{gene}" AND (CRISPR OR screen OR knockout OR resistance)'
+        try:
+            d = http_cache.fetch_json(
+                "https://www.ebi.ac.uk/europepmc/webservices/rest/search",
+                params={"query": q, "format": "json", "resultType": "lite", "pageSize": 3},
+                ttl_seconds=86400,
+                timeout_s=12.0,
+            )
+            hit_count = int(d.get("hitCount") or 0)
+            items = ((d.get("resultList") or {}).get("result")) or []
+            return {
+                "gene": gene,
+                "hit_count": hit_count,
+                "pmids": [str(x.get("pmid") or "") for x in items[:3] if x.get("pmid")],
+                "top_titles": [str(x.get("title") or "")[:120] for x in items[:2]],
+            }
+        except Exception as e:
+            return {"gene": gene, "hit_count": 0, "error": str(e)[:120], "pmids": [], "top_titles": []}
+
+    res = parallel({g: (lambda g=g: _query_one(g)) for g in cands}, max_workers=max_workers)
+    ranked = [v for v in res.values() if isinstance(v, dict)]
+    ranked.sort(key=lambda r: int(r.get("hit_count") or 0), reverse=True)
+    return {"source": "europepmc", "context": ctx, "ranked": ranked}
+
+
+def seq_orfs(seq: str, min_aa: int = 26) -> dict[str, Any]:
+    """Compact 6-frame ORF finder returning both NCBI ORFfinder (longest ATG per stop) and all-ATG counts."""
     clean = "".join(ch for ch in str(seq or "").upper() if ch in "ACGT")
     comp = str.maketrans("ACGT", "TGCA")
     rev = clean.translate(comp)[::-1]
     codon_stops = {"TAA", "TAG", "TGA"}
-    found: list[dict[str, Any]] = []
+    all_orfs: list[dict[str, Any]] = []
+    ncbi_orfs: list[dict[str, Any]] = []
     for strand, s in (("+", clean), ("-", rev)):
         n = len(s)
         for frame in range(3):
+            stop_to_best: dict[int, dict[str, Any]] = {}
             i = frame
             while i + 3 <= n:
                 if s[i:i + 3] == "ATG":
@@ -665,12 +755,27 @@ def seq_orfs(seq: str, min_aa: int = 30) -> dict[str, Any]:
                         if s[j:j + 3] in codon_stops:
                             aa_len = (j - i) // 3
                             if aa_len >= int(min_aa):
-                                found.append({"strand": strand, "frame": frame, "start": i, "end": j + 3, "aa_len": aa_len})
+                                rec = {"strand": strand, "frame": frame, "start": i, "end": j + 3, "aa_len": aa_len}
+                                all_orfs.append(rec)
+                                prev = stop_to_best.get(j)
+                                if prev is None or aa_len > prev["aa_len"]:
+                                    stop_to_best[j] = rec
                             break
                         j += 3
                 i += 3
-    found.sort(key=lambda x: x["aa_len"], reverse=True)
-    return {"length_bp": len(clean), "min_aa": int(min_aa), "total_orfs": len(found), "orfs": found[:20]}
+            ncbi_orfs.extend(stop_to_best.values())
+    ncbi_orfs.sort(key=lambda x: x["aa_len"], reverse=True)
+    all_orfs.sort(key=lambda x: x["aa_len"], reverse=True)
+    return {
+        "length_bp": len(clean),
+        "min_aa": int(min_aa),
+        "ncbi_total_orfs": len(ncbi_orfs),
+        "ncbi_forward_orfs": sum(1 for o in ncbi_orfs if o["strand"] == "+"),
+        "ncbi_reverse_orfs": sum(1 for o in ncbi_orfs if o["strand"] == "-"),
+        "all_atg_total_orfs": len(all_orfs),
+        "total_orfs": len(ncbi_orfs),
+        "orfs": ncbi_orfs[:20],
+    }
 
 
 SDK_BRIEF = (
@@ -679,7 +784,9 @@ SDK_BRIEF = (
     "(give each ID its own key — never put a list comprehension inside a single lambda). "
     "Available `mpb` helpers: pubmed, paper_abstracts, openalex, open_targets, tractability, clinical_trials, trial_details, "
     "chembl, gnomad, clinvar, uniprot, pdb, alphafold, gtex, hpa, reactome, string_ppi, fda_label, fda_ae, pubchem, geo, "
-    "mygene, my_gene, ensembl_gene, msigdb_geneset, chip_atlas_targets, hpo_term, hpo_match_genes, rare_disease_diagnose, seq_digest, seq_orfs, web_search, "
+    "mygene, my_gene, ensembl_gene, msigdb_geneset, chip_atlas_targets, hpo_term, hpo_match_genes(hpo_ids=[...], candidate_genes=[...]), "
+    "rare_disease_diagnose(hpo_ids=[...], candidate_genes=[...]), crispr_screen_search(context_keywords=..., candidate_genes=[...]), "
+    "seq_digest, seq_orfs, web_search, "
     "cbioportal, interpro, enrichr, dgidb, gwas_associations, gwas_variant, gwas_gene, variant_phenotypes, cellosaurus_search. "
     "For open-access paper figures use `mpb.paper_figures(pmid_or_pmcid)` (downloads original PMC PNGs + captions; never `import fitz` on Windows, use `pdfplumber` or `PyPDF2` if reading local PDFs). "
     "For Office deliverables use `mpb.make_deck` (.pptx), `mpb.make_docx` (.docx), `mpb.make_xlsx` (.xlsx), `mpb.make_pdf` (.pdf), `mpb.read_office`."
