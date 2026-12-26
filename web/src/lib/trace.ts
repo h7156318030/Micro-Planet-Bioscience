@@ -78,7 +78,41 @@ export function untraceable(answer: string, sources: string[]): { checked: numbe
   // "1,234" in a source matches "1234" in the answer
   const corpus = sources.join("\n").replace(/,(?=\d{3}\b)/g, "");
   const lower = corpus.toLowerCase();
-  const missingNumbers = numbers.filter((written) => !corpus.includes(digitsOf(written)));
+  // Collect numeric values from tool outputs so derived differences (e.g. 19.5 - 3.1 = 16.4) and %/decimal conversions (0.674 -> 67.4%) do not false-positive.
+  const sourceNums: number[] = [];
+  if (corpus.length > 0 && numbers.length > 0) {
+    const seenVals = new Set<number>();
+    for (const m of corpus.matchAll(/(?<![\w.])\d+(?:\.\d+)?(?![\w.])/g)) {
+      const v = Number(m[0]);
+      if (Number.isFinite(v) && v >= 0 && v < 10000 && !seenVals.has(v)) {
+        seenVals.add(v);
+        sourceNums.push(v);
+        if (sourceNums.length >= 250) break;
+      }
+    }
+  }
+  const isDerived = (written: string): boolean => {
+    const d = digitsOf(written);
+    if (!d) return false;
+    const v = Number(d);
+    if (!Number.isFinite(v) || sourceNums.length === 0) return false;
+    // Percentage vs decimal equivalent (e.g. 67.4% <-> 0.674)
+    if (written.includes("%")) {
+      const dec = v / 100;
+      if (sourceNums.some((s) => Math.abs(s - dec) <= 0.0015)) return true;
+    }
+    // Simple arithmetic difference between two source numbers (e.g. treatment vs placebo: 19.5 - 3.1 = 16.4)
+    if (sourceNums.length >= 2 && v > 0 && v < 1000) {
+      for (let i = 0; i < sourceNums.length; i++) {
+        const a = sourceNums[i];
+        for (let j = i + 1; j < sourceNums.length; j++) {
+          if (Math.abs(Math.abs(a - sourceNums[j]) - v) <= 0.055) return true;
+        }
+      }
+    }
+    return false;
+  };
+  const missingNumbers = numbers.filter((written) => !corpus.includes(digitsOf(written)) && !isDerived(written));
   const missingCitations = citations
     .filter((c) => (c.pmid ? !new RegExp(`(?<!\\d)${c.key}(?!\\d)`).test(corpus) : !lower.includes(c.key)))
     .map((c) => c.written);

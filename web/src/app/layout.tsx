@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
+import { Inter, JetBrains_Mono, Noto_Sans_SC, Noto_Serif_SC, Source_Serif_4 } from "next/font/google";
 import { WorkspaceBar } from "@/components/shell/workspace-bar";
 import { SetupBanner } from "@/components/shell/setup-banner";
 import { UpdateBanner } from "@/components/shell/update-banner";
@@ -28,6 +28,20 @@ const notoSansSC = Noto_Sans_SC({
   display: "swap",
 });
 
+const sourceSerif = Source_Serif_4({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-source-serif",
+  display: "swap",
+});
+
+const notoSerifSC = Noto_Serif_SC({
+  subsets: ["latin"],
+  weight: ["500", "600", "700"],
+  variable: "--font-noto-serif-sc",
+  display: "swap",
+});
+
 const jetbrainsMono = JetBrains_Mono({
   subsets: ["latin"],
   weight: ["400", "500", "600"],
@@ -43,7 +57,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // Browser extensions and auto-translate edit the DOM before React loads; that is not an app error.
-    <html lang="en" className={`h-full antialiased ${inter.variable} ${notoSansSC.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
+    <html lang="en" className={`h-full antialiased ${inter.variable} ${notoSansSC.variable} ${sourceSerif.variable} ${notoSerifSC.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <body className="flex h-full" suppressHydrationWarning>
         {/* S5-5: the look is set before the first paint, from the cached setting and the system (no flash of the wrong theme) */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />

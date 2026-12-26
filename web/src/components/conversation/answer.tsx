@@ -72,22 +72,48 @@ function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: s
   );
 }
 
+function ArtifactIcon({ kind }: { kind?: string }) {
+  if (kind === "image") {
+    return (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">
+        <rect x="3" y="3" width="18" height="18" rx="3" />
+        <circle cx="8.5" cy="8.5" r="1.5" />
+        <path d="m21 15-5-5L5 21" />
+      </svg>
+    );
+  }
+  if (kind === "table") {
+    return (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">
+        <rect x="3" y="3" width="18" height="18" rx="2" />
+        <path d="M3 9h18M3 15h18M9 3v18" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">
+      <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+      <path d="M14 2v6h6" />
+    </svg>
+  );
+}
+
 /** Clickable deliverable chips right under the answer so key outputs open with a single click. */
 function DeliverableBar({ items }: { items: Artifact[] }) {
   const { t } = useI18n();
   const open = usePreview();
   if (items.length === 0) return null;
   return (
-    <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={t("Result files")}>
+    <div className="mt-3.5 flex flex-wrap items-center gap-2" aria-label={t("Result files")}>
       {items.map((a) => (
         <button
           key={a.path}
           type="button"
           onClick={() => (open ? open(a) : window.open(fileUrl(a.path), "_blank", "noopener"))}
-          className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent/35 bg-accent-soft/50 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent"
+          className="inline-flex max-w-full items-center gap-2 rounded-lg border border-line bg-panel/80 px-3 py-1.5 text-xs font-medium text-ink shadow-xs transition-all hover:border-accent/60 hover:bg-accent-soft/60 hover:text-accent"
           title={a.name}
         >
-          <span aria-hidden="true">{a.kind === "image" ? "🖼" : a.kind === "table" ? "📊" : "📄"}</span>
+          <ArtifactIcon kind={a.kind} />
           <span className="truncate max-w-[18rem]">{a.name}</span>
           <span className="text-[11px] text-soft">↗</span>
         </button>
@@ -481,11 +507,11 @@ export function AnswerCard({
               <button
                 type="button"
                 onClick={() => (openPreview ? openPreview(art) : window.open(fileUrl(art.path), "_blank", "noopener"))}
-                className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft/60 px-2 py-0.5 align-baseline text-[13px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
+                className="mx-0.5 inline-flex items-center gap-1.5 rounded-md border border-accent/35 bg-accent-soft/55 px-2 py-0.5 align-baseline text-[12.5px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
               >
-                <span aria-hidden="true">{art.kind === "image" ? "🖼" : "📄"}</span>
+                <ArtifactIcon kind={art.kind} />
                 <span>{children}</span>
-                <span className="text-[11px] opacity-75">↗</span>
+                <span className="text-[10.5px] opacity-75">↗</span>
               </button>
             );
           }
@@ -538,7 +564,17 @@ export function AnswerCard({
   const choose = (v: "up" | "down") => onVote?.(vote === v ? null : v);
 
   return (
-    <section ref={section} data-answer>
+    <section ref={section} data-answer className="pt-1">
+      <div className="mb-2.5 flex items-center gap-2 select-none">
+        <span className="inline-flex size-5 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+          <svg width="13" height="13" viewBox="0 0 28 28">
+            <circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+            <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+            <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+          </svg>
+        </span>
+        <span className="text-xs font-medium tracking-wide text-soft">Micro-Planet</span>
+      </div>
       {fallback && <p className="mb-1 text-xs text-soft">{t("(no formal answer marker was received; the model's raw output follows)")}</p>}
       {quick && (
         <p className="mb-1 text-xs text-soft">
@@ -556,7 +592,7 @@ export function AnswerCard({
       <DeliverableBar items={allDeliverables} />
       <CheckCard title={t("Problems still open after the correction")} problems={problems} hint={t("The task was sent back once to correct these. Do not rely on the parts they name.")} />
       {checked.checked > 0 && checked.missing.length > 0 && (
-        <p className="mt-2 text-xs text-warn">
+        <p className="mt-2.5 text-[11.5px] text-soft">
           {t("Not found in this task's tool output: {list}", { list: checked.missing.join(", ") })}
         </p>
       )}

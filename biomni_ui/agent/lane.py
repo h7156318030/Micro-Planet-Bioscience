@@ -137,7 +137,9 @@ def pick(question: str, has_files: bool = False) -> str:
 # check: the agent writes a checklist first. Complex ("deep"): a long or multi-part request, files, or a deliverable: the agent writes a detailed plan (what each step
 # produces and the check that proves it), kept as plan.md in the task folder. For medium and complex the only measure of "finished" is the plan: every step done
 # (or marked blocked, with the reason). Rounds and minutes are never the measure; the loop keeps a very high round cap only as a safety net, and the user's Stop works.
-PLAN_TIERS = ("medium", "deep")
+# Only genuinely complex ("deep") multi-file / multi-stage tasks write plan.md and run plan_check;
+# small and medium tasks execute directly without plan.md overhead.
+PLAN_TIERS = ("deep",)
 FINISH_BY_PLAN = True
 MEDIUM_MIN_CHARS = 70
 _ANALYTIC = re.compile(

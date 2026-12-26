@@ -121,7 +121,7 @@ export function WorkspaceTurnList({
                   </div>
                 </div>
               ) : (
-                <div data-prompt className="rounded-3xl bg-user-bubble px-5 py-3 text-[15.5px] leading-[1.7] text-ink whitespace-pre-wrap select-text">
+                <div data-prompt className="rounded-xl border border-line/80 bg-transparent px-4 py-2.5 text-[14.5px] font-medium leading-[1.68] text-ink whitespace-pre-wrap select-text">
                   {turn.prompt}
                 </div>
               )}

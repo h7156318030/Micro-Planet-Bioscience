@@ -176,8 +176,15 @@ def parse_records(xml_text: str) -> list[dict[str, Any]]:
                 aff = " ".join((a.findtext("AffiliationInfo/Affiliation") or "").split())
                 authors.append({"last": last, "initials": ini, "fore": fore, "affiliation": aff})
         doi = next((e.text for e in art.iter("ArticleId") if e.get("IdType") == "doi"), "")
+        abs_parts = []
+        for el in art.findall(".//Abstract/AbstractText"):
+            lbl = (el.get("Label") or "").strip()
+            txt = " ".join("".join(el.itertext()).split())
+            if txt:
+                abs_parts.append(f"{lbl}: {txt}" if lbl else txt)
+        abstract = " ".join(abs_parts)
         out.append({"pmid": pmid, "title": title, "year": year, "journal": art.findtext(".//Journal/Title") or "",
-                    "doi": doi or "", "authors": authors})
+                    "doi": doi or "", "authors": authors, "abstract": abstract})
     return out
 
 
@@ -231,13 +238,16 @@ def fetch_records(pmids: list[str]) -> list[dict[str, Any]]:
     return out
 
 
-def _fmt(rec: dict[str, Any], who: dict[str, Any] | None = None) -> str:
+def _fmt(rec: dict[str, Any], who: dict[str, Any] | None = None, *, include_abstract: bool = False) -> str:
     authors = ", ".join(f"{a['last']} {a['initials']}" for a in rec["authors"][:6]) + (" et al." if len(rec["authors"]) > 6 else "")
     line = f"PMID: {rec['pmid']} | {rec['title']} | {authors} | {rec['journal']} {rec['year']}"
     if rec.get("doi"):
         line += f" | DOI: {rec['doi']}"
     if who and who.get("affiliation"):
         line += f"\n    Affiliation: {who['affiliation'][:160]}"
+    if include_abstract and rec.get("abstract"):
+        ab = rec["abstract"]
+        line += f"\n    Abstract: {ab[:680]}{'…' if len(ab) > 680 else ''}"
     return line
 
 
@@ -269,7 +279,8 @@ def pubmed_search(query: str, max_results: int = 10) -> str:
     except Exception as e:  # NCBI answers some queries with a server error; the other sources can still answer
         recs, failure = [], f"PubMed error: {type(e).__name__}"
     if recs:
-        return f"Query: {query}\n{len(recs)} papers:\n" + "\n".join(_fmt(r) for r in recs)
+        # Include concise abstracts for top 5 records (already inside efetch XML — zero extra HTTP calls) so the agent gets key data in 1 wave.
+        return f"Query: {query}\n{len(recs)} papers:\n" + "\n".join(_fmt(r, include_abstract=(i < 5)) for i, r in enumerate(recs))
     return _fallback_search(query, max_results, failure)
 
 
