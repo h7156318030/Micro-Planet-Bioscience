@@ -88,11 +88,12 @@ export function ResultsPanel({
   const { t } = useI18n();
   // Results (what the answer names, documents, pictures) come first; the working files a run leaves behind are one tab away.
   const [scope, setScope] = useState<"final" | "intermediate" | "all">("final");
-  const inScope = (a: Artifact) => scope === "all" || (scope === "intermediate" ? a.role === "intermediate" : a.role !== "intermediate");
-  const artifacts = useMemo(() => allArtifacts.filter(inScope), [allArtifacts, scope]); // eslint-disable-line react-hooks/exhaustive-deps
-  const groups = useMemo(() => allGroups?.map((g) => ({ ...g, artifacts: g.artifacts.filter(inScope) })).filter((g) => g.artifacts.length > 0), [allGroups, scope]); // eslint-disable-line react-hooks/exhaustive-deps
   const nFinal = allArtifacts.filter((a) => a.role !== "intermediate").length;
   const nWorking = allArtifacts.length - nFinal;
+  const activeScope = scope === "intermediate" && nWorking === 0 ? "final" : scope;
+  const inScope = (a: Artifact) => activeScope === "all" || (activeScope === "intermediate" ? a.role === "intermediate" : a.role !== "intermediate");
+  const artifacts = useMemo(() => allArtifacts.filter(inScope), [allArtifacts, activeScope]); // eslint-disable-line react-hooks/exhaustive-deps
+  const groups = useMemo(() => allGroups?.map((g) => ({ ...g, artifacts: g.artifacts.filter(inScope) })).filter((g) => g.artifacts.length > 0), [allGroups, activeScope]); // eslint-disable-line react-hooks/exhaustive-deps
   const [query, setQuery] = useState("");
   const [newestFirst, setNewestFirst] = useState(true);
   const [grid, setGrid] = useState(true);

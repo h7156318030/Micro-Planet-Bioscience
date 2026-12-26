@@ -59,7 +59,7 @@ const ASKED: [string, RegExp][] = [
   ["document", /word\s*文档|docx|\bword\b|文档|综述|markdown|报告书|写(?:一[份篇个]|个)?[^，。,.]{0,12}(?:报告|总结|稿)/i],
   ["table", /excel|xlsx|csv|表格|数据表/i],
   ["pdf", /pdf/i],
-  ["picture", /图片|画图|作图|绘图|绘制|出图|海报|\bplot\b|\bchart\b|\bposter\b/i],
+  ["picture", /图片|画图|作图|绘图|绘制|出图|海报|画[^，。,\n]{0,8}图|柱状图|折线图|散点图|热图|火山图|matplotlib|\bpng\b|\bsvg\b|\bplot\b|\bchart\b|\bposter\b/i],
   ["zip", /打包|压缩包|zip/i],
   ["video", /视频|\bvideo\b/i],
 ];

@@ -24,7 +24,15 @@ def _srv() -> Any:
 
 def _agent_tools(agent) -> list[dict]:
     reg = getattr(agent, "tool_registry", None)
-    return list(getattr(reg, "tools", []) or [])
+    tools = list(getattr(reg, "tools", []) or [])
+    if tools:
+        return tools
+    try:
+        from biomni_ui.tools import biomni_tools
+
+        return [{"name": t["name"], "description": t.get("description") or "", "module": t.get("import") or ""} for t in biomni_tools.catalog()]
+    except Exception:
+        return []
 
 
 def _upload_dir(scope: str | None = None) -> Path:

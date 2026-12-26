@@ -157,9 +157,17 @@ def save_orb_image(data_url: str) -> None:
     if not (16 <= width <= 1024 and 16 <= height <= 1024):
         raise ValueError("The picture's size is out of range.")
     ORB_IMAGE.parent.mkdir(parents=True, exist_ok=True)
-    tmp = ORB_IMAGE.with_suffix(".tmp")
-    tmp.write_bytes(raw)
-    os.replace(tmp, ORB_IMAGE)
+    import uuid as _uuid
+
+    tmp = ORB_IMAGE.with_name(f"orb.{_uuid.uuid4().hex[:8]}.tmp")
+    try:
+        tmp.write_bytes(raw)
+        os.replace(tmp, ORB_IMAGE)
+    except OSError:
+        try:
+            tmp.unlink(missing_ok=True)
+        except OSError:
+            pass
 
 
 def load_orb_picture() -> Any:

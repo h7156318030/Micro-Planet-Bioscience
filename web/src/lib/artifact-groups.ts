@@ -44,7 +44,7 @@ export function artifactGroups(turns: Pick<TaskRecord, "id" | "prompt" | "create
     const named = namesAny(answer, made);
     for (const a of made) {
       owner.set(a.path, t.id);
-      const role = handed ? (handed.has(a.path) || isPlan(a.name) ? "final" : "intermediate") : elsewhere(a.path) ? "intermediate" : artifactRole(a, mentionedIn(answer, a.name), named);
+      const role = handed ? (handed.has(a.path) ? "final" : "intermediate") : elsewhere(a.path) ? "intermediate" : artifactRole(a, mentionedIn(answer, a.name), named);
       files.set(a.path, { ...a, role });
     }
   }

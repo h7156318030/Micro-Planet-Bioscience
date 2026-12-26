@@ -22,7 +22,7 @@ export function artifactRole(a: { name?: string; path: string }, mentioned: bool
   const path = a.path || a.name || "";
   const name = a.name || path.split(/[\\/]/).pop() || "";
   if (WORKING_FOLDER.test(path) || outsideTasks(path)) return "intermediate";
-  if (PLAN_DOCUMENT.test(name)) return "final";
+  if (PLAN_DOCUMENT.test(name)) return "intermediate"; // plan.md is a working/planning artifact, not a user deliverable
   if (mentioned) return "final";
   if (anyNamed) return "intermediate"; // the answer says which files are the result: the others were made on the way
   if (DELIVERABLE.test(name)) return "final";

@@ -3364,7 +3364,7 @@ def _run_loop_body(*, sess: str, model: str, effort: str, question: str, history
                    allow_subagents: bool = True, delegation_mode: str = "auto", checkpoint: Callable[[list[dict[str, Any]]], None] | None = None, memory_scope: Callable[[str | None], bool] | None = None, memory_earlier_tasks: bool = True,
                    steers: Callable[[], list[str]] | None = None, steer_pending: Callable[[], bool] | None = None,
                    extra_tools: list[dict[str, Any]] | None = None, extra_call: Callable[[str, dict[str, Any]], str] | None = None,
-                   require_plan: bool = False, soft_rounds: int | None = None, deadline_soft: float | None = None, sub_instructions: str | None = None,
+                   require_plan: bool = False, soft_rounds: int | None = None, deadline_soft: float | None = None, sub_instructions: str | None = None, direct: bool = False,
                    finish_by_plan: bool = False, detailed_plan: bool = False, granted: Callable[[str], bool] | None = None,
                    step_model: str | None = None, step_effort: str | None = None, step_call: Callable[..., Any] | None = None,
                    app_question: bool = False, offer_delivery: bool = False, show_thinking: bool = False, wide: bool = False) -> tuple[str, list[dict[str, Any]], int]:

@@ -201,34 +201,38 @@ def _start_background_services() -> None:
     _channels.start_wechat_loop()
 
 
+class AgentShell:
+    """Lightweight native-agent host replacing legacy biomni.agent.A1 (zero LangGraph/KnowHowLoader overhead)."""
+
+    def __init__(self, *, llm: Any = None, path: str = "") -> None:
+        self.llm = llm
+        self.path = path or str(ROOT / "data")
+        self.tool_registry = None
+        self.know_how_loader = None
+        self.critic_count = 0
+        self.user_task = ""
+        try:
+            from biomni.env_desc import data_lake_dict, library_content_dict
+
+            self.data_lake_dict: dict[str, str] = dict(data_lake_dict or {})
+            self.library_content_dict: dict[str, str] = dict(library_content_dict or {})
+        except Exception:
+            self.data_lake_dict = {}
+            self.library_content_dict = {}
+
+
 def _make_agent():
-    from biomni.agent import A1
     from biomni_ui.core.compat import patch_httpx
-    from biomni_ui.tools import agent_catalog, agent_retrieval
 
     patch_httpx()
     cfg = _config()
-    had_url = cfg.base_url
-    if not had_url:
-        cfg.base_url = "http://127.0.0.1:9/v1"
     try:
-        agent = A1(expected_data_lake_files=[])
-    finally:
-        cfg.base_url = had_url
-    agent_catalog.attach(agent)
-    agent_retrieval.attach(agent)
-    try:
-        agent.llm = _build_llm(search=True)
+        llm = _build_llm(search=True)
     except (RuntimeError, AssertionError):
-        agent.llm = None
+        llm = None
+    agent = AgentShell(llm=llm, path=str(getattr(cfg, "path", "") or (ROOT / "data")))
     research.bind(_build_llm, lambda: _build_llm(effort="medium") if (_active_entry() or {}).get("source") == "Codex" else _build_llm())
     fast_tools.route_tool_llm(lambda: _build_llm(effort="medium") if (_active_entry() or {}).get("source") == "Codex" else _build_llm())
-    skills.sync_agent(agent)
-    if getattr(agent, "tool_registry", None) is not None:
-        try:
-            fast_tools.register(agent)
-        except Exception as e:
-            print(f"fast literature tools not registered: {type(e).__name__}: {e}")
     return agent
 
 

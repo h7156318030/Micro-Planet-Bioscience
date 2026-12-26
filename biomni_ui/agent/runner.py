@@ -1317,7 +1317,7 @@ class Manager:
             checkpoint=lambda items, _cid=task.conversation_id: self._checkpoint(_cid, items),
             steers=task.take_steers, steer_pending=task.has_steers,
             cancel=lambda: task.cancel_requested, cwd=work, load_skill=load_skill, on_text=llm_calls.push_draft, nudge=nudge, escalate_to=eff, allow_ask=task.allow_ask,
-            mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, direct=direct, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
+            mid_effort=None, project_id=project_id, permit=permit, delegate_model=delegate_model, delegate_call=delegate_call, sub_instructions=sub_instructions, memory_scope=memory_allowed, memory_earlier_tasks=False, **extra_kw,  # after a tool result the same level as the answer: reading results and writing the answer use the starting tier, not less
             delegate_effort=roles.get("subagent_effort") or "medium", max_parallel=n_sub, allow_subagents=offers_subagents, delegation_mode=task.delegation,
             require_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled() and lanes.pacing(),  # the plan is asked for in the instructions; steps are held back for it only with the pacing rules on
             finish_by_plan=lane in lanes.PLAN_TIERS and plan_contract.enabled(), detailed_plan=lane == "deep" and plan_contract.enabled() and lanes.pacing(),

@@ -127,6 +127,21 @@ class TestExecutionSpeedAndNoRollback(unittest.TestCase):
         self.assertTrue(both_ran_together["ok"], "Expected 2 different conversations to execute concurrently")
         self.assertTrue(t1.finished and t2.finished)
 
+    def test_agent_shell_replaces_legacy_a1_cleanly(self) -> None:
+        import biomni_ui.server as srv
+
+        shell = srv.AgentShell(llm=None)
+        self.assertIsNone(shell.tool_registry)
+        self.assertIsNone(shell.know_how_loader)
+        self.assertIsInstance(shell.data_lake_dict, dict)
+        self.assertIsInstance(shell.library_content_dict, dict)
+        self.assertGreater(len(shell.data_lake_dict), 0)
+        self.assertGreater(len(shell.library_content_dict), 0)
+        self.assertEqual(srv.skills.sync_agent(shell), 0)
+        from biomni_ui.routes import conversations as conv_routes
+
+        self.assertGreater(len(conv_routes._agent_tools(shell)), 100)
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -166,8 +166,10 @@ class SkillStore:
 
     # -- agent integration ----------------------------------------------------------------
     def sync_agent(self, agent) -> int:
-        """Replace the skill documents in the agent's know-how loader with the enabled skills."""
-        loader = agent.know_how_loader
+        """Replace the skill documents in the agent's know-how loader (no-op for native AgentShell)."""
+        loader = getattr(agent, "know_how_loader", None)
+        if loader is None:
+            return 0
         for doc_id in [d for d in loader.documents if d.startswith(PREFIX)]:
             loader.remove_document(doc_id)
         n = 0
