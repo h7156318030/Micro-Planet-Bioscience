@@ -1087,17 +1087,13 @@ class Manager:
         # Every task has its tools. A short "what is it" question used to be answered from the model's memory in one call with none; it now takes the loop like any
         # other, and a question about facts is looked up before it is answered (lane.needs_lookup).
         about_app = lanes.enabled() and getattr(task, "origin", "") != "proactive" and lanes.about_this_app(task.prompt)  # answered from app_inventory
-        # Restore fast direct lane for pure conceptual/translation/arithmetic prompts (lane.pick already excludes _FRESH and _LOOKUP).
-        direct = bool(
-            lane == "direct"
-            and not about_app
-            and not has_files
-            and not lanes._FACTUAL.search(task.prompt)
-            and os.environ.get("BIOMNI_UI_DIRECT_LANE", "1") != "0"
-        )
-        must_look = False if direct else (about_app or (lanes.enabled() and getattr(task, "origin", "") != "proactive" and lanes.needs_lookup(task.prompt, has_files)))
-        if lane == "direct" and not direct:
+        # Unified Model-Autonomous Epistemic Routing: never mechanically strip tools via regex/length;
+        # the model always keeps its lightweight routed toolset and decides autonomously whether to
+        # answer in 1 pass (0 tools) or fire 1 parallel verification batch.
+        direct = False
+        if lane == "direct":
             lane = "standard"
+        must_look = about_app  # only machine/app self-inventory forces a lookup nudge; biomedical lookups are decided semantically by the model
         from biomni_ui.core import environment  # the packages and R on this machine; what the user asked to keep
         from biomni_ui.store import notes as user_notes
         project_id = self.store.conversation_project(task.conversation_id) if self.store else None  # the notes that belong to this project
@@ -1230,8 +1226,8 @@ class Manager:
             instructions += "\n\n" + lanes.DIRECT_HINT
         elif lane in lanes.HINTS and lanes.enabled():
             instructions += "\n\n" + lanes.hint(lane)
-        if must_look:
-            instructions += "\n\n" + (lanes.APP_HINT if about_app else lanes.LOOKUP_HINT)
+        if about_app:
+            instructions += "\n\n" + lanes.APP_HINT
         if followup:
             instructions += "\n\n" + context_brief.FOLLOWUP_HINT
         instructions += "\n\n" + answer_language(task.prompt)  # last, so the answer language follows the question
@@ -1242,9 +1238,9 @@ class Manager:
         looked: list[bool] = []
 
         def nudge(answer: str, steps: int):
-            if must_look and steps == 0 and not looked:  # asked once: an answer from memory to a question about facts
+            if about_app and steps == 0 and not looked:  # only machine/app inventory requires an explicit check
                 looked.append(True)
-                return lanes.APP_NUDGE if about_app else lanes.LOOKUP_NUDGE, "The answer came from memory; the agent has been asked to look it up first."
+                return lanes.APP_NUDGE, "The answer came from memory; the agent has been asked to check app inventory first."
             why = premature(answer, steps, None)
             if not why:
                 return None
