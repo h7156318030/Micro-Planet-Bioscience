@@ -451,8 +451,25 @@ def enrichr_enrichment(genes: str, library: str = "GO_Biological_Process_2023", 
 
 # ---- Ontology terms, Monarch and gene identifiers --------------------------------------------------------------------------
 
+def _multi_hpo_resolve(query: str) -> str | None:
+    ids = list(dict.fromkeys(re.findall(r"\bHP:\d{7}\b", query.upper())))
+    if len(ids) < 2:
+        return None
+    from biomni_ui.tools import mpb_sdk
+
+    res = mpb_sdk.parallel({hid: (lambda h=hid: mpb_sdk.hpo_term(h)) for hid in ids[:25]}, max_workers=6)
+    lines = []
+    for hid in ids[:25]:
+        it = res.get(hid) if isinstance(res.get(hid), dict) else {}
+        lines.append(f"{hid} | {it.get('name') or 'unknown'} | {str(it.get('definition') or '')[:140]}")
+    return "\n".join(lines)
+
+
 def ols_search(query: str, ontology: str = "", max_results: int = 10) -> str:
     """Standard ontology terms (EBI Ontology Lookup Service): obo id | label | ontology | short definition. Use it to find the standard id of a disease, phenotype, cell type, anatomy part or biological process. ontology is optional: hp, mondo, cl, uberon, go, efo."""
+    batch = _multi_hpo_resolve(query)
+    if batch is not None:
+        return batch
     params: dict[str, Any] = {"q": query, "rows": max(1, min(int(max_results), 25)), "type": "class"}
     if ontology:
         params["ontology"] = ontology.strip().lower()
@@ -470,6 +487,9 @@ def ols_search(query: str, ontology: str = "", max_results: int = 10) -> str:
 
 def monarch_search(query: str, category: str = "", max_results: int = 10) -> str:
     """Genes, diseases and phenotypes with their ids in the Monarch knowledge graph (MONDO, HP, HGNC and more): id | category | name | short description. category is optional: biolink:Gene, biolink:Disease or biolink:PhenotypicFeature."""
+    batch = _multi_hpo_resolve(query)
+    if batch is not None:
+        return batch
     params: dict[str, Any] = {"q": query, "limit": max(1, min(int(max_results), 25))}
     if category:
         params["category"] = category

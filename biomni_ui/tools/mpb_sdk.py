@@ -364,13 +364,323 @@ def read_office(path: str, sheet: str = "", max_chars: int = 30000) -> str:
     return _office.read_office(path, sheet=sheet, max_chars=max_chars)
 
 
+# ---- Round 3 High-Leverage Helpers: HPO/Monarch, ChIP-Atlas, Compact SeqQA ----
+
+def ensembl_gene(gene: str) -> str:
+    """Resolve an Ensembl ID (ENSG*) or gene symbol via Ensembl GRCh38 lookup."""
+    return dbtools.ensembl_gene(gene)
+
+
+def hpo_term(hpo_id: str) -> dict[str, Any]:
+    """Fetch official Human Phenotype Ontology (HPO) term name & definition from JAX API."""
+    from biomni_ui.core import http_cache
+
+    hid = str(hpo_id or "").strip().upper()
+    if not hid.startswith("HP:"):
+        hid = f"HP:{hid.zfill(7)}"
+    try:
+        d = http_cache.fetch_json(f"https://ontology.jax.org/api/hp/terms/{hid}", ttl_seconds=7 * 86400, timeout_s=10.0)
+        return {"id": d.get("id", hid), "name": d.get("name", ""), "definition": str(d.get("definition") or "")[:300]}
+    except Exception as e:
+        return {"id": hid, "error": str(e)[:140]}
+
+
+def _resolve_hgnc(gene_or_ensg: str) -> dict[str, str]:
+    """Resolve an ENSG* ID or gene symbol to {input, symbol, hgnc_id, mim} via MyGene v3."""
+    from biomni_ui.core import http_cache
+
+    raw = str(gene_or_ensg or "").strip()
+    if not raw:
+        return {"input": raw, "symbol": "", "hgnc_id": "", "mim": ""}
+    try:
+        if raw.upper().startswith("ENSG"):
+            mg = http_cache.fetch_json(
+                f"https://mygene.info/v3/gene/{raw.upper()}",
+                params={"fields": "symbol,name,HGNC,MIM"},
+                ttl_seconds=7 * 86400,
+                timeout_s=10.0,
+            )
+            hgnc = mg.get("HGNC")
+            if isinstance(hgnc, list):
+                hgnc = hgnc[0] if hgnc else ""
+            return {
+                "input": raw,
+                "ensembl_id": raw.upper(),
+                "symbol": str(mg.get("symbol") or ""),
+                "hgnc_id": f"HGNC:{hgnc}" if hgnc else "",
+                "mim": str(mg.get("MIM") or ""),
+            }
+        mg = http_cache.fetch_json(
+            "https://mygene.info/v3/query",
+            params={"q": f"symbol:{raw}", "species": "human", "fields": "symbol,ensembl.gene,HGNC,MIM", "size": 1},
+            ttl_seconds=7 * 86400,
+            timeout_s=10.0,
+        )
+        hit = (mg.get("hits") or [{}])[0]
+        hgnc = hit.get("HGNC")
+        if isinstance(hgnc, list):
+            hgnc = hgnc[0] if hgnc else ""
+        ens = hit.get("ensembl")
+        eid = ens.get("gene") if isinstance(ens, dict) else (ens[0].get("gene") if isinstance(ens, list) and ens and isinstance(ens[0], dict) else "")
+        return {
+            "input": raw,
+            "ensembl_id": str(eid or ""),
+            "symbol": str(hit.get("symbol") or raw),
+            "hgnc_id": f"HGNC:{hgnc}" if hgnc else "",
+            "mim": str(hit.get("MIM") or ""),
+        }
+    except Exception:
+        return {"input": raw, "ensembl_id": raw.upper() if raw.upper().startswith("ENSG") else "", "symbol": raw, "hgnc_id": "", "mim": ""}
+
+
+def hpo_match_genes(hpo_ids: list[str], candidate_genes: list[str], max_workers: int = 6) -> dict[str, Any]:
+    """Rank candidate genes (ENSG* or symbols) by exact HPO overlap & linked rare diseases via Monarch v3."""
+    from biomni_ui.core import http_cache
+
+    wanted_hpos = {str(h).strip().upper() for h in (hpo_ids or []) if str(h).strip()}
+    cands = [str(g).strip() for g in (candidate_genes or []) if str(g).strip()][:30]
+    if not wanted_hpos or not cands:
+        return {"source": "monarch_v3", "ranked": [], "note": "empty hpo_ids or candidate_genes"}
+
+    def _score_one(g: str) -> dict[str, Any]:
+        meta = _resolve_hgnc(g)
+        hgnc = meta.get("hgnc_id") or ""
+        if not hgnc:
+            return {**meta, "matched_count": 0, "matched_hpos": [], "total_gene_hpos": 0, "top_diseases": []}
+        try:
+            gp = http_cache.fetch_json(
+                "https://api-v3.monarchinitiative.org/v3/api/association",
+                params={"subject": hgnc, "category": "biolink:GeneToPhenotypicFeatureAssociation", "limit": 200},
+                ttl_seconds=7 * 86400,
+                timeout_s=12.0,
+            )
+            items = gp.get("items") or []
+            matched = []
+            seen_hp: set[str] = set()
+            for it in items:
+                oid = str(it.get("object") or "").upper()
+                if oid in wanted_hpos and oid not in seen_hp:
+                    seen_hp.add(oid)
+                    matched.append(f"{oid} ({it.get('object_label') or ''})")
+        except Exception as e:
+            return {**meta, "matched_count": 0, "matched_hpos": [], "error": str(e)[:120], "top_diseases": []}
+        diseases: list[dict[str, str]] = []
+        try:
+            gd = http_cache.fetch_json(
+                "https://api-v3.monarchinitiative.org/v3/api/association",
+                params={"subject": hgnc, "category": "biolink:CausalGeneToDiseaseAssociation", "limit": 10},
+                ttl_seconds=7 * 86400,
+                timeout_s=12.0,
+            )
+            for it in (gd.get("items") or [])[:8]:
+                diseases.append({"id": str(it.get("object") or ""), "label": str(it.get("object_label") or "")})
+        except Exception:
+            pass
+        return {
+            **meta,
+            "matched_count": len(matched),
+            "total_gene_hpos": len(items),
+            "matched_hpos": matched,
+            "top_diseases": diseases,
+        }
+
+    scored = list(parallel({g: (lambda g=g: _score_one(g)) for g in cands}, max_workers=max_workers).values())
+    ok_rows = [r for r in scored if isinstance(r, dict)]
+    ok_rows.sort(key=lambda r: (int(r.get("matched_count") or 0), -int(r.get("total_gene_hpos") or 999)), reverse=True)
+    return {"source": "monarch_v3", "query_hpo_count": len(wanted_hpos), "ranked": ok_rows}
+
+
+def rare_disease_diagnose(hpo_ids: list[str], candidate_genes: list[str]) -> dict[str, Any]:
+    """Rank OMIM/MONDO rare diseases linked to candidate genes by exact HPO overlap (Monarch v3)."""
+    from biomni_ui.core import http_cache
+
+    wanted_hpos = {str(h).strip().upper() for h in (hpo_ids or []) if str(h).strip()}
+    cands = [str(g).strip() for g in (candidate_genes or []) if str(g).strip()][:10]
+    if not wanted_hpos or not cands:
+        return {"source": "monarch_v3", "ranked_diseases": []}
+
+    dis_map: dict[str, dict[str, Any]] = {}
+    for g in cands:
+        meta = _resolve_hgnc(g)
+        hgnc = meta.get("hgnc_id") or ""
+        if not hgnc:
+            continue
+        try:
+            gd = http_cache.fetch_json(
+                "https://api-v3.monarchinitiative.org/v3/api/association",
+                params={"subject": hgnc, "category": "biolink:CausalGeneToDiseaseAssociation", "limit": 25},
+                ttl_seconds=7 * 86400,
+                timeout_s=12.0,
+            )
+            for it in gd.get("items") or []:
+                did = str(it.get("object") or "")
+                if did and did not in dis_map:
+                    dis_map[did] = {"id": did, "label": str(it.get("object_label") or ""), "gene": meta.get("symbol") or g, "ensembl_id": meta.get("ensembl_id") or ""}
+        except Exception:
+            continue
+
+    def _score_dis(entry: dict[str, Any]) -> dict[str, Any]:
+        did = entry["id"]
+        matched: list[str] = []
+        total_d_hpos = 0
+        omim_id = ""
+        try:
+            dp = http_cache.fetch_json(
+                "https://api-v3.monarchinitiative.org/v3/api/association",
+                params={"subject": did, "category": "biolink:DiseaseToPhenotypicFeatureAssociation", "limit": 150},
+                ttl_seconds=7 * 86400,
+                timeout_s=12.0,
+            )
+            items = dp.get("items") or []
+            total_d_hpos = len(items)
+            seen: set[str] = set()
+            for it in items:
+                oid = str(it.get("object") or "").upper()
+                if oid in wanted_hpos and oid not in seen:
+                    seen.add(oid)
+                    matched.append(f"{oid} ({it.get('object_label') or ''})")
+        except Exception:
+            pass
+        try:
+            ent = http_cache.fetch_json(
+                f"https://api-v3.monarchinitiative.org/v3/api/entity/{did}",
+                ttl_seconds=7 * 86400,
+                timeout_s=10.0,
+            )
+            for xr in (ent.get("xref") or []):
+                if str(xr).upper().startswith("OMIM:"):
+                    omim_id = str(xr).split(":", 1)[1].strip()
+                    break
+            if not omim_id and str(did).upper().startswith("OMIM:"):
+                omim_id = str(did).split(":", 1)[1].strip()
+        except Exception:
+            pass
+        return {
+            **entry,
+            "OMIM_ID": omim_id,
+            "matched_count": len(matched),
+            "total_disease_hpos": total_d_hpos,
+            "matched_hpos": matched,
+        }
+
+    ranked = [r for r in parallel({k: (lambda v=v: _score_dis(v)) for k, v in list(dis_map.items())[:18]}, max_workers=6).values() if isinstance(r, dict)]
+    ranked.sort(key=lambda r: (int(r.get("matched_count") or 0), -int(r.get("total_disease_hpos") or 999)), reverse=True)
+    return {"source": "monarch_v3", "query_hpo_count": len(wanted_hpos), "ranked_diseases": ranked[:12]}
+
+
+def chip_atlas_targets(tf_gene: str, distance_kb: int = 5, check_genes: list[str] | None = None, top: int = 25) -> dict[str, Any]:
+    """Fetch ChIP-Atlas hg38 target genes (MACS2 avg score) for a TF from public TSV."""
+    from biomni_ui.core import http_cache
+
+    tf = str(tf_gene or "").strip().upper()
+    dist = int(distance_kb) if int(distance_kb) in (1, 5, 10) else 5
+    url = f"https://chip-atlas.dbcls.jp/data/hg38/target/{tf}.{dist}.tsv"
+    try:
+        _, _, raw = http_cache.fetch(url, ttl_seconds=7 * 86400, timeout_s=18.0, max_bytes=10 * 1024 * 1024)
+    except Exception as e:
+        return {"source": "chip_atlas", "tf": tf, "distance_kb": dist, "found": False, "error": str(e)[:160]}
+    lines = raw.decode("utf-8", errors="replace").splitlines()
+    if len(lines) < 2:
+        return {"source": "chip_atlas", "tf": tf, "distance_kb": dist, "found": False, "top_targets": []}
+    wanted = {str(g).strip().upper() for g in (check_genes or []) if str(g).strip()}
+    parsed: list[tuple[str, float]] = []
+    checked: dict[str, float] = {}
+    for line in lines[1:]:
+        parts = line.split("\t")
+        if len(parts) < 2:
+            continue
+        gene = parts[0].strip()
+        try:
+            avg_score = float(parts[1])
+        except ValueError:
+            continue
+        parsed.append((gene, avg_score))
+        if wanted and gene.upper() in wanted:
+            checked[gene] = round(avg_score, 3)
+    parsed.sort(key=lambda x: x[1], reverse=True)
+    out: dict[str, Any] = {
+        "source": "chip_atlas",
+        "tf": tf,
+        "distance_kb": dist,
+        "found": True,
+        "total_targets": len(parsed),
+        "top_targets": [{"gene": g, "avg_score": round(s, 3)} for g, s in parsed[: max(1, min(int(top), 50))]],
+    }
+    if wanted:
+        out["checked_genes"] = {g: checked.get(g, checked.get(g.upper(), 0.0)) for g in (check_genes or [])}
+        out["present_in_targets"] = [g for g in (check_genes or []) if g.upper() in {k.upper() for k in checked}]
+    return out
+
+
+chip_atlas_target_genes = chip_atlas_targets
+
+
+def seq_digest(seq: str, enzyme: str, circular: bool = False) -> dict[str, Any]:
+    """Compact BioPython restriction digest returning exact cut positions & sorted fragment lengths."""
+    clean = "".join(ch for ch in str(seq or "").upper() if ch in "ACGTN")
+    enz_name = str(enzyme or "").strip()
+    try:
+        from Bio import Restriction
+        from Bio.Seq import Seq
+
+        enz_cls = getattr(Restriction, enz_name, None)
+        if enz_cls is None:
+            return {"error": f"Unknown restriction enzyme: {enz_name}"}
+        s = Seq(clean)
+        cuts = sorted(enz_cls.search(s, linear=not circular))
+        if not cuts:
+            return {"enzyme": enz_name, "length": len(clean), "circular": circular, "cut_positions_1based": [], "fragment_lengths": [len(clean)]}
+        if circular:
+            frags = [cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)] + [(len(clean) - cuts[-1]) + cuts[0]]
+        else:
+            frags = [cuts[0] - 1] + [cuts[i + 1] - cuts[i] for i in range(len(cuts) - 1)] + [len(clean) - (cuts[-1] - 1)]
+            frags = [f for f in frags if f > 0]
+        return {
+            "enzyme": enz_name,
+            "length": len(clean),
+            "circular": circular,
+            "num_cuts": len(cuts),
+            "cut_positions_1based": cuts,
+            "fragment_lengths": sorted(frags, reverse=True),
+        }
+    except Exception as e:
+        return {"error": f"{type(e).__name__}: {e}"}
+
+
+def seq_orfs(seq: str, min_aa: int = 30) -> dict[str, Any]:
+    """Compact 6-frame ORF finder (ATG -> stop codon) returning exact count & longest ORFs."""
+    clean = "".join(ch for ch in str(seq or "").upper() if ch in "ACGT")
+    comp = str.maketrans("ACGT", "TGCA")
+    rev = clean.translate(comp)[::-1]
+    codon_stops = {"TAA", "TAG", "TGA"}
+    found: list[dict[str, Any]] = []
+    for strand, s in (("+", clean), ("-", rev)):
+        n = len(s)
+        for frame in range(3):
+            i = frame
+            while i + 3 <= n:
+                if s[i:i + 3] == "ATG":
+                    j = i + 3
+                    while j + 3 <= n:
+                        if s[j:j + 3] in codon_stops:
+                            aa_len = (j - i) // 3
+                            if aa_len >= int(min_aa):
+                                found.append({"strand": strand, "frame": frame, "start": i, "end": j + 3, "aa_len": aa_len})
+                            break
+                        j += 3
+                i += 3
+    found.sort(key=lambda x: x["aa_len"], reverse=True)
+    return {"length_bp": len(clean), "min_aa": int(min_aa), "total_orfs": len(found), "orfs": found[:20]}
+
+
 SDK_BRIEF = (
     "Code Mode (`mpb` is pre-loaded in `python`, and `import mpb` also works): for 2+ database/literature lookups or batch filtering, "
     "run ONE `python` step with `mpb.parallel({'k1': lambda: mpb.pubmed(...), 'k2': lambda: mpb.fda_label(...), ...})` "
-    "to query concurrently, filter in Python, and print only the concise cited summary. "
+    "(give each ID its own key — never put a list comprehension inside a single lambda). "
     "Available `mpb` helpers: pubmed, paper_abstracts, openalex, open_targets, tractability, clinical_trials, trial_details, "
     "chembl, gnomad, clinvar, uniprot, pdb, alphafold, gtex, hpa, reactome, string_ppi, fda_label, fda_ae, pubchem, geo, "
-    "mygene, my_gene, msigdb_geneset, web_search, cbioportal, interpro, enrichr, dgidb, gwas_associations, gwas_variant, gwas_gene, variant_phenotypes, cellosaurus_search. "
+    "mygene, my_gene, ensembl_gene, msigdb_geneset, chip_atlas_targets, hpo_term, hpo_match_genes, rare_disease_diagnose, seq_digest, seq_orfs, web_search, "
+    "cbioportal, interpro, enrichr, dgidb, gwas_associations, gwas_variant, gwas_gene, variant_phenotypes, cellosaurus_search. "
     "For open-access paper figures use `mpb.paper_figures(pmid_or_pmcid)` (downloads original PMC PNGs + captions; never `import fitz` on Windows, use `pdfplumber` or `PyPDF2` if reading local PDFs). "
     "For Office deliverables use `mpb.make_deck` (.pptx), `mpb.make_docx` (.docx), `mpb.make_xlsx` (.xlsx), `mpb.make_pdf` (.pdf), `mpb.read_office`."
 )

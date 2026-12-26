@@ -86,6 +86,18 @@ class TestPerformanceArchitecture(unittest.TestCase):
             self.assertIn("a.tsv", out)
             self.assertNotIn(".env", out)
 
+    def test_seq_helpers_and_round3_exports(self) -> None:
+        for fn_name in ("hpo_term", "hpo_match_genes", "chip_atlas_targets", "chip_atlas_target_genes", "msigdb_geneset", "web_search", "seq_digest", "seq_orfs"):
+            self.assertTrue(callable(getattr(mpb_sdk, fn_name, None)), f"missing {fn_name}")
+        # EcoRI GAATTC cut site test
+        dig = mpb_sdk.seq_digest("AAAAAAGAATTCBBBBBB".replace("B", "C"), "EcoRI", circular=False)
+        self.assertEqual(dig["num_cuts"], 1)
+        self.assertEqual(sum(dig["fragment_lengths"]), 18)
+        # Simple 32-aa ORF: ATG + 31*GCT + TAA
+        orf = mpb_sdk.seq_orfs("ATG" + "GCT" * 31 + "TAA", min_aa=30)
+        self.assertEqual(orf["total_orfs"], 1)
+        self.assertEqual(orf["orfs"][0]["aa_len"], 32)
+
 
 if __name__ == "__main__":
     unittest.main()

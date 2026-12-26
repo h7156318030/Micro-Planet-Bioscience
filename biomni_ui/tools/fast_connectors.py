@@ -624,8 +624,9 @@ def _ensembl_vep(args: dict[str, Any]) -> dict[str, Any]:
 
 def _hgnc_gene(args: dict[str, Any]) -> dict[str, Any]:
     symbol = str(args["symbol"]).strip().upper()
+    endpoint = "ensembl_gene_id" if symbol.startswith("ENSG") else "symbol"
     r = http_cache.fetch_json(
-        f"https://rest.genenames.org/fetch/symbol/{urllib.parse.quote(symbol)}",
+        f"https://rest.genenames.org/fetch/{endpoint}/{urllib.parse.quote(symbol)}",
         headers={"Accept": "application/json"},
         ttl_seconds=7 * 86400,
     )
