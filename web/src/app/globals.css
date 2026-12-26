@@ -15,28 +15,28 @@
   line-height: 1.6;
 }
 
-/* Design tokens: modern scientific workbench inspired by Claude & ChatGPT — crisp neutral surfaces, high-legibility charcoal ink, refined botanical emerald accent. */
+/* Design tokens: modern scientific workbench inspired by Claude & ChatGPT — crisp pure-white canvas, cool neutral sidebar, high-legibility slate ink, refined emerald accent. */
 :root {
-  --paper: #f9f9f7;
-  --panel: #f3f3ef;
+  --paper: #ffffff;
+  --panel: #f7f7f8;
   --card: #ffffff;
-  --line: #e7e5e0;
-  --line-strong: #d4d1ca;
-  --ink: #171717;
-  --ink-2: #3f3f46;
-  --ink-soft: #6b7280;
-  --accent: #1f6f5b;
-  --accent-strong: #175747;
-  --accent-soft: #e8f3ef;
-  --user-bubble: #eff1ee;
+  --line: #e5e7eb;
+  --line-strong: #d1d5db;
+  --ink: #0f172a;
+  --ink-2: #334155;
+  --ink-soft: #64748b;
+  --accent: #0f766e;
+  --accent-strong: #115e59;
+  --accent-soft: #ecfdf5;
+  --user-bubble: #f3f4f6;
   --on-accent: #ffffff;
   --warn: #c2410c;
-  --code-bg: #f3f2ee;
-  --ring: rgb(31 111 91 / 0.20);
+  --code-bg: #f8fafc;
+  --ring: rgb(15 118 110 / 0.18);
   --shadow-xs: 0 1px 2px rgb(15 23 42 / 0.04);
   --shadow-sm: 0 1px 3px rgb(15 23 42 / 0.05), 0 1px 2px rgb(15 23 42 / 0.03);
-  --shadow-md: 0 6px 20px -4px rgb(15 23 42 / 0.08), 0 2px 6px -1px rgb(15 23 42 / 0.04);
-  --shadow-lg: 0 20px 44px -12px rgb(15 23 42 / 0.18);
+  --shadow-md: 0 8px 24px -6px rgb(15 23 42 / 0.08), 0 2px 6px -1px rgb(15 23 42 / 0.04);
+  --shadow-lg: 0 20px 44px -12px rgb(15 23 42 / 0.16);
 }
 
 
@@ -54,10 +54,10 @@
   --color-on-accent: var(--on-accent);
   --color-warn: var(--warn);
   --color-codebg: var(--code-bg);
-  /* Crisp mainstream sans-serif stack for bilingual CJK + Latin readability (Claude / ChatGPT style) */
-  --font-sans: "Inter", "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
-  --font-serif: "Inter", "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", "Noto Sans SC", system-ui, sans-serif;
-  --font-mono: "JetBrains Mono", "Cascadia Code", "SF Mono", "Cascadia Mono", Consolas, monospace;
+  /* Real loaded web fonts (Inter + Noto Sans SC + JetBrains Mono) with crisp system fallbacks */
+  --font-sans: var(--font-inter), var(--font-noto-sc), "Segoe UI Variable Text", -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-serif: var(--font-inter), var(--font-noto-sc), "Segoe UI Variable Display", -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei UI", system-ui, sans-serif;
+  --font-mono: var(--font-jetbrains), "Cascadia Code", "SF Mono", Consolas, monospace;
 }
 
 html { -webkit-font-smoothing: antialiased; text-rendering: optimizeLegibility; }
@@ -107,10 +107,10 @@ button.rounded-xl.border:hover, a.rounded-xl.border:hover, [role="button"].round
 .rounded-2xl.border.bg-card.p-3 { box-shadow: var(--shadow-md); }
 .rounded-2xl.border.bg-card.p-3:focus-within { border-color: var(--accent); box-shadow: 0 0 0 4px var(--ring), var(--shadow-md); }
 
-/* Rendered markdown (answers) — tuned to modern Claude/ChatGPT reading ergonomics */
+/* Rendered markdown (answers) — tuned to modern ChatGPT/Claude reading ergonomics (16px / 1.82) */
 .md {
-  font-size: 15px;
-  line-height: 1.78;
+  font-size: 16px;
+  line-height: 1.82;
   color: var(--ink);
   letter-spacing: 0.004em;
   overflow-wrap: break-word;

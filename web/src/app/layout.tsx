@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Inter, JetBrains_Mono, Noto_Sans_SC } from "next/font/google";
 import { WorkspaceBar } from "@/components/shell/workspace-bar";
 import { SetupBanner } from "@/components/shell/setup-banner";
 import { UpdateBanner } from "@/components/shell/update-banner";
@@ -13,6 +14,27 @@ import { BOOT_SCRIPT } from "@/lib/theme";
 import "./globals.css";
 import "katex/dist/katex.min.css";  // formulas in answers and drafts (components/ui/markdown.tsx)
 
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-inter",
+  display: "swap",
+});
+
+const notoSansSC = Noto_Sans_SC({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700"],
+  variable: "--font-noto-sc",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  weight: ["400", "500", "600"],
+  variable: "--font-jetbrains",
+  display: "swap",
+});
+
 export const metadata: Metadata = {
   title: "Micro-Planet Bioscience workspace",
   description: "Local biomedical research & OS-level proactive agent workspace",
@@ -21,7 +43,7 @@ export const metadata: Metadata = {
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     // Browser extensions and auto-translate edit the DOM before React loads; that is not an app error.
-    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
+    <html lang="en" className={`h-full antialiased ${inter.variable} ${notoSansSC.variable} ${jetbrainsMono.variable}`} suppressHydrationWarning>
       <body className="flex h-full" suppressHydrationWarning>
         {/* S5-5: the look is set before the first paint, from the cached setting and the system (no flash of the wrong theme) */}
         <script dangerouslySetInnerHTML={{ __html: BOOT_SCRIPT }} />

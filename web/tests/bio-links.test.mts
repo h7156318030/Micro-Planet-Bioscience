@@ -30,6 +30,16 @@ test("linkArtifactsInMarkdown turns plain-text result filenames into clickable a
   assert.match(out, /\[summary\.csv\]\(artifact:\/\/summary\.csv\)/);
 });
 
+test("linkBioIds links multi-PDB Chinese lists and bold-wrapped UniProt IDs", () => {
+  const input = "参考 **UniProt P04637** 与 PDB 1TUP、2OCJ、7DHZ、7B4E 结构。";
+  const out = linkBioIds(input);
+  assert.match(out, /\[P04637\]\(https:\/\/www\.uniprot\.org\/uniprotkb\/P04637\/entry\)/);
+  assert.match(out, /\[1TUP\]\(https:\/\/www\.rcsb\.org\/structure\/1TUP\)/);
+  assert.match(out, /\[2OCJ\]\(https:\/\/www\.rcsb\.org\/structure\/2OCJ\)/);
+  assert.match(out, /\[7DHZ\]\(https:\/\/www\.rcsb\.org\/structure\/7DHZ\)/);
+  assert.match(out, /\[7B4E\]\(https:\/\/www\.rcsb\.org\/structure\/7B4E\)/);
+});
+
 test("hasMarkdownImage distinguishes real embedded markdown images from plain-text filename mentions", () => {
   assert.equal(hasMarkdownImage("结果文件：**colorectal_cancer_volcano.png**", "colorectal_cancer_volcano.png"), false);
   assert.equal(hasMarkdownImage("![火山图](colorectal_cancer_volcano.png)", "colorectal_cancer_volcano.png"), true);

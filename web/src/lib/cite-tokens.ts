@@ -9,8 +9,10 @@ const NEXT = "(?:\\s|$|https?:\\/\\/|10\\.\\d{4,9}\\/)";
 const URL_CHAR = `(?:(?![;,]${NEXT})(?!https?:\\/\\/)[^${STOP}])`;
 const DOI_CHAR = `(?:(?![;,]${NEXT})(?!10\\.\\d{4,9}\\/)[^${STOP}])`;
 
+const DOI_SEG = `(?:(?![;,]${NEXT})(?!10\\.\\d{4,9}\\/)[^(${STOP}])`;
+
 export const URL_RE = new RegExp(`https?:\\/\\/${URL_CHAR}+`, "g");
-export const DOI_RE = new RegExp(`\\b10\\.\\d{4,9}\\/${DOI_CHAR}+`, "g");
+export const DOI_RE = new RegExp(`\\b10\\.\\d{4,9}\\/(?:${DOI_SEG}+|\\(${DOI_SEG}+\\))+`, "g");
 export const PMID_RE = /PMID[:\s]*(\d{6,9})/g;
 
 export const trimEnd = (s: string) => s.replace(/[.,;:]+$/, "");

@@ -122,6 +122,10 @@ class Citations(unittest.TestCase):
             citation_check.identifiers("综述见（DOI: 10.1038/s41586-021-03819-2），另见《10.1056/NEJMoa2035389》")[1]["id"],
             "10.1056/nejmoa2035389",
         )
+        self.assertEqual(
+            citation_check.identifiers("Lancet 2022 (DOI: 10.1016/S0140-6736(22)01245-X).")[0]["id"],
+            "10.1016/s0140-6736(22)01245-x",
+        )
 
     def test_a_real_and_an_invented_doi(self):
         text = "Real: 10.1038/nature12373 (Nature 2013). Invented: 10.9999/made.up.2020."

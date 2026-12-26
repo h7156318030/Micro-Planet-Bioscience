@@ -1996,12 +1996,12 @@ def _item_chars(it: dict[str, Any]) -> int:
 # summarised at 60,000 tokens, so the agent read the same sources again and again. A model of the ChatGPT membership takes 272,000 tokens or more (and repeats are served
 # from the prompt cache), so it gets the wide budget. A model whose size is not known keeps the narrow one, and the wide one falls back to it when a request is refused as
 # too long. BIOMNI_UI_WIDE_VIEW=0 gives every model the narrow budget.
-WIDE_RESULT_CHARS = 24_000  # keep full evidence for complex multi-source research without losing clinical/statistical details
-WIDE_OLD_KEEP = 3000
-WIDE_RECENT_OUTPUTS = 8
-WIDE_AGE_AT_CHARS = 180_000
-WIDE_COMPACT_TOKENS = 110_000
-WIDE_HARD_TOKENS = 180_000  # a view above this (many long results at once) is cut harder before it is sent
+WIDE_RESULT_CHARS = 24_000  # keep full evidence for active working steps without losing clinical/statistical details
+WIDE_OLD_KEEP = 2400
+WIDE_RECENT_OUTPUTS = 5
+WIDE_AGE_AT_CHARS = 95_000
+WIDE_COMPACT_TOKENS = 95_000
+WIDE_HARD_TOKENS = 160_000  # a view above this (many long results at once) is cut harder before it is sent
 
 
 @dataclass(frozen=True)

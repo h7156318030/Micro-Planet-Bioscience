@@ -26,15 +26,21 @@ export function linkBioIds(markdown: string): string {
       const up = id.toUpperCase();
       return `[${up}](https://www.ebi.ac.uk/chembl/compound_report_card/${up}/)`;
     });
-    // Explicit UniProt accession mentions (e.g. UniProt: P00533, UniProt P00533)
+    // Explicit UniProt accession mentions (e.g. UniProt: P00533, **UniProt P04637**)
     out = out.replace(
-      /(?<![A-Za-z0-9/])(UniProt[:：\s]+)([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?![A-Za-z0-9])/g,
+      /(?<![A-Za-z0-9/])(UniProt(?:\*\*|\*)?[:：\s]+(?:\*\*|\*)?)([OPQ][0-9][A-Z0-9]{3}[0-9]|[A-NR-Z][0-9](?:[A-Z][A-Z0-9]{2}[0-9]){1,2})(?![A-Za-z0-9])/g,
       (_, prefix: string, acc: string) => `${prefix}[${acc}](https://www.uniprot.org/uniprotkb/${acc}/entry)`,
     );
-    // Explicit PDB ID mentions (e.g. PDB: 1M17, PDB 6TG0)
+    // Explicit PDB ID mentions, including comma/Chinese-enumeration lists (e.g. PDB 1TUP、2OCJ、7DHZ、7B4E)
     out = out.replace(
-      /(?<![A-Za-z0-9/])(PDB[:：\s]+)([0-9][A-Za-z0-9]{3})(?![A-Za-z0-9])/g,
-      (_, prefix: string, id: string) => `${prefix}[${id.toUpperCase()}](https://www.rcsb.org/structure/${id.toUpperCase()})`,
+      /(?<![A-Za-z0-9/])(PDB(?:\*\*|\*)?[:：\s]+)((?:(?:\*\*|\*)?[0-9][A-Za-z0-9]{3}(?:\*\*|\*)?(?:\s*[,，、/]\s*)?)+)/g,
+      (_, prefix: string, list: string) => {
+        const linked = list.replace(/(?<![A-Za-z0-9])([0-9][A-Za-z0-9]{3})(?![A-Za-z0-9])/g, (__, id: string) => {
+          const up = id.toUpperCase();
+          return `[${up}](https://www.rcsb.org/structure/${up})`;
+        });
+        return `${prefix}${linked}`;
+      },
     );
     // arXiv IDs (e.g. arXiv:2401.12345)
     out = out.replace(

@@ -94,7 +94,7 @@ export function WorkspaceTurnList({
         const turnSources = observationTexts(turn.events, turn.prompt);
         const live = turn.id === liveId;
         return (
-          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-4" data-turn={turn.id}>
+          <div key={turn.id} id={`turn-${turn.id}`} className="space-y-5" data-turn={turn.id}>
             <div className="group ml-auto max-w-[82%]">
               {editing?.id === turn.id ? (
                 <div className="rounded-2xl rounded-br-md border border-line bg-user-bubble p-3 shadow-xs">
@@ -121,7 +121,7 @@ export function WorkspaceTurnList({
                   </div>
                 </div>
               ) : (
-                <div data-prompt className="rounded-2xl rounded-br-md border border-line/70 bg-user-bubble px-4 py-2.5 text-[15px] leading-[1.68] text-ink whitespace-pre-wrap select-text shadow-xs">
+                <div data-prompt className="rounded-3xl bg-user-bubble px-5 py-3 text-[15.5px] leading-[1.7] text-ink whitespace-pre-wrap select-text">
                   {turn.prompt}
                 </div>
               )}

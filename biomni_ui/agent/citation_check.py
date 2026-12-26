@@ -24,7 +24,8 @@ from biomni_ui.agent.id_text import normalize_ids
 
 MAX_ITEMS = 15
 TIMEOUT = 8
-_DOI = re.compile(r"\b10\.\d{4,9}/[^\s\"'<>\]\[(){}（）【】《》「」『』，。；、：！？“”‘’]+", re.IGNORECASE)
+_DOI_SEG = r"[^\s\"'<>\]\[(){}（）【】《》「」『』，。；、：！？“”‘’]"
+_DOI = re.compile(rf"\b10\.\d{{4,9}}/(?:{_DOI_SEG}+|\({_DOI_SEG}+\))+", re.IGNORECASE)
 _DOI_URL_TAIL = re.compile(r"/(?:full|abstract|pdf|epdf|html|summary|figures|supplementary)(?:/.*)?$", re.IGNORECASE)
 _PMID = re.compile(r"(?<![A-Za-z0-9])PMID\s*[:：]?\s*(\d{5,9})(?!\d)", re.IGNORECASE)  # not \b: "研究PMID 1" counts
 _YEAR = re.compile(r"\b(19[5-9]\d|20[0-4]\d)\b")
