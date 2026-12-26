@@ -134,7 +134,7 @@ export function EvalBenchCard() {
         categories: preset === "categories" ? selectedCats : undefined,
         max_per_category: preset === "categories" ? maxPerCat : undefined,
         execution_mode: execMode,
-        concurrency: execMode === "agent" ? 1 : 2,
+        concurrency: execMode === "agent" ? 3 : 2,
       });
       setActiveRun(run);
       setEval1Runs((prev) => [run, ...prev.filter((x) => x.run_id !== run.run_id)]);
@@ -303,7 +303,7 @@ export function EvalBenchCard() {
                 onClick={() => setExecMode("agent")}
                 className={`rounded-md px-2.5 py-1 ${execMode === "agent" ? "bg-accent/15 text-accent font-medium" : "text-soft hover:text-ink"}`}
               >
-                完整智能体（含数据库 / 代码工具）
+                完整智能体（在任务窗口实时运行）
               </button>
             </div>
             <span className="font-mono text-soft">
@@ -411,6 +411,21 @@ export function EvalBenchCard() {
                 <div className="h-full bg-accent transition-all" style={{ width: `${pctDone}%` }} />
               </div>
 
+              {activeRun.active_tasks && activeRun.active_tasks.length > 0 && (
+                <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+                  <span className="text-soft">正在任务窗口运行：</span>
+                  {activeRun.active_tasks.map((at) => (
+                    <a
+                      key={at.conversation_id}
+                      href={`/?c=${encodeURIComponent(at.conversation_id)}`}
+                      className="rounded-full border border-accent/40 bg-accent/10 px-2.5 py-0.5 font-mono text-accent hover:bg-accent/20"
+                    >
+                      #{at.instance_id} [{at.task_name}] ↗
+                    </a>
+                  ))}
+                </div>
+              )}
+
               {activeRun.by_category.length > 0 && (
                 <div className="overflow-x-auto">
                   <table className="w-full border-collapse text-left text-xs">
@@ -460,8 +475,18 @@ export function EvalBenchCard() {
                           <span className="font-medium">
                             {item.correct ? "✓" : "✕"} #{item.instance_id} [{item.task_name}]
                           </span>
-                          <span className="font-mono text-soft">
-                            {item.elapsed_s}s{item.tool_calls?.length ? ` · ${item.tool_calls.length} 次工具` : ""}
+                          <span className="flex items-center gap-2 font-mono text-soft">
+                            <span>
+                              {item.elapsed_s}s{item.tool_calls?.length ? ` · ${item.tool_calls.length} 次工具` : ""}
+                            </span>
+                            {item.conversation_id && (
+                              <a
+                                href={`/?c=${encodeURIComponent(item.conversation_id)}`}
+                                className="text-accent hover:underline"
+                              >
+                                打开任务窗口 ↗
+                              </a>
+                            )}
                           </span>
                         </div>
                         <p className="mt-1 font-mono text-[11px] text-soft">

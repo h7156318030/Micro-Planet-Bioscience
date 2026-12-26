@@ -105,7 +105,25 @@ _CACHED_ROWS: list[dict[str, Any]] | None = None
 _RUN_LOCK = threading.Lock()
 _META_FILE_LOCK = threading.Lock()
 _ACTIVE_RUNS: dict[str, dict[str, Any]] = {}
+_ACTIVE_TASKS: dict[str, dict[int, dict[str, Any]]] = {}
 _STOP_EVENTS: dict[str, threading.Event] = {}
+
+
+def register_active_task(run_id: str, instance_id: int, task_name: str, conversation_id: str, task_id: str) -> None:
+    with _RUN_LOCK:
+        _ACTIVE_TASKS.setdefault(run_id, {})[int(instance_id)] = {
+            "instance_id": int(instance_id),
+            "task_name": str(task_name),
+            "conversation_id": str(conversation_id),
+            "task_id": str(task_id),
+        }
+
+
+def unregister_active_task(run_id: str, instance_id: int) -> None:
+    with _RUN_LOCK:
+        bucket = _ACTIVE_TASKS.get(run_id)
+        if bucket is not None:
+            bucket.pop(int(instance_id), None)
 
 
 def ensure_dataset(*, cache_path: Path | None = None) -> list[dict[str, Any]]:
@@ -474,8 +492,9 @@ def start_run(
     execution_mode: str = "direct",
     concurrency: int = 2,
     model_label: str = "active-model",
-    eval_fn: Callable[[dict[str, Any]], tuple[str, list[str]]] | None = None,
+    eval_fn: Callable[..., Any] | None = None,
     llm_factory: Callable[[], Any] | None = None,
+    resume_run_id: str | None = None,
     cache_path: Path | None = None,
     runs_dir: Path | None = None,
 ) -> dict[str, Any]:
@@ -492,29 +511,40 @@ def start_run(
     if not selected:
         raise ValueError("No Biomni-Eval1 tasks matched the selection.")
 
-    run_id = f"e1_{uuid.uuid4().hex[:8]}"
-    mode = "agent" if str(execution_mode).lower() == "agent" else "direct"
-    workers = max(1, min(int(concurrency or 2), 3))
     out_dir = _run_dir(runs_dir)
+    if resume_run_id and (out_dir / f"{resume_run_id}.meta.json").is_file():
+        run_id = resume_run_id
+        done_ids = {int(r["instance_id"]) for r in _load_jsonl(out_dir / f"{run_id}.jsonl") if "instance_id" in r}
+        pending = [it for it in selected if int(it["instance_id"]) not in done_ids]
+        meta = json.loads((out_dir / f"{run_id}.meta.json").read_text(encoding="utf-8"))
+        meta["status"] = "running"
+        meta["finished_at"] = ""
+        meta["error"] = ""
+    else:
+        run_id = f"e1_{uuid.uuid4().hex[:8]}"
+        pending = selected
+        meta = {
+            "run_id": run_id,
+            "suite": "Biomni-Eval1",
+            "preset": preset,
+            "execution_mode": "agent" if str(execution_mode).lower() == "agent" else "direct",
+            "model": str(model_label or "active-model")[:120],
+            "status": "running",
+            "total": len(selected),
+            "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+            "finished_at": "",
+            "error": "",
+        }
+
+    mode = "agent" if str(meta.get("execution_mode") or execution_mode).lower() == "agent" else "direct"
+    workers = max(1, min(int(concurrency or 2), 4))
     meta_path = out_dir / f"{run_id}.meta.json"
     jsonl_path = out_dir / f"{run_id}.jsonl"
-
-    meta: dict[str, Any] = {
-        "run_id": run_id,
-        "suite": "Biomni-Eval1",
-        "preset": preset,
-        "execution_mode": mode,
-        "model": str(model_label or "active-model")[:120],
-        "status": "running",
-        "total": len(selected),
-        "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
-        "finished_at": "",
-        "error": "",
-    }
     _write_json_atomic(meta_path, meta)
     stop_ev = threading.Event()
     with _RUN_LOCK:
         _ACTIVE_RUNS[run_id] = meta
+        _ACTIVE_TASKS[run_id] = {}
         _STOP_EVENTS[run_id] = stop_ev
 
     def _default_eval(item: dict[str, Any]) -> tuple[str, list[str]]:
@@ -529,6 +559,8 @@ def start_run(
         return str(content or ""), []
 
     runner_fn = eval_fn or _default_eval
+    import inspect as _inspect
+    _accepts_ctx = len(_inspect.signature(runner_fn).parameters) >= 2
 
     def _worker() -> None:
         write_lock = threading.Lock()
@@ -539,11 +571,32 @@ def start_run(
                 t0 = time.perf_counter()
                 raw_ans = ""
                 tool_names: list[str] = []
+                conv_id = ""
+                task_id = ""
+                step_count = 0
+                err_list: list[str] = []
                 err = ""
                 try:
-                    raw_ans, tool_names = runner_fn(item)
+                    ctx = {"run_id": run_id, "stop_ev": stop_ev}
+                    res = runner_fn(item, ctx) if _accepts_ctx else runner_fn(item)
+                    if isinstance(res, dict):
+                        raw_ans = str(res.get("answer") or "")
+                        tool_names = [str(x) for x in (res.get("tool_calls") or [])]
+                        conv_id = str(res.get("conversation_id") or "")
+                        task_id = str(res.get("task_id") or "")
+                        step_count = int(res.get("step_count") or len(tool_names))
+                        err_list = [str(x)[:200] for x in (res.get("errors") or [])]
+                        if res.get("error"):
+                            err = str(res["error"])[:240]
+                    else:
+                        raw_ans, tool_names = res
+                        step_count = len(tool_names)
                 except Exception as e:
                     err = f"{type(e).__name__}: {str(e)[:240]}"
+                finally:
+                    unregister_active_task(run_id, int(item["instance_id"]))
+                if stop_ev.is_set() and not raw_ans and err == "stopped":
+                    return None
                 elapsed = round(time.perf_counter() - t0, 2)
                 scored = score_answer(item["task_name"], item["answer"], raw_ans)
                 rec = {
@@ -556,6 +609,10 @@ def start_run(
                     "correct": bool(scored["correct"]) and not err,
                     "elapsed_s": elapsed,
                     "tool_calls": tool_names,
+                    "step_count": step_count,
+                    "conversation_id": conv_id,
+                    "task_id": task_id,
+                    "errors": err_list,
                     "error": err,
                 }
                 with write_lock:
@@ -564,7 +621,7 @@ def start_run(
                 return rec
 
             with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="eval1") as ex:
-                futs = [ex.submit(_one, item) for item in selected]
+                futs = [ex.submit(_one, item) for item in pending]
                 for fut in as_completed(futs):
                     fut.result()
             meta["status"] = "stopped" if stop_ev.is_set() else "done"
@@ -576,9 +633,10 @@ def start_run(
             _write_json_atomic(meta_path, meta)
             with _RUN_LOCK:
                 _STOP_EVENTS.pop(run_id, None)
+                _ACTIVE_TASKS.pop(run_id, None)
 
     threading.Thread(target=_worker, daemon=True, name=f"eval1-{run_id}").start()
-    return _summarize_results(meta, [])
+    return _summarize_results(meta, _load_jsonl(jsonl_path))
 
 
 def stop_run(run_id: str) -> bool:
@@ -608,6 +666,8 @@ def list_runs(*, runs_dir: Path | None = None) -> list[dict[str, Any]]:
         summary["accuracy_pct"] = full["accuracy_pct"]
         summary["avg_elapsed_s"] = full["avg_elapsed_s"]
         summary["by_category"] = full["by_category"]
+        with _RUN_LOCK:
+            summary["active_tasks"] = list((_ACTIVE_TASKS.get(rid) or {}).values())
         out.append(summary)
     out.sort(key=lambda r: r.get("started_at", ""), reverse=True)
     return out[:30]
@@ -630,4 +690,7 @@ def get_run(run_id: str, *, runs_dir: Path | None = None) -> dict[str, Any]:
         if not meta:
             raise KeyError(f"Could not read Eval1 run metadata: {run_id}")
     results = _load_jsonl(d / f"{run_id}.jsonl")
-    return _summarize_results(meta, results)
+    out = _summarize_results(meta, results)
+    with _RUN_LOCK:
+        out["active_tasks"] = list((_ACTIVE_TASKS.get(run_id) or {}).values())
+    return out

@@ -279,8 +279,12 @@ def reactome_pathways(gene_or_term: str, max_results: int = 10) -> str:
 
 def ensembl_gene(gene: str) -> str:
     """Human gene in Ensembl (GRCh38): Ensembl ID, symbol, biotype, position, canonical transcript and description."""
+    q = gene.strip()
     try:
-        d = lit._json(f"https://rest.ensembl.org/lookup/symbol/homo_sapiens/{gene.strip()}", params={"content-type": "application/json"})
+        if re.match(r"^ENS[A-Z]*[0-9]{6,}", q, re.I):
+            d = lit._json(f"https://rest.ensembl.org/lookup/id/{q.upper()}", params={"content-type": "application/json"})
+        else:
+            d = lit._json(f"https://rest.ensembl.org/lookup/symbol/homo_sapiens/{q}", params={"content-type": "application/json"})
     except Exception as e:
         return _fail("Ensembl ", e)
     strand = "+" if d.get("strand") == 1 else "-"

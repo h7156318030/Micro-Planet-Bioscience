@@ -249,7 +249,8 @@ class Eval1StartIn(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=433)
     instance_ids: list[int] = Field(default_factory=list, max_length=433)
     execution_mode: str = Field(default="direct", max_length=16)
-    concurrency: int = Field(default=2, ge=1, le=3)
+    concurrency: int = Field(default=3, ge=1, le=4)
+    resume_run_id: str = Field(default="", max_length=40)
 
 
 class ConnectorCallIn(BaseModel):
@@ -1367,38 +1368,83 @@ def start_eval1_api(body: Eval1StartIn):
         raise HTTPException(status_code=400, detail=f"No ready model: {e}") from e
 
     mode = "agent" if body.execution_mode == "agent" else "direct"
+    eval1_project_id = "quick"
+    if mode == "agent":
+        proj_name = "Biomni-Eval1 官方评测"
+        try:
+            existing = next((p for p in srv.store.list_projects() if p.get("name") == proj_name), None)
+            if existing:
+                eval1_project_id = str(existing["id"])
+            else:
+                eval1_project_id = str(srv.store.create_project(proj_name)["id"])
+        except Exception:
+            eval1_project_id = "quick"
 
-    def _eval_one(item: dict[str, Any]) -> tuple[str, list[str]]:
+    def _eval_one(item: dict[str, Any], ctx: dict[str, Any]) -> dict[str, Any]:
+        run_id = str(ctx.get("run_id") or "")
+        stop_ev = ctx.get("stop_ev")
         if mode == "agent":
-            import tempfile
-            from pathlib import Path
-            from biomni_ui.agent import native_agent
+            import uuid as _uuid
 
+            conv_id = f"e1_{item['instance_id']}_{_uuid.uuid4().hex[:6]}"
+            title = f"[Eval1 #{item['instance_id']}] {item['task_name']}"
+            srv.store.create_conversation(conv_id, eval1_project_id, title)
+            prompt_txt = biomni_eval1._prompt_for_mode(item["prompt"], item["task_name"], "agent")
+            task = srv.manager.start(
+                prompt=prompt_txt,
+                conversation_id=conv_id,
+                mode="auto",
+                effort_override="medium",
+                origin="eval1",
+            )
+            biomni_eval1.register_active_task(run_id, int(item["instance_id"]), item["task_name"], conv_id, task.id)
+            deadline = time.time() + 360.0
+            while not task.finished:
+                if stop_ev is not None and stop_ev.is_set():
+                    srv.manager.cancel(task.id)
+                    return {
+                        "answer": "",
+                        "tool_calls": [],
+                        "conversation_id": conv_id,
+                        "task_id": task.id,
+                        "step_count": 0,
+                        "errors": [],
+                        "error": "stopped",
+                    }
+                if time.time() > deadline:
+                    srv.manager.cancel(task.id)
+                    time.sleep(0.5)
+                    break
+                time.sleep(0.5)
+
+            events = list(task.events)
+            ans = ""
             tool_names: list[str] = []
-
-            def _emit(ev: dict[str, Any]) -> None:
-                if ev.get("type") == "tool" and ev.get("tool"):
+            errors: list[str] = []
+            for ev in events:
+                et = ev.get("type")
+                if et == "answer" and ev.get("text"):
+                    ans = str(ev["text"])
+                elif et == "tool" and ev.get("tool"):
                     tool_names.append(str(ev["tool"]))
-                elif ev.get("type") == "code" and ev.get("language"):
+                elif et == "code" and ev.get("language"):
                     tool_names.append(str(ev["language"]))
-
-            with tempfile.TemporaryDirectory(prefix="eval1_task_") as tmp:
-                prompt_txt = biomni_eval1._prompt_for_mode(item["prompt"], item["task_name"], "agent")
-                agent_model = str(entry.get("model") or model_label)
-                ans, _, _ = native_agent.run(
-                    session=f"eval1_{item['instance_id']}_{time.time_ns()}",
-                    model=agent_model,
-                    effort="medium",
-                    question=prompt_txt,
-                    history=[],
-                    instructions="You are a concise biomedical benchmark solver. Verify facts with tools when needed and strictly end with <answer>...</answer>.",
-                    emit=_emit,
-                    cwd=Path(tmp),
-                    allow_ask=False,
-                    allow_subagents=False,
-                    mid_effort="medium",
-                )
-            return str(ans or ""), tool_names
+                elif et == "error":
+                    errors.append(str(ev.get("text") or ev.get("error") or "error")[:200])
+                elif et == "observation":
+                    otxt = str(ev.get("text") or "")
+                    if "Error" in otxt or "Traceback" in otxt or "failed:" in otxt or "timed out" in otxt:
+                        errors.append(otxt[:160])
+            timed_out = time.time() > deadline and not ans
+            return {
+                "answer": ans,
+                "tool_calls": tool_names,
+                "conversation_id": conv_id,
+                "task_id": task.id,
+                "step_count": len(tool_names),
+                "errors": errors[:8],
+                "error": "Timeout after 360s" if timed_out else "",
+            }
 
         llm = srv._llm()
         prompt_txt = biomni_eval1._prompt_for_mode(item["prompt"], item["task_name"], "direct")
@@ -1406,7 +1452,7 @@ def start_eval1_api(body: Eval1StartIn):
         content = getattr(resp, "content", resp)
         if isinstance(content, list):
             content = "".join(str(x.get("text", x) if isinstance(x, dict) else x) for x in content)
-        return str(content or ""), []
+        return {"answer": str(content or ""), "tool_calls": []}
 
     try:
         return biomni_eval1.start_run(
@@ -1416,9 +1462,10 @@ def start_eval1_api(body: Eval1StartIn):
             limit=body.limit,
             instance_ids=body.instance_ids or None,
             execution_mode=mode,
-            concurrency=1 if mode == "agent" else body.concurrency,
+            concurrency=min(body.concurrency or 3, 3) if mode == "agent" else (body.concurrency or 2),
             model_label=model_label,
             eval_fn=_eval_one,
+            resume_run_id=body.resume_run_id or None,
         )
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e

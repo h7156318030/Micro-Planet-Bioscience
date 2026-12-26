@@ -2654,6 +2654,12 @@ export type Eval1CategoryStat = {
   accuracy_pct: number;
   avg_elapsed_s: number;
 };
+export type Eval1ActiveTask = {
+  instance_id: number;
+  task_name: string;
+  conversation_id: string;
+  task_id: string;
+};
 export type Eval1ItemResult = {
   instance_id: number;
   task_name: string;
@@ -2664,6 +2670,10 @@ export type Eval1ItemResult = {
   correct: boolean;
   elapsed_s: number;
   tool_calls: string[];
+  step_count?: number;
+  conversation_id?: string;
+  task_id?: string;
+  errors?: string[];
   error: string;
 };
 export type Eval1Run = {
@@ -2683,6 +2693,7 @@ export type Eval1Run = {
   error: string;
   by_category: Eval1CategoryStat[];
   results: Eval1ItemResult[];
+  active_tasks?: Eval1ActiveTask[];
 };
 export const getEval1Catalog = () => get<Eval1Catalog>("/api/evalbench/eval1/catalog");
 export const listEval1Runs = () => get<{ runs: Eval1Run[] }>("/api/evalbench/eval1/runs");
@@ -2693,8 +2704,10 @@ export const startEval1Run = (opts: {
   categories?: string[];
   max_per_category?: number;
   limit?: number;
+  instance_ids?: number[];
   execution_mode?: "direct" | "agent";
   concurrency?: number;
+  resume_run_id?: string;
 }) => send<Eval1Run>("POST", "/api/evalbench/eval1/start", opts);
 
 /** Runtime performance & accelerator telemetry (biomni_ui/core/perf_stats.py). */

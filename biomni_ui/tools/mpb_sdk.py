@@ -80,46 +80,53 @@ def parallel(tasks: dict[str, Callable[[], Any]], *, max_workers: int = 8) -> di
 
 # ---- Literature helpers ----
 
-def pubmed(query: str, max_results: int = 10) -> str:
-    return lit.pubmed_search(query, max_results=max_results)
+def pubmed(query: str, max_results: int = 10, limit: int | None = None) -> str:
+    return lit.pubmed_search(query, max_results=int(limit if limit is not None else max_results))
 
 
-def openalex(query: str, max_results: int = 8) -> str:
-    return dbtools.openalex_works(query, max_results=max_results)
+def web_search(query: str, max_results: int = 8, limit: int | None = None) -> str:
+    """Web search fallback usable directly from Code Mode (`mpb.web_search`)."""
+    from biomni_ui import web as _web
+
+    return str(_web.web_search(str(query).strip(), max_results=int(limit if limit is not None else max_results)))
+
+
+def openalex(query: str, max_results: int = 8, limit: int | None = None) -> str:
+    return dbtools.openalex_works(query, max_results=int(limit if limit is not None else max_results))
 
 
 # ---- Biomedical database wrappers (all backed by shared pooled Sessions & TTL cache) ----
 
-def open_targets(query: str, kind: str = "disease", top: int = 15) -> str:
-    return dbtools.open_targets(query, kind=kind, top=top)
+def open_targets(query: str, kind: str = "disease", top: int = 15, limit: int | None = None) -> str:
+    return dbtools.open_targets(query, kind=kind, top=int(limit if limit is not None else top))
 
 
 def tractability(gene: str) -> str:
     return dbtools.target_tractability(gene)
 
 
-def clinical_trials(condition: str, intervention: str = "", status: str = "", max_results: int = 15) -> str:
-    return dbtools.clinical_trials(condition, intervention=intervention, status=status, max_results=max_results)
+def clinical_trials(condition: str, intervention: str = "", status: str = "", max_results: int = 15, limit: int | None = None) -> str:
+    return dbtools.clinical_trials(condition, intervention=intervention, status=status, max_results=int(limit if limit is not None else max_results))
 
 
-def chembl(target: str, max_results: int = 15, standard_type: str = "IC50") -> str:
-    return dbtools.chembl_target_compounds(target, max_results=max_results, standard_type=standard_type)
+def chembl(target: str, max_results: int = 15, standard_type: str = "IC50", limit: int | None = None) -> str:
+    return dbtools.chembl_target_compounds(target, max_results=int(limit if limit is not None else max_results), standard_type=standard_type)
 
 
 def gnomad(gene: str) -> str:
     return dbtools.gnomad_constraint(gene)
 
 
-def clinvar(gene: str, max_results: int = 10) -> str:
-    return dbtools.clinvar_variants(gene, max_results=max_results)
+def clinvar(gene: str, max_results: int = 10, limit: int | None = None) -> str:
+    return dbtools.clinvar_variants(gene, max_results=int(limit if limit is not None else max_results))
 
 
-def uniprot(query: str, max_results: int = 5) -> str:
-    return dbtools.uniprot_lookup(query, max_results=max_results)
+def uniprot(query: str, max_results: int = 5, limit: int | None = None) -> str:
+    return dbtools.uniprot_lookup(query, max_results=int(limit if limit is not None else max_results))
 
 
-def pdb(query: str, max_results: int = 5) -> str:
-    return dbtools.pdb_structures(query, max_results=max_results)
+def pdb(query: str, max_results: int = 5, limit: int | None = None) -> str:
+    return dbtools.pdb_structures(query, max_results=int(limit if limit is not None else max_results))
 
 
 def alphafold(uniprot_id: str) -> str:
@@ -168,16 +175,52 @@ def pubchem(name: str) -> str:
     return dbtools.pubchem_compound(name)
 
 
-def geo(query: str, max_results: int = 10, entry_type: str = "gse") -> str:
-    return dbtools.geo_search(query, max_results=max_results, entry_type=entry_type)
+def geo(query: str, max_results: int = 10, entry_type: str = "gse", limit: int | None = None) -> str:
+    return dbtools.geo_search(query, max_results=int(limit if limit is not None else max_results), entry_type=entry_type)
 
 
-def mygene(query: str, max_results: int = 5) -> str:
-    return dbtools.mygene_lookup(query, max_results=max_results)
+def mygene(query: str, max_results: int = 5, limit: int | None = None) -> str:
+    return dbtools.mygene_lookup(query, max_results=int(limit if limit is not None else max_results))
 
 
-def cbioportal(keyword: str, max_results: int = 15) -> str:
-    return dbtools.cbioportal_studies(keyword, max_results=max_results)
+my_gene = mygene
+
+
+def msigdb_geneset(name: str, check_genes: list[str] | None = None) -> dict[str, Any]:
+    """Fetch exact MSigDB human gene-set membership from official public GSEA JSON (no key required)."""
+    import urllib.parse as _up
+    from biomni_ui.core import http_cache
+
+    gs_name = str(name or "").strip().upper()
+    url = f"https://www.gsea-msigdb.org/gsea/msigdb/human/geneset/{_up.quote(gs_name)}.json"
+    try:
+        data = http_cache.fetch_json(url, ttl_seconds=7 * 86400, timeout_s=12.0)
+    except Exception as e:
+        return {"name": gs_name, "found": False, "error": str(e)[:160], "gene_symbols": []}
+    entry = data.get(gs_name) or (next(iter(data.values())) if isinstance(data, dict) and data else {})
+    syms = [str(g) for g in (entry.get("geneSymbols") or [])] if isinstance(entry, dict) else []
+    out: dict[str, Any] = {
+        "source": "gsea_msigdb",
+        "name": gs_name,
+        "found": bool(syms),
+        "collection": entry.get("collection") if isinstance(entry, dict) else None,
+        "count": len(syms),
+        "gene_symbols": syms if len(syms) <= 250 else syms[:250],
+    }
+    if check_genes:
+        sset = {g.upper() for g in syms}
+        out["matches"] = [g for g in check_genes if str(g).strip().upper() in sset]
+    return out
+
+
+def cbioportal(keyword: str, max_results: int = 15, limit: int | None = None) -> str:
+    return dbtools.cbioportal_studies(keyword, max_results=int(limit if limit is not None else max_results))
+
+
+def cellosaurus_search(query: str, limit: int = 8) -> dict[str, Any]:
+    from biomni_ui.tools import fast_connectors
+
+    return fast_connectors.call_connector("cellosaurus_search", {"query": str(query).strip(), "limit": int(limit)})
 
 
 def interpro(uniprot_id: str, max_results: int = 25) -> str:
@@ -190,6 +233,70 @@ def enrichr(genes: str, library: str = "GO_Biological_Process_2023", max_results
 
 def dgidb(gene: str, max_results: int = 15) -> str:
     return dbtools.dgidb_interactions(gene, max_results=max_results)
+
+
+def gwas_associations(query: str, limit: int = 20, trait_filter: str = "") -> dict[str, Any]:
+    """Query EBI GWAS Catalog REST API v2 by rsID, EFO/OBA ID, gene symbol, or trait name (compact & throttled)."""
+    from biomni_ui.tools import fast_connectors
+
+    return fast_connectors.call_connector(
+        "gwas_associations",
+        {"query": str(query).strip(), "limit": int(limit), "trait_filter": str(trait_filter or "")},
+    )
+
+
+def gwas_variant(rsid: str, limit: int = 20, trait_filter: str = "") -> dict[str, Any]:
+    return gwas_associations(rsid, limit=limit, trait_filter=trait_filter)
+
+
+def gwas_gene(gene: str, limit: int = 20, trait_filter: str = "") -> dict[str, Any]:
+    return gwas_associations(gene, limit=limit, trait_filter=trait_filter)
+
+
+def variant_phenotypes(rsid: str, max_items: int = 30) -> dict[str, Any]:
+    """Fast variant-to-phenotype lookup combining Ensembl Variation & MyVariant.info gwassnps (no EBI v2 throttling)."""
+    from biomni_ui.core import http_cache
+
+    rs = str(rsid or "").strip().lower()
+    out: dict[str, Any] = {"rsid": rs, "ensembl_phenotypes": [], "myvariant_gwas": []}
+    try:
+        ens = http_cache.fetch_json(
+            f"https://rest.ensembl.org/variation/human/{rs}",
+            params={"phenotypes": 1},
+            ttl_seconds=7 * 86400,
+            timeout_s=12.0,
+        )
+        phens = ens.get("phenotypes") or []
+        out["most_severe_consequence"] = ens.get("most_severe_consequence")
+        out["ensembl_phenotypes"] = [
+            {
+                "trait": p.get("trait"),
+                "p_value": p.get("p_value"),
+                "genes": p.get("genes"),
+                "source": p.get("source"),
+            }
+            for p in phens[:max_items]
+        ]
+    except Exception as e:
+        out["ensembl_error"] = str(e)[:120]
+    try:
+        mv = http_cache.fetch_json(
+            f"https://myvariant.info/v1/variant/{rs}",
+            params={"fields": "gwassnps,cadd.gene"},
+            ttl_seconds=7 * 86400,
+            timeout_s=12.0,
+        )
+        gwas = mv.get("gwassnps") or []
+        if isinstance(gwas, dict):
+            gwas = [gwas]
+        out["myvariant_gwas"] = [
+            {"trait": g.get("trait"), "p_value": g.get("pvalue"), "genes": g.get("mapped_gene"), "pmid": g.get("pubmed")}
+            for g in gwas[:max_items]
+            if isinstance(g, dict)
+        ]
+    except Exception as e:
+        out["myvariant_error"] = str(e)[:120]
+    return out
 
 
 # ---- Literature original figures & Office document builders ----
@@ -263,7 +370,7 @@ SDK_BRIEF = (
     "to query concurrently, filter in Python, and print only the concise cited summary. "
     "Available `mpb` helpers: pubmed, paper_abstracts, openalex, open_targets, tractability, clinical_trials, trial_details, "
     "chembl, gnomad, clinvar, uniprot, pdb, alphafold, gtex, hpa, reactome, string_ppi, fda_label, fda_ae, pubchem, geo, "
-    "mygene, cbioportal, interpro, enrichr, dgidb. "
+    "mygene, my_gene, msigdb_geneset, web_search, cbioportal, interpro, enrichr, dgidb, gwas_associations, gwas_variant, gwas_gene, variant_phenotypes, cellosaurus_search. "
     "For open-access paper figures use `mpb.paper_figures(pmid_or_pmcid)` (downloads original PMC PNGs + captions; never `import fitz` on Windows, use `pdfplumber` or `PyPDF2` if reading local PDFs). "
     "For Office deliverables use `mpb.make_deck` (.pptx), `mpb.make_docx` (.docx), `mpb.make_xlsx` (.xlsx), `mpb.make_pdf` (.pdf), `mpb.read_office`."
 )

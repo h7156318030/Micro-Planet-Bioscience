@@ -21,6 +21,7 @@ import xml.etree.ElementTree as ET
 from dataclasses import dataclass, field
 from typing import Any, Callable
 
+import threading
 from biomni_ui.core import http_cache
 
 EXA_MCP_ENDPOINT = "https://mcp.exa.ai/mcp?tools=web_search_advanced_exa"
@@ -70,7 +71,11 @@ def _short_authors(names: list[str]) -> str:
 # 1. Exa AI-Native Semantic Web Search (Free Anonymous Streamable-HTTP MCP)
 # ======================================================================================
 
+_EXA_COOLDOWN_UNTIL: float = 0.0
+
+
 def _exa_web_search(args: dict[str, Any]) -> dict[str, Any]:
+    global _EXA_COOLDOWN_UNTIL
     query = str(args.get("query") or "").strip()
     limit = max(1, min(int(args.get("limit") or 8), 15))
     freshness = str(args.get("freshness") or "").strip().lower()
@@ -98,43 +103,50 @@ def _exa_web_search(args: dict[str, Any]) -> dict[str, Any]:
             "arguments": tool_args,
         },
     }
-    try:
-        _, ctype, raw = http_cache.fetch(
-            EXA_MCP_ENDPOINT,
-            method="POST",
-            headers={"Accept": "application/json, text/event-stream", "Content-Type": "application/json"},
-            json_body=rpc_payload,
-            ttl_seconds=1800,
-            timeout_s=18.0,
-            max_bytes=512 * 1024,
-        )
-        text = raw.decode("utf-8", errors="replace")
-        # Streamable-HTTP MCP may return SSE (`data: {...}`) or direct JSON
-        parsed = None
-        if "text/event-stream" in ctype or text.lstrip().startswith("event:") or text.lstrip().startswith("data:"):
-            for line in text.splitlines():
-                if line.startswith("data:"):
-                    cand = line[5:].strip()
-                    if cand.startswith("{"):
-                        try:
-                            parsed = json.loads(cand)
-                        except Exception:
-                            pass
-        else:
-            parsed = json.loads(text)
-
-        if isinstance(parsed, dict) and parsed.get("result"):
-            blocks = parsed["result"].get("content") or []
-            combined = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict))
-            results = _parse_exa_blocks(combined, limit)
-            if results:
-                return {"provider": "exa_mcp", "query": query, "count": len(results), "results": results}
-            if combined.strip():
-                return {"provider": "exa_mcp", "query": query, "raw_excerpt": combined[:4000]}
-    except Exception as e:
-        exa_err = str(e)
+    if time.time() < _EXA_COOLDOWN_UNTIL:
+        exa_err = "exa_429_cooldown_active"
     else:
-        exa_err = "empty_exa_response"
+        try:
+            _, ctype, raw = http_cache.fetch(
+                EXA_MCP_ENDPOINT,
+                method="POST",
+                headers={"Accept": "application/json, text/event-stream", "Content-Type": "application/json"},
+                json_body=rpc_payload,
+                ttl_seconds=1800,
+                timeout_s=8.0,
+                total_deadline_s=10.0,
+                retries=0,
+                max_bytes=512 * 1024,
+            )
+            text = raw.decode("utf-8", errors="replace")
+            # Streamable-HTTP MCP may return SSE (`data: {...}`) or direct JSON
+            parsed = None
+            if "text/event-stream" in ctype or text.lstrip().startswith("event:") or text.lstrip().startswith("data:"):
+                for line in text.splitlines():
+                    if line.startswith("data:"):
+                        cand = line[5:].strip()
+                        if cand.startswith("{"):
+                            try:
+                                parsed = json.loads(cand)
+                            except Exception:
+                                pass
+            else:
+                parsed = json.loads(text)
+
+            if isinstance(parsed, dict) and parsed.get("result"):
+                blocks = parsed["result"].get("content") or []
+                combined = "\n".join(str(b.get("text") or "") for b in blocks if isinstance(b, dict))
+                results = _parse_exa_blocks(combined, limit)
+                if results:
+                    return {"provider": "exa_mcp", "query": query, "count": len(results), "results": results}
+                if combined.strip():
+                    return {"provider": "exa_mcp", "query": query, "raw_excerpt": combined[:4000]}
+        except Exception as e:
+            exa_err = str(e)
+            if "429" in exa_err or "rate limit" in exa_err.lower():
+                _EXA_COOLDOWN_UNTIL = time.time() + 600.0
+        else:
+            exa_err = "empty_exa_response"
 
     # Transparent fallback to existing web search if Exa is unreachable in a restricted network
     try:
@@ -556,10 +568,16 @@ def _alphafold_prediction(args: dict[str, Any]) -> dict[str, Any]:
 
 
 def _ensembl_gene(args: dict[str, Any]) -> dict[str, Any]:
+    import re as _re
+
     symbol = str(args["symbol"]).strip()
     species = str(args.get("species") or "homo_sapiens").strip().lower()
+    if _re.match(r"^ENS[A-Z]*[0-9]{6,}", symbol, _re.I):
+        url = f"https://rest.ensembl.org/lookup/id/{urllib.parse.quote(symbol.upper())}"
+    else:
+        url = f"https://rest.ensembl.org/lookup/symbol/{urllib.parse.quote(species)}/{urllib.parse.quote(symbol)}"
     r = http_cache.fetch_json(
-        f"https://rest.ensembl.org/lookup/symbol/{urllib.parse.quote(species)}/{urllib.parse.quote(symbol)}",
+        url,
         headers={"Accept": "application/json"},
         ttl_seconds=7 * 86400,
     )
@@ -789,9 +807,9 @@ def _opentargets_target(args: dict[str, Any]) -> dict[str, Any]:
               count
               rows { score disease { id name } }
             }
-            knownDrugs(size: 10) {
+            drugAndClinicalCandidates {
               count
-              rows { drug { id name maximumClinicalTrialPhase } mechanismOfAction }
+              rows { maxClinicalStage drug { id name } }
             }
           }
         }
@@ -811,10 +829,10 @@ def _opentargets_target(args: dict[str, Any]) -> dict[str, Any]:
             {"id": (x.get("disease") or {}).get("id"), "name": (x.get("disease") or {}).get("name"), "score": round(float(x.get("score") or 0), 3)}
             for x in ((t.get("associatedDiseases") or {}).get("rows") or [])
         ],
-        "known_drugs_count": (t.get("knownDrugs") or {}).get("count", 0),
+        "known_drugs_count": (t.get("drugAndClinicalCandidates") or {}).get("count", 0),
         "known_drugs": [
-            {"name": (x.get("drug") or {}).get("name"), "phase": (x.get("drug") or {}).get("maximumClinicalTrialPhase"), "moa": x.get("mechanismOfAction")}
-            for x in ((t.get("knownDrugs") or {}).get("rows") or [])[:8]
+            {"name": (x.get("drug") or {}).get("name"), "phase": x.get("maxClinicalStage"), "drug_id": (x.get("drug") or {}).get("id")}
+            for x in ((t.get("drugAndClinicalCandidates") or {}).get("rows") or [])[:10]
         ],
     }
 
@@ -840,19 +858,167 @@ def _cbioportal_studies(args: dict[str, Any]) -> dict[str, Any]:
     return {"source": "cbioportal", "count": len(items), "items": items}
 
 
+_EBI_GWAS_SEM = threading.BoundedSemaphore(4)
+
+
 def _gwas_associations(args: dict[str, Any]) -> dict[str, Any]:
+    """Query NHGRI-EBI GWAS Catalog REST API v2 by rsID, EFO/OBA ID, gene symbol, or EFO trait.
+
+    Guards EBI against bursts via a 4-slot semaphore, supports compact output and
+    optional `trait_filter` keyword matching so pleiotropic loci (total=40..700)
+    do not silently lose target hits to page-1 truncation.
+    """
+    import re as _re
+
     q = str(args["query"]).strip()
-    limit = max(1, min(int(args.get("limit") or 10), 25))
-    r = http_cache.fetch_json(
-        "https://www.ebi.ac.uk/gwas/rest/api/efoTraits/search/findByEfoTrait",
-        params={"trait": q, "size": limit},
-        ttl_seconds=86400,
-    )
-    traits = ((r.get("_embedded") or {}).get("efoTraits")) or []
+    trait_filter = str(args.get("trait_filter") or "").strip().lower()
+    raw_limit = int(args.get("limit") or (20 if _re.fullmatch(r"rs\d{2,15}", q, _re.I) else 15))
+    limit = max(1, min(raw_limit, 30))
+    compact = bool(args.get("compact", True))
+    base = "https://www.ebi.ac.uk/gwas/rest/api/v2"
+
+    def _fmt_assoc(a: dict[str, Any]) -> dict[str, Any]:
+        mant = a.get("pvalue_mantissa")
+        exp = a.get("pvalue_exponent")
+        pval = a.get("p_value")
+        if pval is None and mant is not None and exp is not None:
+            pval = f"{mant}e{exp}"
+        if compact:
+            return {
+                "trait": (a.get("reported_trait") or [None])[0] if isinstance(a.get("reported_trait"), list) else a.get("reported_trait"),
+                "efo": [t.get("efo_trait") for t in (a.get("efo_traits") or []) if isinstance(t, dict) and t.get("efo_trait")][:3],
+                "genes": (a.get("mapped_genes") or [])[:4],
+                "p": pval,
+                "pmid": a.get("pubmed_id"),
+            }
+        return {
+            "association_id": a.get("association_id"),
+            "reported_trait": a.get("reported_trait"),
+            "efo_traits": [t.get("efo_trait") for t in (a.get("efo_traits") or []) if isinstance(t, dict) and t.get("efo_trait")],
+            "mapped_genes": a.get("mapped_genes") or [],
+            "p_value": pval,
+            "beta": a.get("beta"),
+            "risk_allele": a.get("snp_effect_allele") or [],
+            "locations": a.get("locations") or [],
+            "pubmed_id": a.get("pubmed_id"),
+            "study_accession": a.get("accession_id"),
+        }
+
+    def _filter_assocs(assocs: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        if not trait_filter:
+            return assocs
+        terms = [t.strip() for t in _re.split(r"[/,;|]+", trait_filter) if t.strip()]
+        out: list[dict[str, Any]] = []
+        for a in assocs:
+            blob = " ".join([
+                " ".join(str(x) for x in (a.get("reported_trait") or [])) if isinstance(a.get("reported_trait"), list) else str(a.get("reported_trait") or ""),
+                " ".join(str(t.get("efo_trait") or "") for t in (a.get("efo_traits") or []) if isinstance(t, dict)),
+            ]).lower()
+            if any(term in blob for term in terms):
+                out.append(a)
+        return out
+
+    # 0. Multi-rsID string (e.g. "rs4690522 rs7343008 ...") -> fan out cleanly
+    multi_rs = _re.findall(r"\brs\d{2,15}\b", q, _re.I)
+    if len(multi_rs) >= 2 and not _re.fullmatch(r"rs\d{2,15}", q, _re.I):
+        unique_rs = list(dict.fromkeys(x.lower() for x in multi_rs))[:15]
+        batch_out: dict[str, Any] = {}
+        for rsid in unique_rs:
+            try:
+                batch_out[rsid] = _gwas_associations({"query": rsid, "limit": min(limit, 15), "trait_filter": trait_filter, "compact": True})
+            except Exception as e:
+                batch_out[rsid] = {"error": str(e)[:120]}
+        return {"source": "gwas_catalog_v2", "mode": "rsid_batch", "count": len(batch_out), "results": batch_out}
+
+    # 1. rsID lookup via v2 /associations?rs_id=...
+    if _re.fullmatch(r"rs\d{2,15}", q, _re.I):
+        with _EBI_GWAS_SEM:
+            r = http_cache.fetch_json(
+                f"{base}/associations",
+                params={"rs_id": q.lower(), "size": limit},
+                ttl_seconds=86400,
+                timeout_s=18.0,
+            )
+        assocs = ((r.get("_embedded") or {}).get("associations")) or []
+        total = (r.get("page") or {}).get("totalElements", len(assocs))
+        filtered = _filter_assocs(assocs)
+        return {
+            "source": "gwas_catalog_v2",
+            "mode": "rsid",
+            "query": q.lower(),
+            "total": total,
+            "fetched": len(assocs),
+            "count": len(filtered),
+            "truncated": total > len(assocs),
+            "associations": [_fmt_assoc(a) for a in filtered[: (25 if not trait_filter else 50)]],
+        }
+
+    # 2. EFO / OBA / MONDO / HP ontology ID lookup via v2 /associations?efo_id=...
+    if _re.fullmatch(r"(EFO|OBA|MONDO|HP|ORPHA|GO)_\d+", q, _re.I):
+        with _EBI_GWAS_SEM:
+            r = http_cache.fetch_json(
+                f"{base}/associations",
+                params={"efo_id": q.upper(), "size": min(limit, 50)},
+                ttl_seconds=86400,
+                timeout_s=18.0,
+            )
+        assocs = ((r.get("_embedded") or {}).get("associations")) or []
+        total = (r.get("page") or {}).get("totalElements", len(assocs))
+        return {
+            "source": "gwas_catalog_v2",
+            "mode": "efo_id",
+            "query": q.upper(),
+            "total": total,
+            "count": len(assocs),
+            "associations": [_fmt_assoc(a) for a in assocs[:25]],
+        }
+
+    # 3. Gene symbol lookup via v2 /associations?mapped_gene=...
+    if _re.fullmatch(r"[A-Z][A-Z0-9-]{1,14}", q):
+        with _EBI_GWAS_SEM:
+            r = http_cache.fetch_json(
+                f"{base}/associations",
+                params={"mapped_gene": q, "size": min(limit, 50)},
+                ttl_seconds=86400,
+                timeout_s=18.0,
+            )
+        assocs = ((r.get("_embedded") or {}).get("associations")) or []
+        if assocs:
+            total = (r.get("page") or {}).get("totalElements", len(assocs))
+            filtered = _filter_assocs(assocs)
+            return {
+                "source": "gwas_catalog_v2",
+                "mode": "gene",
+                "query": q,
+                "total": total,
+                "fetched": len(assocs),
+                "count": len(filtered),
+                "associations": [_fmt_assoc(a) for a in filtered[:25]],
+            }
+
+    # 4. Trait/phenotype search via v2 /efo-traits?efo_trait=... (auto-split slash alternatives)
+    sub_queries = [s.strip() for s in _re.split(r"\s*/\s*", q) if s.strip()] or [q]
+    seen_ids: set[str] = set()
+    traits_out: list[dict[str, Any]] = []
+    for sq in sub_queries[:3]:
+        with _EBI_GWAS_SEM:
+            r = http_cache.fetch_json(
+                f"{base}/efo-traits",
+                params={"efo_trait": sq, "size": min(limit, 20)},
+                ttl_seconds=86400,
+                timeout_s=18.0,
+            )
+        for t in ((r.get("_embedded") or {}).get("efo_traits")) or []:
+            eid = str(t.get("efo_id") or "")
+            if eid and eid not in seen_ids:
+                seen_ids.add(eid)
+                traits_out.append({"trait": t.get("efo_trait"), "efo_id": eid, "uri": t.get("uri")})
     return {
-        "source": "gwas_catalog",
-        "count": len(traits),
-        "traits": [{"trait": t.get("trait"), "short_form": t.get("shortForm"), "uri": t.get("uri")} for t in traits[:limit]],
+        "source": "gwas_catalog_v2",
+        "mode": "trait",
+        "query": q,
+        "count": len(traits_out),
+        "traits": traits_out[:limit],
     }
 
 
