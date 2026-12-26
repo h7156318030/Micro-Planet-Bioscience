@@ -1,0 +1,36 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds } from "../src/lib/bio-links.ts";
+
+test("linkBioIds turns NCT, PMC, ChEMBL, UniProt, PDB, and arXiv IDs into official clickable links", () => {
+  const input =
+    "Trial **NCT04862780** and NCT04820023; see PMC13528838, UniProt: P00533, PDB 1M17, CHEMBL25, and arXiv:2401.12345.";
+  const out = linkBioIds(input);
+  assert.match(out, /\[NCT04862780\]\(https:\/\/clinicaltrials\.gov\/study\/NCT04862780\)/);
+  assert.match(out, /\[NCT04820023\]\(https:\/\/clinicaltrials\.gov\/study\/NCT04820023\)/);
+  assert.match(out, /\[PMC13528838\]\(https:\/\/pmc\.ncbi\.nlm\.nih\.gov\/articles\/PMC13528838\/\)/);
+  assert.match(out, /\[P00533\]\(https:\/\/www\.uniprot\.org\/uniprotkb\/P00533\/entry\)/);
+  assert.match(out, /\[1M17\]\(https:\/\/www\.rcsb\.org\/structure\/1M17\)/);
+  assert.match(out, /\[CHEMBL25\]\(https:\/\/www\.ebi\.ac\.uk\/chembl\/compound_report_card\/CHEMBL25\/\)/);
+  assert.match(out, /\[arXiv:2401\.12345\]\(https:\/\/arxiv\.org\/abs\/2401\.12345\)/);
+});
+
+test("linkBioIds skips code blocks, inline code, and existing markdown links", () => {
+  const input = "Keep `NCT04862780` and [NCT04820023](https://example.com) and ```\nNCT00000001\n``` untouched.";
+  const out = linkBioIds(input);
+  assert.equal(out, input);
+});
+
+test("linkArtifactsInMarkdown turns plain-text result filenames into clickable artifact:// links", () => {
+  const out = linkArtifactsInMarkdown("结果文件：**colorectal_cancer_volcano.png** 与 summary.csv", [
+    "colorectal_cancer_volcano.png",
+    "summary.csv",
+  ]);
+  assert.match(out, /\[colorectal_cancer_volcano\.png\]\(artifact:\/\/colorectal_cancer_volcano\.png\)/);
+  assert.match(out, /\[summary\.csv\]\(artifact:\/\/summary\.csv\)/);
+});
+
+test("hasMarkdownImage distinguishes real embedded markdown images from plain-text filename mentions", () => {
+  assert.equal(hasMarkdownImage("结果文件：**colorectal_cancer_volcano.png**", "colorectal_cancer_volcano.png"), false);
+  assert.equal(hasMarkdownImage("![火山图](colorectal_cancer_volcano.png)", "colorectal_cancer_volcano.png"), true);
+});

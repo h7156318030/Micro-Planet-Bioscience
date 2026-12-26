@@ -176,8 +176,9 @@ export function numberCitations(
     }
     const ref = refs[n - 1];
     const tip = (ref.title ?? ref.label).replace(/"/g, "'");
-    if (ref.verified) return `[\\[${n}\\]](${ref.href} "${tip}")`;
-    if (ref.weak) return `[\\[${n}\\]](${ref.href} "${tip} (${tr("not in this run's tool output, but confirmed to exist")})")`;
+    const safeHref = ref.href ? ref.href.replace(/\(/g, "%28").replace(/\)/g, "%29") : "";
+    if (ref.verified) return `[\\[${n}\\]](${safeHref} "${tip}")`;
+    if (ref.weak) return `[\\[${n}\\]](${safeHref} "${tip} (${tr("not in this run's tool output, but confirmed to exist")})")`;
     return `[\\[${n}?\\]](#unverified "${tr("Could not verify: this source is not in the tool output")}")`;
   };
 

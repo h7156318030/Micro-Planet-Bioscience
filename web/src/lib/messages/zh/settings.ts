@@ -1458,4 +1458,10 @@ export const settings: Record<string, string> = {
   "Metabolomics": "代谢组学",
   "Clinical research": "临床研究",
   "Bioinformatics": "生物信息学",
+  "Core switches": "基础开关",
+  "Advanced system permissions (optional)": "高级系统权限（可选）",
+  "System-level automation": "系统级自动化权限",
+  "Optional advanced permission for cross-folder operations and local scripts. Public database and web searches are already allowed automatically.": "可选高级权限，用于跨目录文件操作与本机脚本。公开科研数据库与联网搜索已默认自动放行。",
+  "Allows cross-folder file operations and local system scripts without mid-task confirmation.": "允许跨目录文件操作与本机脚本运行，无需中途弹窗确认。",
+  "Result files": "关键结果文件",
 };

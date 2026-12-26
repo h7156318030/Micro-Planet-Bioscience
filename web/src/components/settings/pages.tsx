@@ -81,7 +81,7 @@ export function AgentPage() {
         value={tab}
         onChange={setTab}
         options={[
-          { id: "tools", label: t("Tools and browser") },
+          { id: "tools", label: t("Core switches") },
           { id: "review", label: t("Answer review") },
           { id: "catalog", label: t("Tool catalog") },
         ]}
@@ -219,9 +219,16 @@ export function PermissionsPage() {
       />
       {tab === "defaults" && (
         <>
-          <OsOperatorCard />
           <DefaultModeCard />
           <ActionTierCard />
+          <details className="rounded-xl border border-line bg-card/60 px-4 py-3">
+            <summary className="cursor-pointer select-none text-sm font-medium text-soft hover:text-ink">
+              {t("Advanced system permissions (optional)")}
+            </summary>
+            <div className="mt-3">
+              <OsOperatorCard />
+            </div>
+          </details>
         </>
       )}
       {tab === "remembered" && <StandingPermissionsCard />}

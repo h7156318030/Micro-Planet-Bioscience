@@ -290,6 +290,7 @@ export function EventView({
   callInfo,
   callDetail,
   media,
+  deliverables,
   onRevise,
 }: {
   ev: AgentEvent;
@@ -308,6 +309,7 @@ export function EventView({
   callInfo?: string;
   callDetail?: string;
   media?: Artifact[];
+  deliverables?: Artifact[];
   onRevise?: () => void;
 }) {
   const { t } = useI18n();
@@ -422,6 +424,7 @@ export function EventView({
           ledger={ledger}
           sourceText={sourceText}
           media={media}
+          deliverables={deliverables}
           onReview={onReview}
           reviewing={reviewing}
           hasReview={hasReview}

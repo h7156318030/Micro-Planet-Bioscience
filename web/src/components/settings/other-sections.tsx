@@ -26,7 +26,6 @@ import {
 import { formatSize } from "@/components/results/results-panel";
 import { useI18n } from "@/lib/i18n";
 import { Card, Help, Toggle, alertError, btnDanger, btnPrimary, btnSecondary, inputCls, panel } from "@/components/settings/ui";
-import { DeviceCard } from "@/components/settings/device-card";
 
 type ReloadField = "use_tool_retriever" | "commercial_mode";
 
@@ -178,7 +177,6 @@ export function AgentSection() {
         toggleHint={t("When on, each task makes one extra model call, but the prompt is shorter and more accurate. When off, the descriptions of all tools go into the prompt, which costs more context.")}
         showStatus
       />
-      <DeviceCard />
     </div>
   );
 }

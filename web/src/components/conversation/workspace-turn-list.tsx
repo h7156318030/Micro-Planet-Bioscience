@@ -16,7 +16,7 @@ import { buildLedger } from "@/lib/citations";
 import { useI18n } from "@/lib/i18n";
 import { observationTexts } from "@/lib/trace";
 import { ratingOf, voteOf } from "@/lib/turn-view";
-import { groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
+import { artifactsOf, groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
 
 interface WorkspaceTurnListProps {
   shownTurns: TaskRecord[];
@@ -194,6 +194,7 @@ export function WorkspaceTurnList({
                       callInfo={ev.type === "answer" ? callSummary(turn.events) : undefined}
                       callDetail={ev.type === "answer" ? callDetail(turn.events) : undefined}
                       media={ev.type === "answer" ? mediaOf(turn.events).filter((a) => roleOfPath.get(a.path) === "final") : undefined}
+                      deliverables={ev.type === "answer" ? artifactsOf(turn.events).filter((a) => roleOfPath.get(a.path) === "final") : undefined}
                     />
                   </div>
                 ),

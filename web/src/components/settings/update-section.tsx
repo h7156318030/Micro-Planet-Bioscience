@@ -288,34 +288,29 @@ export function UpdateSection() {
         title={t("Automatic updates & zero-data-loss guard")}
         hint={t("Checks GitHub Releases in the background, silently downloads and SHA-256 verifies new installers, and backs up your SQLite databases before every upgrade. History, memory, knowledge libraries, skills, and installed packs are never touched.")}
       >
-        <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-          <dt className="text-soft">{t("Program version")}</dt>
-          <dd className="font-mono">v{st.version}</dd>
-          <dt className="text-soft">{t("Data format")}</dt>
-          <dd className="font-mono">{st.data_schema ?? "—"} ({t("current code writes {n}", { n: st.schema })})</dd>
-          <dt className="text-soft">{t("Update source")}</dt>
-          <dd className="font-mono">{st.source.repo} · {st.source.channel}</dd>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="flex items-center gap-2.5">
+            <span className="font-mono text-base font-semibold text-ink">v{st.version}</span>
+            <span className="rounded-full bg-panel px-2 py-0.5 text-xs text-soft">{st.source.channel}</span>
+          </div>
           {auto && (
-            <>
-              <dt className="text-soft">{t("Auto-update status")}</dt>
-              <dd className="font-medium text-ink">
-                {auto.phase === "ready_to_install"
-                  ? t("v{version} downloaded & SHA-256 verified — ready to install", { version: auto.latest })
-                  : auto.phase === "downloading"
-                    ? t("Downloading v{version} ({pct}%)", { version: auto.latest, pct: auto.percent })
-                    : auto.phase === "paused"
-                      ? t("Paused v{version} ({pct}%) — resumable", { version: auto.latest, pct: auto.percent })
-                      : auto.phase === "error"
-                        ? t("Download interrupted — ready to resume")
-                        : auto.phase === "checking"
-                          ? t("Checking…")
-                          : auto.phase === "up_to_date"
-                            ? t("You have the latest version.")
-                            : t("Standing by (checks every 12h)")}
-              </dd>
-            </>
+            <span className="text-xs font-medium text-soft">
+              {auto.phase === "ready_to_install"
+                ? t("v{version} downloaded & SHA-256 verified — ready to install", { version: auto.latest })
+                : auto.phase === "downloading"
+                  ? t("Downloading v{version} ({pct}%)", { version: auto.latest, pct: auto.percent })
+                  : auto.phase === "paused"
+                    ? t("Paused v{version} ({pct}%) — resumable", { version: auto.latest, pct: auto.percent })
+                    : auto.phase === "error"
+                      ? t("Download interrupted — ready to resume")
+                      : auto.phase === "checking"
+                        ? t("Checking…")
+                        : auto.phase === "up_to_date"
+                          ? t("You have the latest version.")
+                          : t("Standing by (checks every 12h)")}
+            </span>
           )}
-        </dl>
+        </div>
 
         {auto && (
           <div className="mt-4 space-y-2.5 border-t border-line pt-3">

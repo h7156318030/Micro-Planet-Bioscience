@@ -62,7 +62,7 @@ export function useWorkspaceTasks({
   const [turns, setTurns] = useState<TaskRecord[]>([]);
   const [liveDraft, setLiveDraft] = useState("");
   const [checking, setChecking] = useState(false);
-  const [mode, setMode] = useState<TaskMode>("plan");
+  const [mode, setMode] = useState<TaskMode>("auto");
   const [delegation, setDelegation] = useState<Delegation>("auto");
   const [delegateCount, setDelegateCount] = useState<number | null>(null);
   const [runStyle, setRunStyle] = useState<RunStyle>(ONCE);
@@ -102,7 +102,7 @@ export function useWorkspaceTasks({
     const t = setTimeout(() => {
       try {
         const saved = localStorage.getItem("taskMode");
-        setMode(isTaskMode(saved) ? saved : "plan");
+        setMode(isTaskMode(saved) ? saved : "auto");
         const d = localStorage.getItem("delegation");
         if (d === "full") setDelegation("auto");
         else if (isDelegation(d)) setDelegation(d);

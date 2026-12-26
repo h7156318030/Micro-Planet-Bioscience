@@ -5,20 +5,7 @@ import { getOsOperator, putOsOperator, type OsOperatorState } from "@/lib/api";
 import { Card, Toggle, alertError, btnDanger, btnSecondary } from "@/components/settings/ui";
 import { useI18n } from "@/lib/i18n";
 
-const CAP_LABELS: Record<string, string> = {
-  os_system_info: "System Telemetry",
-  os_windows: "Window Control",
-  os_processes: "Process & App Launch",
-  os_clipboard: "Clipboard",
-  os_notify: "Desktop Alerts",
-  os_shell: "OS Shell",
-  uia_desktop_automation: "Windows UIA",
-  vision_computer_control: "Vision Control",
-  browser_automation: "Browser",
-  rust_ripgrep_search: "Rust Search",
-};
-
-/** Control card for the v0.2.0 OS-Level Proactive System Operator (highest privilege + instant emergency pause + audit trail). */
+/** Control card for optional advanced system-level automation (kept behind collapsible disclosure in Permissions). */
 export function OsOperatorCard() {
   const { t } = useI18n();
   const [state, setState] = useState<OsOperatorState | null>(null);
@@ -66,8 +53,8 @@ export function OsOperatorCard() {
 
   return (
     <Card
-      title={t("OS System Operator (highest privilege)")}
-      hint={t("Grants the proactive agent direct system-level control over windows, processes, apps, clipboard, OS shell, Windows UI Automation, and browser automation. Every action is recorded in the audit log.")}
+      title={t("System-level automation")}
+      hint={t("Optional advanced permission for cross-folder operations and local scripts. Public database and web searches are already allowed automatically.")}
     >
       <div className="space-y-3">
         {error && <div className={alertError}>{error}</div>}
@@ -78,41 +65,15 @@ export function OsOperatorCard() {
                 checked={state.enabled}
                 onChange={(v) => void toggleEnabled(v)}
                 label={t("Enable OS-level highest-privilege agent")}
-                hint={t("Unlocks full OS shell, cross-folder file operations, window/process management, and autonomous desktop & browser control without mid-task blocks.")}
+                hint={t("Allows cross-folder file operations and local system scripts without mid-task confirmation.")}
               />
               <div className="flex items-center gap-2">
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-xs font-medium ${
-                    state.paused
-                      ? "bg-red-500/15 text-red-700 dark:text-red-300"
-                      : state.enabled
-                        ? "bg-emerald-500/15 text-emerald-700 dark:text-emerald-300"
-                        : "bg-paper-2 text-ink-2"
-                  }`}
-                >
-                  {state.paused ? t("Paused") : state.enabled ? t("System Operator active") : t("Standard tier ({tier})", { tier: state.tier })}
-                </span>
                 {state.enabled && (
                   <button type="button" disabled={busy} onClick={togglePause} className={state.paused ? btnSecondary : btnDanger}>
                     {state.paused ? t("Resume agent") : t("Emergency pause")}
                   </button>
                 )}
               </div>
-            </div>
-
-            <div className="flex flex-wrap gap-1.5">
-              {state.capabilities.map((cap) => (
-                <span
-                  key={cap}
-                  className={`rounded-full border px-2 py-0.5 text-[11px] ${
-                    state.enabled && !state.paused
-                      ? "border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300"
-                      : "border-line bg-paper-2 text-ink-2"
-                  }`}
-                >
-                  {t(CAP_LABELS[cap] ?? cap)}
-                </span>
-              ))}
             </div>
 
             <div className="flex items-center justify-between pt-1">

@@ -152,6 +152,11 @@ def read_webpage(url: str, max_chars: int = 30000) -> str:
         return f"Could not read the web page: {type(e).__name__}: {e}"
     ctype = r.headers.get("content-type", "")
     if "pdf" in ctype:
+        # Cache already-downloaded PDF bytes so read_pdf never downloads the same PDF twice.
+        if r.content and r.content.lstrip()[:5].startswith(b"%PDF") and len(r.content) <= MAX_PDF_BYTES:
+            if len(_PDF_CACHE) >= 3:
+                _PDF_CACHE.pop(next(iter(_PDF_CACHE)))
+            _PDF_CACHE[url] = r.content
         return read_pdf(url, "", max_chars)
     if "html" not in ctype and "text" not in ctype:
         return f"This link is not a web page ({ctype}); use read_pdf or download the file instead."
@@ -174,19 +179,25 @@ def read_webpage(url: str, max_chars: int = 30000) -> str:
 # ---- PDFs ---------------------------------------------------------------------------------------------------------
 
 _PDF_CACHE: dict[str, bytes] = {}
-MAX_PDF_BYTES = 60 * 1024 * 1024
-PDF_SECONDS = 45
+MAX_PDF_BYTES = 18 * 1024 * 1024
+PDF_DOWNLOAD_SECONDS = 20
+PDF_SECONDS = 15
 
 
 def _download_pdf(url: str) -> bytes:
     if url in _PDF_CACHE:
         return _PDF_CACHE[url]
-    r = requests.get(url, headers=UA, timeout=60, stream=True)
+    deadline = time.monotonic() + PDF_DOWNLOAD_SECONDS
+    r = requests.get(url, headers=UA, timeout=(10, 12), stream=True)
     r.raise_for_status()
     data, size = [], 0
-    for chunk in r.iter_content(1 << 20):
+    for chunk in r.iter_content(256 * 1024):
+        if time.monotonic() > deadline:
+            r.close()
+            raise TimeoutError(f"PDF download exceeded {PDF_DOWNLOAD_SECONDS}s wall-clock limit; switch to PubMed/ClinicalTrials or another source")
         size += len(chunk)
         if size > MAX_PDF_BYTES:
+            r.close()
             raise ValueError(f"The PDF is larger than {MAX_PDF_BYTES // 1048576} MB; not downloaded")
         data.append(chunk)
     blob = b"".join(data)

@@ -10,6 +10,7 @@ import { RunSettings } from "@/components/conversation/run-settings";
 import { answerProblems, splitAnswerNotes } from "@/lib/checks";
 import { FileActions } from "@/components/results/file-actions";
 import { numberCitations, type Reference, type Source } from "@/lib/citations";
+import { hasMarkdownImage, linkArtifactsInMarkdown, linkBioIds } from "@/lib/bio-links";
 import { untraceable } from "@/lib/trace";
 import { useRefMeta } from "@/lib/use-ref-meta";
 import { useI18n } from "@/lib/i18n";
@@ -19,6 +20,7 @@ import { SaveLinkButton } from "@/components/library/save-to-library";
 /** Markdown drops addresses it does not know, which includes a Windows file path ("F:/…/chart.png"); those are kept, everything else is
  *  filtered as before (javascript: and similar stay blocked). The page only turns them into links to its own files endpoint. */
 function localPathOk(url: string): string {
+  if (url.startsWith("artifact://")) return url;
   return /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url);
 }
 
@@ -40,7 +42,7 @@ const VIDEO = /\.(mp4|webm|mov)(\?|#|$)/i;
 function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: string }) {
   const { t } = useI18n();
   const open = usePreview();
-  const shown = items.filter((a) => !inMarkdown.includes(a.name));
+  const shown = items.filter((a) => !hasMarkdownImage(inMarkdown, a.name));
   if (shown.length === 0) return null;
   return (
     <section className="mt-4" aria-label={t("Figures")}>
@@ -69,6 +71,32 @@ function FigureGallery({ items, inMarkdown }: { items: Artifact[]; inMarkdown: s
     </section>
   );
 }
+
+/** Clickable deliverable chips right under the answer so key outputs open with a single click. */
+function DeliverableBar({ items }: { items: Artifact[] }) {
+  const { t } = useI18n();
+  const open = usePreview();
+  if (items.length === 0) return null;
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-2" aria-label={t("Result files")}>
+      {items.map((a) => (
+        <button
+          key={a.path}
+          type="button"
+          onClick={() => (open ? open(a) : window.open(fileUrl(a.path), "_blank", "noopener"))}
+          className="inline-flex max-w-full items-center gap-1.5 rounded-lg border border-accent/35 bg-accent-soft/50 px-3 py-1.5 text-xs font-medium text-ink transition-colors hover:border-accent hover:bg-accent-soft hover:text-accent"
+          title={a.name}
+        >
+          <span aria-hidden="true">{a.kind === "image" ? "🖼" : a.kind === "table" ? "📊" : "📄"}</span>
+          <span className="truncate max-w-[18rem]">{a.name}</span>
+          <span className="text-[11px] text-soft">↗</span>
+        </button>
+      ))}
+    </div>
+  );
+}
+
+const BIO_LINK_HOST = /^https:\/\/(clinicaltrials\.gov\/study\/NCT\d+|pmc\.ncbi\.nlm\.nih\.gov\/articles\/PMC\d+|www\.uniprot\.org\/uniprotkb\/|www\.rcsb\.org\/structure\/|www\.ebi\.ac\.uk\/chembl\/|arxiv\.org\/abs\/)/i;
 
 /** A picture or video the answer points at: web addresses as they are, a file on this machine through the files endpoint. */
 function mediaUrl(src: string): string {
@@ -377,6 +405,7 @@ export function AnswerCard({
   callInfo = "",
   callDetail = "",
   media = [],
+  deliverables = [],
   onSaveWorldModel,
 }: {
   turnId: string;
@@ -400,8 +429,16 @@ export function AnswerCard({
   /** The full detail of the model calls, shown when the short line is hovered. */
   callDetail?: string;
   media?: Artifact[];
+  deliverables?: Artifact[];
 }) {
   const { t } = useI18n();
+  const openPreview = usePreview();
+  const allDeliverables = useMemo(() => {
+    const byPath = new Map<string, Artifact>();
+    for (const a of [...media, ...deliverables]) byPath.set(a.path, a);
+    return [...byPath.values()];
+  }, [media, deliverables]);
+  const deliverableByName = useMemo(() => new Map(allDeliverables.map((a) => [a.name, a])), [allDeliverables]);
   // The check notes at the end of the text are shown as a list when the structured problems came with it; the rest of the text is the answer.
   const body = useMemo(() => (checks ? splitAnswerNotes(text).body : text), [text, checks]);
   const problems = useMemo(() => answerProblems(checks), [checks]);
@@ -412,6 +449,10 @@ export function AnswerCard({
     [ledger, meta],
   );
   const cited = useMemo(() => numberCitations(body, withTitles, meta), [body, withTitles, meta]);
+  const renderedMarkdown = useMemo(() => {
+    const withBio = linkBioIds(cited.markdown);
+    return linkArtifactsInMarkdown(withBio, [...deliverableByName.keys()]);
+  }, [cited.markdown, deliverableByName]);
   // The background number check: the answer's figures against what the tools returned in this task (lib/trace.ts). Nothing is checked when no tool ran.
   const checked = useMemo(() => (sourceText.length ? untraceable(body, sourceText) : { checked: 0, missing: [] as string[] }), [body, sourceText]);
 
@@ -432,6 +473,23 @@ export function AnswerCard({
             </span>
           );
         }
+        if (href && href.startsWith("artifact://")) {
+          const name = decodeURIComponent(href.slice("artifact://".length));
+          const art = deliverableByName.get(name);
+          if (art) {
+            return (
+              <button
+                type="button"
+                onClick={() => (openPreview ? openPreview(art) : window.open(fileUrl(art.path), "_blank", "noopener"))}
+                className="mx-0.5 inline-flex items-center gap-1 rounded-md border border-accent/40 bg-accent-soft/60 px-2 py-0.5 align-baseline text-[13px] font-medium text-accent transition-colors hover:border-accent hover:bg-accent-soft"
+              >
+                <span aria-hidden="true">{art.kind === "image" ? "🖼" : "📄"}</span>
+                <span>{children}</span>
+                <span className="text-[11px] opacity-75">↗</span>
+              </button>
+            );
+          }
+        }
         // a link to a file the agent made (a deck, a table): served by the files endpoint, opens as a download
         if (href && (/^[a-z]:[\\/]/i.test(href) || /^[^:#?\s]+\.(pptx|xlsx|docx|csv|tsv|pdf|png|jpe?g|gif|html|md|txt|zip)$/i.test(href))) {
           return (
@@ -446,6 +504,19 @@ export function AnswerCard({
         const label = Array.isArray(children) ? children.join("") : String(children ?? "");
         const m = /^\[(\d+)\]$/.exec(label);
         if (!m || !href) {
+          if (href && BIO_LINK_HOST.test(href)) {
+            return (
+              <a
+                href={href}
+                target="_blank"
+                rel="noreferrer"
+                className="mx-[1px] inline-flex items-center gap-0.5 rounded-full border border-line/90 bg-panel px-2 py-0.5 align-baseline text-[12px] font-medium leading-[1.3] text-accent no-underline transition-colors hover:border-accent/60 hover:bg-accent-soft"
+              >
+                <span>{children}</span>
+                <span className="text-[10px] opacity-70" aria-hidden="true">↗</span>
+              </a>
+            );
+          }
           return (
             <a href={href} target="_blank" rel="noreferrer">
               {children}
@@ -456,7 +527,7 @@ export function AnswerCard({
         return <CitationChip href={href} refItem={refItem} meta={refItem ? meta[refItem.key] : undefined} />;
       },
     }),
-    [cited.refs, meta, t],
+    [cited.refs, deliverableByName, meta, openPreview, t],
   );
 
   const [copied, setCopied] = useState(false);
@@ -478,10 +549,11 @@ export function AnswerCard({
       )}
       <div className="md">
         <Markdown components={components} urlTransform={localPathOk}>
-          {cited.markdown}
+          {renderedMarkdown}
         </Markdown>
       </div>
-      <FigureGallery items={media} inMarkdown={cited.markdown} />
+      <FigureGallery items={media} inMarkdown={renderedMarkdown} />
+      <DeliverableBar items={allDeliverables} />
       <CheckCard title={t("Problems still open after the correction")} problems={problems} hint={t("The task was sent back once to correct these. Do not rely on the parts they name.")} />
       {checked.checked > 0 && checked.missing.length > 0 && (
         <p className="mt-2 text-xs text-warn">

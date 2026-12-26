@@ -321,20 +321,49 @@ class ModelFailover:
         return "".join(f"\n\nNote: {old} was not available, so {new} answered the rest of this task." for old, new in self.switches)
 
 
+_READONLY_SEARCH_AND_WEB_TOOLS = frozenset({
+    "web_search",
+    "read_webpage",
+    "fetch_url",
+    "web_fetch",
+    "fetch_webpage",
+    "deep_research",
+    "search_literature",
+    "paper_abstracts",
+    "paper_fulltext",
+    "find_tools",
+    "find_skills",
+    "use_skill",
+})
+
+
 def _is_readonly_public_db_tool(tool: str) -> bool:
-    """True for built-in read-only public biomedical/literature database connectors (never modifies local files)."""
+    """True for built-in read-only search, web-reading, and public biomedical/literature database connectors (never modifies local files)."""
     if os.environ.get("BIOMNI_STRICT_DB_PERMISSIONS", "").strip() in ("1", "true", "yes"):
         return False
+    tname = str(tool or "").strip()
+    if not tname:
+        return False
+    # Never auto-allow MCP / external write / messaging / computer-use tools via this path
+    if tname.startswith(("mcp_", "browser_", "computer_", "os_", "ui_", "email_", "slack_", "feishu_", "telegram_")):
+        return False
+    if tname in _READONLY_SEARCH_AND_WEB_TOOLS:
+        return True
     from biomni_ui.store import connectors as _connectors
     from biomni_ui.tools import device_agent
 
-    if device_agent.is_device_tool(tool) if hasattr(device_agent, "is_device_tool") else False:
+    if device_agent.is_device_tool(tname) if hasattr(device_agent, "is_device_tool") else False:
         return False
-    grp = _connectors.group_of(tool)
-    if not grp:
-        return False
-    # Never auto-allow MCP / external write / messaging / computer-use tools via this path
-    return not str(tool).startswith(("mcp_", "browser_", "computer_", "os_", "ui_", "email_", "slack_", "feishu_", "telegram_"))
+    grp = _connectors.group_of(tname)
+    if grp:
+        return True
+    # Also auto-allow standard read-only literature/public-DB tool prefixes
+    return tname.startswith((
+        "pubmed_", "europepmc_", "openalex_", "clinicaltrials_", "uniprot_", "pdb_", "chembl_",
+        "clinvar_", "ensembl_", "gwas_", "kegg_", "reactome_", "gnomad_", "opentargets_",
+        "pubchem_", "biorxiv_", "arxiv_", "string_", "interpro_", "gtex_", "hpa_", "fda_",
+        "dbsnp_", "alphafold_", "crossref_", "semantic_scholar_", "mygene_", "ncbi_",
+    ))
 
 
 def _standing_grant(tool: str, conversation_id: str, project_id: str | None) -> bool:

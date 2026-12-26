@@ -8,7 +8,7 @@ import { useI18n } from "@/lib/i18n";
 /** The task mode a new session starts in. The question box shows and changes the same choice, for one session. Kept in this browser. */
 export function DefaultModeCard() {
   const { t } = useI18n();
-  const [mode, setMode] = useState<TaskMode>("plan");
+  const [mode, setMode] = useState<TaskMode>("auto");
 
   useEffect(() => {
     try {

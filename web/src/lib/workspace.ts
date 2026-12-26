@@ -36,6 +36,22 @@ export function mediaOf(events: TaskRecord["events"]): Artifact[] {
   }
   return out;
 }
+
+/** All deliverable files produced in a task's observations (images, tables, PDFs, docs), deduplicated in order. */
+export function artifactsOf(events: TaskRecord["events"]): Artifact[] {
+  const seen = new Set<string>();
+  const out: Artifact[] = [];
+  for (const e of events) {
+    if (e.type !== "observation") continue;
+    for (const a of ((e as { artifacts?: Artifact[] }).artifacts ?? [])) {
+      if (!isWorkingPicture(a) && !seen.has(a.path)) {
+        seen.add(a.path);
+        out.push(a);
+      }
+    }
+  }
+  return out;
+}
 export const PROCESS = new Set(["reasoning", "code", "observation", "notice", "tool", "subagent"]);
 
 /** Consecutive working steps are drawn together on a left rule; answers and reviews stand alone. */
