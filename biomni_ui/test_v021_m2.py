@@ -164,7 +164,7 @@ class TestM2LazyImportsAndRoutes(unittest.TestCase):
             "[app.include_router(m.router) for m in mods]; "
             "schema = app.openapi(); "
             "heavy = [m for m in ('biomni_ui.server', 'requests', 'httpx', 'rich', 'langchain', 'langchain_core') if m in sys.modules]; "
-            "print(f'{sum(counts)}|{len(schema[\"paths\"])}|{','.join(heavy)}')"
+            "print(str(sum(counts)) + '|' + str(len(schema['paths'])) + '|' + ','.join(heavy))"
         )
         proc = subprocess.run(
             [sys.executable, "-c", code],
