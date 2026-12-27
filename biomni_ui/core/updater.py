@@ -686,6 +686,77 @@ def start_installer_download_async(info: dict[str, Any], root: Path = ROOT) -> d
     return {"started": True, "auto": get_auto_state(root)}
 
 
+def _download_parallel_chunks(
+    url: str,
+    part_path: Path,
+    total_bytes: int,
+    headers: dict[str, str],
+    on_progress: Callable[[int, int], None],
+    *,
+    workers: int = 6,
+    client_factory: Callable[[], httpx.Client] | None = None,
+) -> bool:
+    """Download a large installer using concurrent HTTP Range requests; returns True on full success."""
+    from concurrent.futures import ThreadPoolExecutor
+
+    if total_bytes <= 0 or workers < 2:
+        return False
+    part_path.parent.mkdir(parents=True, exist_ok=True)
+    with part_path.open("wb") as fh:
+        fh.truncate(total_bytes)
+
+    chunk_size = (total_bytes + workers - 1) // workers
+    ranges = [(i * chunk_size, min(total_bytes - 1, (i + 1) * chunk_size - 1)) for i in range(workers) if i * chunk_size < total_bytes]
+    progress_lock = threading.Lock()
+    state = {"done": 0}
+
+    def _make_client() -> httpx.Client:
+        if client_factory is not None:
+            return client_factory()
+        timeout = httpx.Timeout(connect=20.0, read=60.0, write=30.0, pool=20.0)
+        return httpx.Client(timeout=timeout, follow_redirects=True, trust_env=True)
+
+    def _fetch_range(bounds: tuple[int, int]) -> bool:
+        start, end = bounds
+        req_headers = {**headers, "Range": f"bytes={start}-{end}"}
+        written = 0
+        expected = end - start + 1
+        try:
+            with _make_client() as client:
+                with client.stream("GET", url, headers=req_headers) as resp:
+                    if resp.status_code != 206:
+                        return False
+                    with part_path.open("r+b") as out_f:
+                        out_f.seek(start)
+                        for data in resp.iter_bytes(chunk_size=262144):
+                            if _CANCEL_EVENT.is_set() or _PAUSE_EVENT.is_set():
+                                return False
+                            if not data:
+                                continue
+                            out_f.write(data)
+                            written += len(data)
+                            with progress_lock:
+                                state["done"] += len(data)
+                                on_progress(state["done"], total_bytes)
+                        out_f.flush()
+            return written == expected
+        except Exception:
+            return False
+
+    try:
+        with ThreadPoolExecutor(max_workers=len(ranges), thread_name_prefix="mpb-dl") as ex:
+            results = list(ex.map(_fetch_range, ranges))
+        if all(results) and state["done"] == total_bytes and not _CANCEL_EVENT.is_set() and not _PAUSE_EVENT.is_set():
+            return True
+    except Exception:
+        pass
+    try:
+        part_path.unlink(missing_ok=True)
+    except OSError:
+        pass
+    return False
+
+
 def download_installer(
     info: dict[str, Any],
     root: Path = ROOT,
@@ -808,7 +879,25 @@ def download_installer(
             actual_sha, size = stream_to_file(url, part_path, on_progress)
         else:
             attempt = 0
-            while True:
+            parallel_done = False
+            initial_offset = part_path.stat().st_size if part_path.is_file() else 0
+            if initial_offset == 0 and not _CANCEL_EVENT.is_set() and not _PAUSE_EVENT.is_set():
+                probe_headers = {"User-Agent": "Micro-Planet-Bioscience updater"}
+                try:
+                    with httpx.Client(timeout=httpx.Timeout(15.0), follow_redirects=True, trust_env=True) as client:
+                        head = client.head(url, headers=probe_headers)
+                        cl = int(head.headers.get("content-length") or 0)
+                        accepts = "bytes" in str(head.headers.get("accept-ranges") or "").lower()
+                        final_url = str(head.url)
+                    if accepts and cl >= 8 * 1024 * 1024:
+                        total_expected = cl
+                        with _AUTO_LOCK:
+                            _AUTO_STATE["resumable"] = True
+                            _AUTO_STATE["total_bytes"] = cl
+                        parallel_done = _download_parallel_chunks(final_url, part_path, cl, probe_headers, on_progress, workers=6)
+                except Exception:
+                    parallel_done = False
+            while not parallel_done:
                 if _CANCEL_EVENT.is_set():
                     part_path.unlink(missing_ok=True)
                     with _AUTO_LOCK:

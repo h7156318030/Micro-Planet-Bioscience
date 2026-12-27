@@ -392,7 +392,7 @@ export function UpdateSection() {
                 {t("Version {version} is downloaded and SHA-256 verified.", { version: auto.latest })}
               </p>
               <p className="text-xs text-soft">
-                {t("A pre-upgrade backup snapshot is created automatically before silent overwrite and restart.")}
+                {t("Your history, memory, knowledge libraries, and packs are preserved; updates install quickly without full-data zipping.")}
               </p>
             </div>
             <button type="button" onClick={installAndRestart} disabled={!!busy} className={btnPrimary}>
@@ -448,69 +448,34 @@ export function UpdateSection() {
 
       {info && info.available && (
         <Card title={t("Version {version} is available", { version: info.latest })} hint={info.name}>
-            <>
-              <div className="space-y-3">
-                {hasInstallerAsset ? (
-                  <div className="flex flex-wrap items-center gap-2">
-                    {auto?.phase === "downloading" ? (
-                      <>
-                        <button type="button" onClick={pauseDownload} disabled={!!busy} className={btnSecondaryHover}>
-                          {t("Pause")} ({auto.percent.toFixed(0)}%)
-                        </button>
-                        <button type="button" onClick={cancelDownload} disabled={!!busy} className="rounded-md border border-line px-3 py-1.5 text-sm text-soft hover:border-warn hover:text-warn disabled:opacity-50">
-                          {t("Cancel")}
-                        </button>
-                      </>
-                    ) : auto?.phase === "paused" || (auto?.phase === "error" && auto.downloaded_bytes > 0) ? (
-                      <>
-                        <button type="button" onClick={resumeDownload} disabled={!!busy} className={btnPrimary}>
-                          {t("Resume download")} ({auto.percent.toFixed(0)}%)
-                        </button>
-                        <button type="button" onClick={cancelDownload} disabled={!!busy} className={btnSecondaryHover}>
-                          {t("Cancel")}
-                        </button>
-                      </>
-                    ) : (
-                      <button type="button" onClick={() => void downloadInstaller(false)} disabled={!!busy || auto?.phase === "ready_to_install"} className={btnSecondaryHover}>
-                        {auto?.phase === "ready_to_install"
-                          ? t("Downloaded & verified")
-                          : t("Download verified installer")}
-                      </button>
-                    )}
-                    {auto?.phase === "ready_to_install" && (
-                      <button type="button" onClick={installAndRestart} disabled={!!busy} className={btnPrimary}>
-                        {t("Restart & update now")}
-                      </button>
-                    )}
-                  </div>
-                ) : (
-                  <>
-                    <button type="button" onClick={downloadPatch} disabled={!!busy} className={btnSecondaryHover}>
-                      {busy === "download" ? t("Downloading…") : t("Download and check")}
-                    </button>
-                    {verified === false && (
-                      <label className="flex items-start gap-2 text-sm">
-                        <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
-                        <span>{t("I accept that this release cannot be verified by a checksum, and I want to apply it anyway.")}</span>
-                      </label>
-                    )}
-                    <button type="button" onClick={applyPatch} disabled={!canApplyPatch} className={btnPrimary}>
-                      {busy === "apply" ? t("Applying…") : t("Apply the update")}
-                    </button>
-                  </>
+          <>
+            {!hasInstallerAsset && (
+              <div className="mb-3 space-y-3">
+                <button type="button" onClick={downloadPatch} disabled={!!busy} className={btnSecondaryHover}>
+                  {busy === "download" ? t("Downloading…") : t("Download and check")}
+                </button>
+                {verified === false && (
+                  <label className="flex items-start gap-2 text-sm">
+                    <input type="checkbox" checked={accept} onChange={(e) => setAccept(e.target.checked)} />
+                    <span>{t("I accept that this release cannot be verified by a checksum, and I want to apply it anyway.")}</span>
+                  </label>
                 )}
+                <button type="button" onClick={applyPatch} disabled={!canApplyPatch} className={btnPrimary}>
+                  {busy === "apply" ? t("Applying…") : t("Apply the update")}
+                </button>
               </div>
-              {info.notes && (
-                <div className="md mt-4 max-h-80 overflow-auto rounded-xl border border-line bg-panel px-4 py-3 text-sm">
-                  <Markdown>{info.notes}</Markdown>
-                </div>
-              )}
-              {info.page && (
-                <a href={info.page} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-accent hover:underline">
-                  {t("Release page")}
-                </a>
-              )}
-            </>
+            )}
+            {info.notes && (
+              <div className="md max-h-80 overflow-auto rounded-xl border border-line bg-panel px-4 py-3 text-sm">
+                <Markdown>{info.notes}</Markdown>
+              </div>
+            )}
+            {info.page && (
+              <a href={info.page} target="_blank" rel="noreferrer" className="mt-2 inline-block text-xs text-accent hover:underline">
+                {t("Release page")}
+              </a>
+            )}
+          </>
         </Card>
       )}
 

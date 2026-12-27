@@ -2,6 +2,14 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4.1] - 2026-12-27
+
+### Added
+- **6-Connection Parallel Installer Download (`updater.py`):** Uses concurrent HTTP `Range` requests (with seamless fallback to resumable single-stream download) to accelerate large GitHub Release installer downloads.
+
+### Changed
+- **Deduplicated Update Settings UI (`update-section.tsx`):** Removed duplicate download/install buttons from the release-notes card so controls live cleanly in the primary update card while keeping version title and release notes visible.
+
 ## [v0.2.4] - 2026-12-27
 
 ### Added

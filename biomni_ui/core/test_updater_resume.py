@@ -238,6 +238,56 @@ class TestUpdaterResumableDownload(unittest.TestCase):
             self.assertLess(script.index("Stop-Process"), script.index("cmd.exe /c $cmdLine"))
             self.assertIsNone(res["backup"])
 
+    def test_parallel_chunks_reassemble_exact_file_and_sha256(self) -> None:
+        payload = (b"MicroPlanetBioscience-ParallelChunk-" * 5000) + b"TAIL"
+        expected_sha = hashlib.sha256(payload).hexdigest()
+
+        class _FakeResp:
+            def __init__(self, start: int, end: int) -> None:
+                self.status_code = 206
+                self._slice = payload[start : end + 1]
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def iter_bytes(self, chunk_size: int = 1024):
+                for i in range(0, len(self._slice), chunk_size):
+                    yield self._slice[i : i + chunk_size]
+
+        class _FakeClient:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                return False
+
+            def stream(self, method: str, url: str, headers: dict[str, str]):
+                rng = headers["Range"].removeprefix("bytes=")
+                s, e = (int(x) for x in rng.split("-", 1))
+                return _FakeResp(s, e)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            part = Path(tmp) / "setup.exe.part"
+            updater._CANCEL_EVENT.clear()
+            updater._PAUSE_EVENT.clear()
+            seen: list[tuple[int, int]] = []
+            ok = updater._download_parallel_chunks(
+                "https://example.invalid/setup.exe",
+                part,
+                len(payload),
+                {"User-Agent": "test"},
+                lambda d, t: seen.append((d, t)),
+                workers=6,
+                client_factory=_FakeClient,
+            )
+            self.assertTrue(ok)
+            self.assertEqual(part.read_bytes(), payload)
+            self.assertEqual(hashlib.sha256(part.read_bytes()).hexdigest(), expected_sha)
+            self.assertEqual(seen[-1], (len(payload), len(payload)))
+
 
 if __name__ == "__main__":
     unittest.main()
