@@ -11,7 +11,7 @@
 [![Python 3.12+](https://img.shields.io/badge/Python-3.12%2B-3776ab?style=flat-square)](pyproject.toml)
 [![Platform](https://img.shields.io/badge/Platform-Windows%20%7C%20macOS%20%7C%20Linux-5b6b62?style=flat-square)](#quick-start)
 
-[**Download Windows Installer**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) · [**Proactive Bio Model**](#1-the-worlds-first-proactive-biomedical-research-model-architecture) · [**Why Micro-Planet**](#what-makes-it-different) · [**Workspace Tour**](#workspace-tour) · [**Quick Start**](#quick-start) · [**简体中文**](#简体中文)
+[**Download Windows Installer**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) · [**Proactive Bio Model**](#1-the-worlds-first-proactive-biomedical-research-model-architecture) · [**Benchmarks**](#biomni-eval1-benchmark-results) · [**Why Micro-Planet**](#what-makes-it-different) · [**Workspace Tour**](#workspace-tour) · [**Quick Start**](#quick-start) · [**简体中文**](#简体中文)
 
 </div>
 
@@ -83,6 +83,30 @@ Most biomedical AI tools are purely reactive: you prompt a chat box, wait throug
 
 ![End-to-End Research Workflow](docs/images/task-flow.svg)
 
+### Biomni-Eval1 Benchmark Results
+
+Evaluated end-to-end on the full **433-question official Stanford Biomni-Eval1 suite** in real visible Task Windows (`v0.2.4.1` · `gpt-6.1-terra`, 100% completed, **0 errors / 0 empty answers**):
+
+- **Overall:** **`345 / 433` (`79.7%`)** — up **+18.3 pts** from the `v0.2.2` full baseline (`266 / 433`, `61.4%`).
+- **`LAB-Bench SeqQA`:** **`98.0%` (`49/50`)** vs. Stanford Biomni-A1 `81.9%` / Human `78.8%`.
+- **`LAB-Bench DbQA`:** **`90.0%` (`45/50`)** vs. Stanford Biomni-A1 `74.4%` / Human `74.7%`.
+
+| Task Category | Passed / Total | Accuracy | Reference |
+| --- | ---: | ---: | --- |
+| `lab_bench_seqqa` | **49 / 50** | **98.0%** | Biomni-A1: 81.9% · Human: 78.8% |
+| `lab_bench_dbqa` | **45 / 50** | **90.0%** | Biomni-A1: 74.4% · Human: 74.7% |
+| `gwas_variant_prioritization` | **38 / 43** | **88.4%** | `v0.2.2`: 76.7% |
+| `gwas_causal_gene_opentargets` | **40 / 50** | **80.0%** | `v0.2.2`: 78.0% |
+| `patient_gene_detection` | **39 / 50** | **78.0%** | `v0.2.2`: 56.0% |
+| `screen_gene_retrieval` | **37 / 50** | **74.0%** | `v0.2.2`: 58.0% |
+| `gwas_causal_gene_pharmaprojects` | **36 / 50** | **72.0%** | `v0.2.2`: 64.0% |
+| `rare_disease_diagnosis` | **21 / 30** | **70.0%** | `v0.2.2`: 53.3% |
+| `gwas_causal_gene_gwas_catalog` | **35 / 50** | **70.0%** | `v0.2.2`: 62.0% |
+| `crispr_delivery` | **5 / 10** | **50.0%** | `v0.2.2`: 40.0% |
+| **Total** | **345 / 433** | **79.7%** | `v0.2.2`: 61.4% |
+
+---
+
 ### How It Compares to Open-Source Biomni
 
 Micro-Planet Bioscience builds on Stanford SNAP Lab's [Biomni](https://github.com/snap-stanford/Biomni) (Apache-2.0), re-architecting the runtime into a proactive, concurrent, local-first scientific workbench:
@@ -153,6 +177,8 @@ The installer stays lean and does **not** bundle the 9.5 GB Biomni data lake. Co
 - **38 个高速缓存科研直连器 & 2026 生物基座模型枢纽**：本地 SQLite TTL 缓存与连接池加速常用生物医学数据库检索；内置轻量级 **2026 Bio-Model Hub**（统一接入 Boltz-2、AlphaFold 3 / Kinome、AlphaGenome、Evo 2、ESM3、TxGemma、Cell2Sentence），配合假设树推演（BFTS）与图表质量自动审查。
 - **活的知识库与双时态记忆**：一键只读发现桌面/文档/Zotero 中的本地科研目录，融合 FTS5 全文与向量混合检索（自动识别新旧冲突并覆盖过期事实），并严格隔离跨项目/跨会话上下文，绝不串台。
 - **开放科研导出、一键环境安装与无损自动更新**：支持导出 **Marimo (`.py`)**、**Typst**、**MolViewSpec (`.mvsj`)** 与 **W3C RO-Crate** 标准包；支持设置页**一键安装 R** 与主流生信命令行工具；自带 SHA-256 校验后台静默自动更新、升级前快照备份、180 天离线宽限期与目录保护，升级永不丢数据。
+
+> **Biomni-Eval1 全量 433 题实测（`v0.2.4.1` · `gpt-6.1-terra`）：** 总分 **`345 / 433（79.7%）`**（全部有效完成，`0` 报错/`0` 空答，较 `v0.2.2` 的 `61.4%` 提升 **`+18.3%`**）；其中 **`LAB-Bench SeqQA 98.0% (49/50)`**（官方 Biomni-A1 `81.9%` / 人类 `78.8%`）、**`LAB-Bench DbQA 90.0% (45/50)`**（官方 `74.4%` / 人类 `74.7%`）。
 
 > **可选 Biomni 数据湖（不打入安装包）：** 安装包保持轻量，未装数据湖时核心工具自动回退零密钥在线 API。如需毫秒级离线查询与更稳定评测表现，可在 **「设置 → 可选组件 → Data lake datasets」** 中一键下载分层包（精简验证包 `~16 MB` / 高频核心包 `~276 MB` / DepMap `~1.3 GB`），或直接挂载已有本地 `data_lake` 目录（也可设置环境变量 `BIOMNI_DATA_LAKE_DIR`）。
 
