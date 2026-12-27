@@ -599,7 +599,7 @@ def pcr_simple(sequence: str, forward_primer: str, reverse_primer: str, circular
     }
 
 
-def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: bool = True) -> dict:
+def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: bool = False) -> dict:
     """Simulates restriction enzyme digestion using Biopython's catalyze method and returns the resulting DNA fragments.
 
     Args:
@@ -691,22 +691,6 @@ def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: boo
     fragments.sort(key=lambda x: x["length"], reverse=True)
 
     results = {
-        "explanation": (
-            "Output fields:\n"
-            "- sequence_info: Information about the input sequence\n"
-            "  * length: Length of the sequence in base pairs\n"
-            "  * is_circular: Whether sequence is circular or linear\n"
-            "- digestion_info: Overview of digestion results\n"
-            "  * enzymes_used: List of restriction enzymes used\n"
-            "  * number_of_fragments: Total number of fragments produced\n"
-            "  * cut_positions: List of all cut positions in sequence\n"
-            "- fragments: List of all fragments produced, where each contains:\n"
-            "  * fragment: The DNA sequence of the fragment\n"
-            "  * length: Length of the fragment in base pairs\n"
-            "  * start: Start position in original sequence (0-based)\n"
-            "  * end: End position in original sequence\n"
-            "  * is_wrapped: (Only for circular) Whether fragment wraps around sequence end"
-        ),
         "sequence_info": {
             "length": len(seq),
             "is_circular": is_circular,
@@ -722,7 +706,7 @@ def digest_sequence(dna_sequence: str, enzyme_names: list[str], is_circular: boo
     return results
 
 
-def find_restriction_sites(dna_sequence: str, enzymes: list[str], is_circular: bool = True) -> dict:
+def find_restriction_sites(dna_sequence: str, enzymes: list[str], is_circular: bool = False) -> dict:
     """Identifies restriction enzyme sites in a given DNA sequence for specified enzymes.
 
     Args:
@@ -744,20 +728,6 @@ def find_restriction_sites(dna_sequence: str, enzymes: list[str], is_circular: b
     analysis = rb.search(seq, linear=not is_circular)
 
     results = {
-        "explanation": (
-            "Output fields:\n"
-            "- sequence_info: Information about the input sequence\n"
-            "  * length: Length of the sequence in base pairs\n"
-            "  * is_circular: Whether sequence is circular or linear\n"
-            "- restriction_sites: Dictionary of enzymes and their sites, where each contains:\n"
-            "  * recognition_sequence: The DNA sequence the enzyme recognizes\n"
-            "  * cut_positions: Details about where enzyme cuts relative to site\n"
-            "    - 5_prime: Cut position on 5' strand relative to start of recognition site\n"
-            "    - 3_prime: Cut position on 3' strand relative to start of recognition site\n"
-            "    - overhang: Length of overhang produced (negative for 3' overhang)\n"
-            "    - overhang_type: 'sticky' for overhanging cuts, 'blunt' for even cuts\n"
-            "  * sites: List of positions where enzyme cuts in the sequence (0-based)"
-        ),
         "sequence_info": {
             "length": len(seq),
             "is_circular": is_circular,

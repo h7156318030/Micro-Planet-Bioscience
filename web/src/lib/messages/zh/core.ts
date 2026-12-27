@@ -1962,6 +1962,7 @@ export const core: Record<string, string> = {
   "Used {n} steps": "已完成 {n} 步操作",
   "Tool activity": "工具调用过程",
   "Running tool…": "正在调用工具…",
+  "Plotting…": "绘图计算中…",
   "Everything the app downloads on request (speech recognition, data lake datasets, R packages): where it is, how big it is, and how to put it on another computer.": "应用按需下载的全部组件（语音识别包、数据湖数据集、R 软件包）：存放位置、占用空间与离线迁移方式。",
   // v0.2.0 Real Supabase Cloud Authentication UI
   "Cloud Verified Account": "云端实名邮箱认证",

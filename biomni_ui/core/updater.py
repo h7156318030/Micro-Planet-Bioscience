@@ -1004,8 +1004,8 @@ def start_background_auto_updater(root: Path = ROOT) -> None:
     threading.Thread(target=_loop, daemon=True, name="mpb-auto-updater").start()
 
 
-def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bool = False) -> dict[str, Any]:
-    """Flush SQLite WAL, create a pre-upgrade data snapshot, launch silent installer, and schedule restart."""
+def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bool = False, backup: bool = False) -> dict[str, Any]:
+    """Flush SQLite WAL instantly, optionally snapshot data, launch fast silent NSIS installer, and schedule restart."""
     if not confirm:
         raise PermissionError("Installing an update requires explicit confirmation.")
     st = get_auto_state(root)
@@ -1013,14 +1013,27 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
     if not installer_path.is_file():
         raise FileNotFoundError("No verified installer is downloaded yet. Run Download first.")
 
-    backup = create_pre_upgrade_backup(root)
+    snap: dict[str, Any] | None = None
+    if backup:
+        snap = create_pre_upgrade_backup(root)
+    else:
+        _checkpoint_sqlite_dbs(root / "ui_data")
     _write_pending(root, None)
     with _AUTO_LOCK:
         _AUTO_STATE["phase"] = "installing"
-    _log({"event": "install_and_restart", "from": st.get("current"), "to": st.get("latest"), "installer": installer_path.name, "backup": backup["name"]}, root)
+    _log(
+        {
+            "event": "install_and_restart",
+            "from": st.get("current"),
+            "to": st.get("latest"),
+            "installer": installer_path.name,
+            "backup": snap["name"] if snap else "skipped",
+        },
+        root,
+    )
 
     if dry_run:
-        return {"ok": True, "dry_run": True, "installer": str(installer_path), "backup": backup}
+        return {"ok": True, "dry_run": True, "installer": str(installer_path), "backup": snap}
 
     sys_name = platform.system().lower()
     if sys_name.startswith("win") and installer_path.suffix.lower() == ".exe":
@@ -1031,15 +1044,25 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
         install_dir = app_exe.parent
         helper = Path(tempfile.gettempdir()) / f"mpb_auto_upgrade_{int(time.time())}.ps1"
         ps_script = (
-            "Start-Sleep -Milliseconds 1200\n"
-            "Get-Process -Name 'Micro-Planet-Bioscience' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
-            "Start-Sleep -Milliseconds 1200\n"
+            "$log = Join-Path $env:TEMP 'mpb_auto_upgrade.log'\n"
+            "function Log($m) { Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'HH:mm:ss') + '] ' + $m) -ErrorAction SilentlyContinue }\n"
+            "Log 'starting upgrade'\n"
+            "Start-Sleep -Milliseconds 900\n"
             f"$inst = '{str(installer_path).replace(chr(39), chr(39)*2)}'\n"
             f"$exe  = '{str(app_exe).replace(chr(39), chr(39)*2)}'\n"
             f"$dir  = '{str(install_dir).replace(chr(39), chr(39)*2)}'\n"
-            "$p = Start-Process -FilePath $inst -ArgumentList \"/S /D=$dir\" -PassThru -Wait\n"
-            "if ($p.ExitCode -eq 0 -and (Test-Path $exe)) {\n"
-            "    Start-Sleep -Milliseconds 800\n"
+            "Log \"closing processes under $dir\"\n"
+            "Get-Process | Where-Object { $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($dir + '\\', 'OrdinalIgnoreCase') } | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+            "Get-Process -Name 'Micro-Planet-Bioscience' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
+            "Start-Sleep -Milliseconds 900\n"
+            "Log \"running installer $inst /S /D=$dir\"\n"
+            "$cmdLine = '\"' + $inst + '\" /S /D=' + $dir\n"
+            "cmd.exe /c $cmdLine\n"
+            "$code = $LASTEXITCODE\n"
+            "Log \"installer exit code: $code\"\n"
+            "if ($code -eq 0 -and (Test-Path $exe)) {\n"
+            "    Start-Sleep -Milliseconds 600\n"
+            "    Log \"relaunching $exe\"\n"
             "    Start-Process -FilePath $exe\n"
             "}\n"
             "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n"
@@ -1051,14 +1074,14 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
         )
         # Exit current backend cleanly after HTTP response is flushed
         def _exit_soon() -> None:
-            time.sleep(1.2)
+            time.sleep(0.8)
             os._exit(0)
         threading.Thread(target=_exit_soon, daemon=True).start()
-        return {"ok": True, "mode": "windows_silent_relaunch", "installer": str(installer_path), "backup": backup}
+        return {"ok": True, "mode": "windows_silent_relaunch", "installer": str(installer_path), "backup": snap}
 
     if ("darwin" in sys_name or "mac" in sys_name) and installer_path.suffix.lower() == ".dmg":
         subprocess.Popen(["open", str(installer_path)])
-        return {"ok": True, "mode": "macos_dmg_opened", "installer": str(installer_path), "backup": backup}
+        return {"ok": True, "mode": "macos_dmg_opened", "installer": str(installer_path), "backup": snap}
 
     raise ValueError(f"Unsupported installer format for {platform.system()}: {installer_path.name}")
 

@@ -1,7 +1,7 @@
 ﻿// The folded working-steps line: the step count, the seconds and the current step. Run: npm test in web/.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { codeTitle, processSummary } from "../src/lib/process-summary.ts";
+import { codeTitle, inferActivityPhase, processSummary } from "../src/lib/process-summary.ts";
 
 const code = (c: string, elapsed?: number) => ({ type: "code", language: "python", code: c, elapsed, seq: 0, ts: 0 });
 const obs = (elapsed: number) => ({ type: "observation", text: "ok", files: [], elapsed, seq: 0, ts: 0 });
@@ -24,5 +24,14 @@ test("a run with no code step has no current step", () => {
   const s = processSummary([{ type: "reasoning", text: "thinking", seq: 0, ts: 0 }] as never);
   assert.equal(s.steps, 0);
   assert.equal(s.current, "");
+});
+
+test("inferActivityPhase distinguishes thinking, searching, plotting, executing, and done", () => {
+  assert.equal(inferActivityPhase([code("# x", 1)] as never, false), "done");
+  assert.equal(inferActivityPhase([{ type: "reasoning", text: "hmm", seq: 1, ts: 0 }] as never, true), "thinking");
+  assert.equal(inferActivityPhase([code("# search\npubmed_search('TP53')", 0)] as never, true), "searching");
+  assert.equal(inferActivityPhase([code("# plot\nimport matplotlib.pyplot as plt", 0)] as never, true), "plotting");
+  assert.equal(inferActivityPhase([code("# calc\nx = 1 + 1", 0)] as never, true), "executing");
+  assert.equal(inferActivityPhase([code("# search\npubmed_search('TP53')", 0), obs(1.2)] as never, true), "thinking");
 });
 

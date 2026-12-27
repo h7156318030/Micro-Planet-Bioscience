@@ -55,12 +55,29 @@ function escapeRe(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 }
 
-/** Turn plain-text mentions of generated result filenames into clickable `artifact://` links. */
+/** Turn plain-text or exact backticked mentions of generated result filenames into clickable `artifact://` links. */
 export function linkArtifactsInMarkdown(markdown: string, names: string[]): string {
   const unique = [...new Set(names.filter((n) => n && n.length >= 4))].sort((a, b) => b.length - a.length);
   if (unique.length === 0) return markdown;
+  const canonicalByLower = new Map(unique.map((n) => [n.toLowerCase(), n]));
   const re = new RegExp(`(?<![A-Za-z0-9_./\\\\-])(${unique.map(escapeRe).join("|")})(?![A-Za-z0-9_.-])`, "g");
-  return transformProse(markdown, (seg) => seg.replace(re, (_, name: string) => `[${name}](artifact://${encodeURIComponent(name)})`));
+  return markdown
+    .split(SPLIT_PROTECTED)
+    .map((part, i) => {
+      if (i % 2 === 1) {
+        // Inline code spans matching a real deliverable filename (with optional ./ or work/ prefix) become clickable file chips.
+        if (part.startsWith("`") && part.endsWith("`") && !part.startsWith("```")) {
+          const inner = part.slice(1, -1).trim();
+          const cleaned = inner.replace(/^(?:\.\/|\.\\|work[\\/])/, "");
+          const base = cleaned.split(/[\\/]/).pop() ?? cleaned;
+          const matched = canonicalByLower.get(cleaned.toLowerCase()) ?? canonicalByLower.get(base.toLowerCase());
+          if (matched) return `[${matched}](artifact://${encodeURIComponent(matched)})`;
+        }
+        return part;
+      }
+      return part.replace(re, (_, name: string) => `[${name}](artifact://${encodeURIComponent(name)})`);
+    })
+    .join("");
 }
 
 /** True when `markdown` already embeds `filename` via Markdown image syntax `![...](...filename...)`. */

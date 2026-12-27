@@ -1510,7 +1510,19 @@ def system_prompt(
 # ---------------------------------------------------------------------------------------------- tools
 
 def bash_path() -> str | None:
-    for p in (r"C:\Program Files\Git\bin\bash.exe", r"C:\Program Files (x86)\Git\bin\bash.exe"):
+    candidates = [
+        r"C:\Program Files\Git\bin\bash.exe",
+        r"C:\Program Files (x86)\Git\bin\bash.exe",
+        r"D:\Program Files\Git\bin\bash.exe",
+        r"D:\Git\bin\bash.exe",
+        r"E:\Program Files\Git\bin\bash.exe",
+    ]
+    git_exe = shutil.which("git")
+    if git_exe:
+        gp = Path(git_exe).resolve()
+        candidates.append(str(gp.parent.parent / "bin" / "bash.exe"))
+        candidates.append(str(gp.parent / "bash.exe"))
+    for p in candidates:
         if Path(p).exists():
             return p
     found = shutil.which("bash")

@@ -222,7 +222,7 @@ export function WorkspaceHeader({
     <span className="ml-auto flex min-w-0 flex-wrap items-center justify-end gap-2">
       {headStatus && (
         <span
-          className={`rounded-full px-2 py-0.5 text-xs ${
+          className={`inline-flex items-center gap-1.5 rounded-full px-2 py-0.5 text-xs ${
             headStatus === "running"
               ? "bg-accent-soft text-accent"
               : headStatus === "done"
@@ -230,12 +230,8 @@ export function WorkspaceHeader({
                 : "bg-codebg text-warn"
           }`}
         >
+          {headStatus === "running" && <span className="pulse inline-block h-1.5 w-1.5 rounded-full bg-accent" aria-hidden="true" />}
           {{ running: t("Running"), done: t("Done"), error: t("Error"), cancelled: t("Stopped"), interrupted: t("Interrupted") }[headStatus] ?? headStatus}
-        </span>
-      )}
-      {(running || shownSeconds > 0) && (
-        <span className={`tabular-nums ${running ? "text-accent" : "text-soft"}`} title={running ? t("Elapsed") : t("Time for this task")}>
-          {clock(shownSeconds)}
         </span>
       )}
       {activeId && activeConv && (
@@ -276,9 +272,6 @@ export function WorkspaceHeader({
         </button>
         <span className="flex items-center gap-2 font-serif font-semibold">
           Micro-Planet Bioscience
-          {(running || shownSeconds > 0) && (
-            <span className={`font-sans text-xs font-normal tabular-nums ${running ? "text-accent" : "text-soft"}`}>{clock(shownSeconds)}</span>
-          )}
         </span>
         <button type="button" onClick={() => setDrawer("right")} className="rounded-md border border-line px-2.5 py-1 text-sm">
           {t("Plan & results")}

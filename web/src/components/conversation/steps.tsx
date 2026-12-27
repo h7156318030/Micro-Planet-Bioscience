@@ -4,10 +4,11 @@ import { Markdown } from "@/components/ui/markdown";
 import { useMemo, useState } from "react";
 import { CodeBlock } from "@/components/conversation/code";
 import { LazyDetails } from "@/components/conversation/lazy-details";
-import { ArtifactLink, CopyButton, EventView, OutputText, looksFailed, preview } from "@/components/conversation/events";
+import { ActivityPhaseIcon, ArtifactLink, AssistantBadge, CopyButton, EventView, OutputText, looksFailed, preview } from "@/components/conversation/events";
 import type { AgentEvent } from "@/lib/api";
 import { codeLanguageLabel } from "@/lib/kernel-variables";
 import { codeTitle, handoffEvents } from "@/lib/process-summary";
+import { clock } from "@/lib/workspace";
 import { tr, useI18n } from "@/lib/i18n";
 
 /** What a piece of code is doing, in words a reader can follow (the official app shows "Searching literature…" cards). */
@@ -146,16 +147,14 @@ function StepCard({ step, turnId, running }: { step: Step; turnId: string; runni
         summaryClassName="flex cursor-pointer select-none items-center gap-2 px-2 py-1 text-xs marker:content-none"
         summary={
           <>
-          {running && !step.obs ? (
-            <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-          ) : (
+          {!(running && !step.obs) && (
             <span className={`shrink-0 ${failed ? "text-warn" : "text-accent"}`}>{failed ? "✗" : "✓"}</span>
           )}
           <span className="shrink-0 rounded bg-codebg px-1.5 py-0.5 text-[11px] text-soft">{t(d.badge)}</span>
           <span className="min-w-0 max-w-[55%] shrink-0 truncate font-medium text-ink" title={step.narration ? preview(step.narration, 240) : undefined}>{t(d.label)}</span>
           <span className="min-w-0 flex-1 truncate text-soft">{d.inputs[0] ? `${d.inputs[0][1]}` : codeTitle(code?.code ?? "") ? "" : preview(code?.code ?? "", 50)}</span>
           {running && !step.obs ? (
-            <span className="pulse shrink-0 text-[11px] text-accent">{t("Running…")}</span>
+            <span className="shrink-0 text-[11px] text-accent">{t("Running…")}</span>
           ) : (
             secs !== undefined && secs > 0.05 && <span className="shrink-0 tabular-nums text-[11px] text-soft">{secs.toFixed(1)}s</span>
           )}
@@ -315,7 +314,7 @@ export function StepCards({ items, turnId, live }: { items: AgentEvent[]; turnId
 }
 
 /** What the model is writing right now: stream real Markdown answers live in place; keep thinking/legacy code in a compact collapsed pill. */
-export function LiveDraft({ text }: { text: string }) {
+export function LiveDraft({ text, elapsedSeconds }: { text: string; elapsedSeconds?: number }) {
   const { t } = useI18n();
   const isThinking = text.startsWith("<think>");
   const isLegacyCode = /<execute>/.test(text) && !text.includes("<solution>");
@@ -325,12 +324,6 @@ export function LiveDraft({ text }: { text: string }) {
     if (body) {
       return (
         <section data-answer aria-live="polite" className="pt-1">
-          <div className="mb-2.5 flex items-center gap-2 select-none">
-            <span className="inline-flex size-5 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
-              <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" />
-            </span>
-            <span className="text-xs font-medium tracking-wide text-soft">Micro-Planet</span>
-          </div>
           <div className="md">
             <Markdown>{body}</Markdown>
           </div>
@@ -350,19 +343,40 @@ export function LiveDraft({ text }: { text: string }) {
   const execTitle = writingCode ? codeTitle(text.slice(text.lastIndexOf("<execute>") + "<execute>".length)) : "";
   const statusLabel = thinking ? t("Thinking…") : writingCode ? (execTitle || t("Running tool…")) : t("Working…");
   return (
-    <details className="group">
-      <summary className="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line/80 bg-panel/70 px-3 py-1 text-xs text-soft transition-colors hover:border-accent/50 hover:text-ink marker:content-none">
-        <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-        <span className="truncate font-medium text-ink-2">{statusLabel}</span>
-        <span className="inline-block shrink-0 text-[10px] text-soft transition-transform group-open:rotate-90" aria-hidden="true">▸</span>
-      </summary>
-      <div className="mt-2 ml-2 max-h-36 overflow-y-auto border-l-2 border-line/80 pl-3">
-        {thinking ? (
-          <p className="whitespace-pre-wrap break-words text-xs leading-snug text-soft">{clean}</p>
-        ) : (
-          <pre className="whitespace-pre-wrap break-words font-mono text-code leading-snug text-soft">{clean}</pre>
-        )}
+    <div className="flex items-start gap-2">
+      <div className="mt-1 shrink-0">
+        <AssistantBadge live />
       </div>
-    </details>
+      <details className="group min-w-0 max-w-full">
+        <summary className="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-lg border border-line/60 bg-panel/55 px-2.5 py-1 text-[13px] text-soft transition-colors hover:border-line hover:bg-panel hover:text-ink marker:content-none">
+          <ActivityPhaseIcon phase={thinking ? "thinking" : writingCode ? "executing" : "thinking"} />
+          <span className="mp-shimmer truncate font-medium">{statusLabel}</span>
+          {elapsedSeconds !== undefined && elapsedSeconds > 0 && (
+            <span className="shrink-0 tabular-nums text-accent">· {clock(Math.max(0, Math.round(elapsedSeconds)))}</span>
+          )}
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className="shrink-0 text-soft transition-transform duration-150 group-open:rotate-90"
+          >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </summary>
+        <div className="mt-2 ml-2 max-h-36 overflow-y-auto border-l-2 border-line/80 pl-3">
+          {thinking ? (
+            <p className="whitespace-pre-wrap break-words text-xs leading-snug text-soft">{clean}</p>
+          ) : (
+            <pre className="whitespace-pre-wrap break-words font-mono text-code leading-snug text-soft">{clean}</pre>
+          )}
+        </div>
+      </details>
+    </div>
   );
 }

@@ -24,7 +24,7 @@ function localPathOk(url: string): string {
   return /^[a-z]:[\\/]/i.test(url) ? url : defaultUrlTransform(url);
 }
 
-function AnswerImage({ url, alt }: { url: string; alt: string }) {
+function AnswerImage({ url, alt, onOpen }: { url: string; alt: string; onOpen?: () => void }) {
   const { t } = useI18n();
   const [failed, setFailed] = useState(false);
   if (failed)
@@ -32,7 +32,14 @@ function AnswerImage({ url, alt }: { url: string; alt: string }) {
       <span className="my-1 inline-block text-xs text-soft">{alt ? t("(image cannot be displayed: {alt})", { alt }) : t("(image cannot be displayed)")}</span>
     );
   // eslint-disable-next-line @next/next/no-img-element
-  return <img src={url} alt={alt} onError={() => setFailed(true)} className="my-2 max-h-[28rem] max-w-full rounded-md border border-line bg-white" />;
+  const img = <img src={url} alt={alt} onError={() => setFailed(true)} className="my-2 max-h-[28rem] max-w-full rounded-md border border-line bg-white" />;
+  if (!onOpen) return img;
+  return (
+    <button type="button" onClick={onOpen} className="my-2 block max-w-full cursor-zoom-in overflow-hidden rounded-md border border-line bg-white transition-shadow hover:shadow-md">
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img src={url} alt={alt} onError={() => setFailed(true)} className="block max-h-[28rem] max-w-full" />
+    </button>
+  );
 }
 
 const VIDEO = /\.(mp4|webm|mov)(\?|#|$)/i;
@@ -350,17 +357,42 @@ function References({ refs, meta }: { refs: Reference[]; meta: Record<string, Re
   );
 }
 
-function IconButton({ label, onClick, active, disabled, children }: { label: string; onClick?: () => void; active?: boolean; disabled?: boolean; children: React.ReactNode }) {
+function RatingTrigger({
+  rating,
+  open,
+  onToggle,
+}: {
+  rating: { score: number | null; comment: string } | null;
+  open: boolean;
+  onToggle: () => void;
+}) {
+  const { t } = useI18n();
+  const saved = rating?.score != null || !!rating?.comment;
+  const label = saved ? `${rating?.score ?? "–"}/5` : t("Rate");
+  const title = saved ? t("Rated {n}/5", { n: rating?.score ?? "–" }) : t("Rate this answer");
   return (
     <button
       type="button"
-      title={label}
-      aria-label={label}
-      onClick={onClick}
-      disabled={disabled}
-      className={`rounded-md px-1.5 py-1 text-soft hover:bg-card hover:text-ink disabled:opacity-40 ${active ? "text-accent" : ""}`}
+      onClick={onToggle}
+      aria-expanded={open}
+      title={title}
+      className={`inline-flex h-7 items-center gap-1.5 rounded-lg px-2 text-xs transition-colors hover:bg-panel hover:text-ink ${saved || open ? "text-accent" : "text-soft"}`}
     >
-      {children}
+      <svg
+        width="14"
+        height="14"
+        viewBox="0 0 24 24"
+        fill={saved ? "currentColor" : "none"}
+        stroke="currentColor"
+        strokeWidth="1.8"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        className="shrink-0"
+      >
+        <path d="M12 3l2.9 5.88L21.4 9.8l-4.7 4.58 1.11 6.47L12 17.77l-5.81 3.08 1.11-6.47-4.7-4.58 6.5-.92L12 3z" />
+      </svg>
+      <span className="tabular-nums">{label}</span>
     </button>
   );
 }
@@ -369,65 +401,63 @@ function IconButton({ label, onClick, active, disabled, children }: { label: str
  * The user's 1-5 score and an optional comment for this answer. The score and comment teach the app (see learning.py); the comment about
  * a weak answer becomes a note for the project, so the same complaint is not repeated.
  */
-function RatingBar({ rating, onRate }: { rating: { score: number | null; comment: string } | null; onRate: (score: number | null, comment: string) => void }) {
+function RatingPanel({
+  rating,
+  onRate,
+  onClose,
+}: {
+  rating: { score: number | null; comment: string } | null;
+  onRate: (score: number | null, comment: string) => void;
+  onClose: () => void;
+}) {
   const { t } = useI18n();
-  const [open, setOpen] = useState(false);
   const [score, setScore] = useState<number | null>(rating?.score ?? null);
   const [comment, setComment] = useState(rating?.comment ?? "");
   useEffect(() => {
     setScore(rating?.score ?? null);
     setComment(rating?.comment ?? "");
   }, [rating?.score, rating?.comment]);
-  const saved = rating?.score != null || !!rating?.comment;
   return (
-    <div className={`flex flex-wrap items-center gap-1 text-sm ${open ? "mt-2 w-full" : ""}`}>
-      {!open ? (
-        <button type="button" onClick={() => setOpen(true)} className="rounded-md px-2 py-1 text-soft hover:bg-card hover:text-ink">
-          ★ {saved ? t("Rated {n}/5", { n: rating?.score ?? "–" }) : t("Rate this answer")}
+    <div className="mt-2 flex w-full flex-col gap-2 rounded-lg border border-line bg-card p-3">
+      <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={t("Score")}>
+        <span className="mr-1 text-xs text-soft">{t("Score")}</span>
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            role="radio"
+            aria-checked={score === n}
+            onClick={() => setScore(n)}
+            className={`h-8 w-8 rounded-md border text-sm transition-colors ${score === n ? "border-accent bg-accent text-white" : "border-line text-soft hover:text-ink"}`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+      <textarea
+        value={comment}
+        onChange={(e) => setComment(e.target.value)}
+        maxLength={1000}
+        rows={2}
+        placeholder={t("What was wrong or what would help next time? (optional)")}
+        className="w-full rounded-md border border-line bg-paper p-2 text-sm"
+      />
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          disabled={score == null && !comment.trim()}
+          onClick={() => {
+            onRate(score, comment.trim());
+            onClose();
+          }}
+          className="rounded-md bg-accent px-3 py-1 text-xs font-medium text-white disabled:opacity-50"
+        >
+          {t("Save rating")}
         </button>
-      ) : (
-        <div className="flex w-full flex-col gap-2 rounded-md border border-line bg-card p-3">
-          <div className="flex flex-wrap items-center gap-1" role="radiogroup" aria-label={t("Score")}>
-            <span className="mr-1 text-soft">{t("Score")}</span>
-            {[1, 2, 3, 4, 5].map((n) => (
-              <button
-                key={n}
-                type="button"
-                role="radio"
-                aria-checked={score === n}
-                onClick={() => setScore(n)}
-                className={`h-8 w-8 rounded-md border text-sm ${score === n ? "border-accent bg-accent text-white" : "border-line text-soft hover:text-ink"}`}
-              >
-                {n}
-              </button>
-            ))}
-          </div>
-          <textarea
-            value={comment}
-            onChange={(e) => setComment(e.target.value)}
-            maxLength={1000}
-            rows={2}
-            placeholder={t("What was wrong or what would help next time? (optional)")}
-            className="w-full rounded-md border border-line bg-paper p-2 text-sm"
-          />
-          <div className="flex items-center gap-2">
-            <button
-              type="button"
-              disabled={score == null && !comment.trim()}
-              onClick={() => {
-                onRate(score, comment.trim());
-                setOpen(false);
-              }}
-              className="rounded-md bg-accent px-3 py-1 text-sm text-white disabled:opacity-50"
-            >
-              {t("Save rating")}
-            </button>
-            <button type="button" onClick={() => setOpen(false)} className="rounded-md px-2 py-1 text-soft hover:text-ink">
-              {t("Cancel")}
-            </button>
-          </div>
-        </div>
-      )}
+        <button type="button" onClick={onClose} className="rounded-md px-2 py-1 text-xs text-soft hover:text-ink">
+          {t("Cancel")}
+        </button>
+      </div>
     </div>
   );
 }
@@ -445,8 +475,6 @@ export function AnswerCard({
   reviewing,
   hasReview,
   onFork,
-  vote = null,
-  onVote,
   rating = null,
   onRate,
   callInfo = "",
@@ -454,6 +482,7 @@ export function AnswerCard({
   media = [],
   deliverables = [],
   onSaveWorldModel,
+  hideBadge = false,
 }: {
   turnId: string;
   text: string;
@@ -477,6 +506,7 @@ export function AnswerCard({
   callDetail?: string;
   media?: Artifact[];
   deliverables?: Artifact[];
+  hideBadge?: boolean;
 }) {
   const { t } = useI18n();
   const openPreview = usePreview();
@@ -513,8 +543,18 @@ export function AnswerCard({
   const components = useMemo(
     () => ({
       img: ({ src, alt }: { src?: string | Blob; alt?: string }) => {
-        const url = typeof src === "string" ? mediaUrl(src) : "";
-        return url ? <AnswerImage url={url} alt={alt ?? ""} /> : null;
+        if (typeof src !== "string") return null;
+        const clean = src.replace(/^(?:\.\/|\.\\)/, "");
+        const base = clean.split(/[\\/]/).pop() ?? clean;
+        const art = deliverableByName.get(base) ?? deliverableByName.get(decodeURIComponent(base));
+        const url = art ? fileUrl(art.path) : mediaUrl(src);
+        return url ? (
+          <AnswerImage
+            url={url}
+            alt={alt ?? ""}
+            onOpen={art ? () => (openPreview ? openPreview(art) : window.open(fileUrl(art.path), "_blank", "noopener")) : undefined}
+          />
+        ) : null;
       },
       a: ({ href, children }: { href?: string; children?: React.ReactNode }) => {
         if (href && VIDEO.test(href)) {
@@ -586,23 +626,24 @@ export function AnswerCard({
 
   const [copied, setCopied] = useState(false);
   const [showSettings, setShowSettings] = useState(false);
+  const [ratingOpen, setRatingOpen] = useState(false);
   const [wmState, setWmState] = useState<"idle" | "saving" | "saved">("idle");
   const [wmMsg, setWmMsg] = useState("");
   const section = useRef<HTMLElement>(null);
-  const choose = (v: "up" | "down") => onVote?.(vote === v ? null : v);
 
   return (
     <section ref={section} data-answer className="pt-1">
-      <div className="mb-2.5 flex items-center gap-2 select-none">
-        <span className="inline-flex size-5 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
-          <svg width="13" height="13" viewBox="0 0 28 28">
-            <circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
-            <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
-            <circle cx="14" cy="14" r="2.2" fill="currentColor" />
-          </svg>
-        </span>
-        <span className="text-xs font-medium tracking-wide text-soft">Micro-Planet</span>
-      </div>
+      {!hideBadge && (
+        <div className="mb-2 flex items-center select-none">
+          <span className="inline-flex size-5 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+            <svg width="13" height="13" viewBox="0 0 28 28">
+              <circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+              <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+              <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+            </svg>
+          </span>
+        </div>
+      )}
       {fallback && <p className="mb-1 text-xs text-soft">{t("(no formal answer marker was received; the model's raw output follows)")}</p>}
       {quick && (
         <p className="mb-1 text-xs text-soft">
@@ -625,23 +666,30 @@ export function AnswerCard({
         </p>
       )}
       <References refs={cited.refs} meta={meta} />
-      <div className="mt-3 flex flex-wrap items-center gap-1 text-sm">
-        <IconButton label={t("Helpful")} onClick={() => choose("up")} active={vote === "up"}>
-          👍
-        </IconButton>
-        <IconButton label={t("Not helpful")} onClick={() => choose("down")} active={vote === "down"}>
-          👎
-        </IconButton>
-        <IconButton
-          label={t("Copy answer")}
+      <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
+        {onRate && <RatingTrigger rating={rating} open={ratingOpen} onToggle={() => setRatingOpen((v) => !v)} />}
+        <button
+          type="button"
+          title={copied ? t("Copied") : t("Copy answer")}
+          aria-label={t("Copy answer")}
           onClick={async () => {
             await navigator.clipboard.writeText(text);
             setCopied(true);
             setTimeout(() => setCopied(false), 1200);
           }}
+          className="inline-flex h-7 w-7 items-center justify-center rounded-lg text-soft transition-colors hover:bg-panel hover:text-ink"
         >
-          {copied ? "✓" : "⧉"}
-        </IconButton>
+          {copied ? (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="text-accent">
+              <path d="M5 12.5l4.5 4.5L19 7.5" />
+            </svg>
+          ) : (
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <rect x="9" y="9" width="11" height="11" rx="2" />
+              <path d="M5 15V6a2 2 0 0 1 2-2h9" />
+            </svg>
+          )}
+        </button>
         {onSaveWorldModel && (
           <button
             type="button"
@@ -658,7 +706,7 @@ export function AnswerCard({
                 setWmState("idle");
               }
             }}
-            className="rounded-md border border-line px-2 py-0.5 text-xs text-soft hover:bg-card hover:text-ink disabled:opacity-50"
+            className="inline-flex h-7 items-center gap-1 rounded-lg border border-line/80 bg-transparent px-2.5 text-xs text-soft transition-colors hover:border-accent/50 hover:bg-panel hover:text-ink disabled:opacity-50"
             title={t("Extract findings and hypotheses into this project's Research Model")}
           >
             {wmState === "saving"
@@ -669,10 +717,18 @@ export function AnswerCard({
           </button>
         )}
         <details className="group relative">
-          <summary aria-label={t("More actions")} className="cursor-pointer list-none rounded-md px-2 py-1 text-soft hover:bg-card hover:text-ink">
-            ···
+          <summary
+            aria-label={t("More actions")}
+            title={t("More actions")}
+            className="inline-flex h-7 w-7 cursor-pointer list-none items-center justify-center rounded-lg text-soft transition-colors hover:bg-panel hover:text-ink marker:content-none"
+          >
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <circle cx="5" cy="12" r="1.75" />
+              <circle cx="12" cy="12" r="1.75" />
+              <circle cx="19" cy="12" r="1.75" />
+            </svg>
           </summary>
-          <div className="absolute left-0 z-20 mt-1 flex min-w-48 flex-col gap-0.5 rounded-lg border border-line bg-card p-1.5 shadow-lg">
+          <div className="absolute left-0 z-20 mt-1 flex min-w-48 flex-col gap-0.5 rounded-lg border border-line bg-card p-1.5 text-sm shadow-lg">
             {onReview && (
               <button
                 type="button"
@@ -699,13 +755,15 @@ export function AnswerCard({
             )}
           </div>
         </details>
-        {onRate && <RatingBar rating={rating} onRate={onRate} />}
         {callInfo && (
-          <span className="ml-auto truncate text-xs text-soft" title={callDetail || t("What the model calls in this task actually used (reported by the server)")}>
+          <span className="ml-auto truncate text-[11.5px] text-soft/80" title={callDetail || t("What the model calls in this task actually used (reported by the server)")}>
             {callInfo}
           </span>
         )}
       </div>
+      {onRate && ratingOpen && (
+        <RatingPanel rating={rating} onRate={onRate} onClose={() => setRatingOpen(false)} />
+      )}
       {showSettings && (
         <div className="mt-2 rounded-lg border border-line bg-card p-3">
           <RunSettings taskId={turnId} />

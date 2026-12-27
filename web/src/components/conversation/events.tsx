@@ -13,7 +13,8 @@ import { tr, useI18n } from "@/lib/i18n";
 import { problemList } from "@/lib/checks";
 import { codeLanguageLabel } from "@/lib/kernel-variables";
 import { checkText, serverText } from "@/lib/server-text";
-import { processSummary } from "@/lib/process-summary";
+import { inferActivityPhase, processSummary, type ActivityPhase } from "@/lib/process-summary";
+import { clock } from "@/lib/workspace";
 
 /** Human-readable name for a tool the model ran by itself. */
 function toolName(tool: string): string {
@@ -191,43 +192,128 @@ export function OutputText({ text, className = "", clampLines = 12 }: { text: st
   );
 }
 
-/** The working steps of one answer, Claude/ChatGPT-style: a sleek single-line inline activity pill collapsed by default
- *  both while running and when finished. Clicking expands a compact, height-capped timeline so tool traces never crowd the chat. */
-export function ProcessGroup({ items, live, children }: { items: AgentEvent[]; live: boolean; children: React.ReactNode }) {
+/** Compact leading assistant badge: static brand planet mark (the header keeps the single running dot). */
+export function AssistantBadge({ live: _live = false }: { live?: boolean }) {
+  void _live;
+  return (
+    <span className="inline-flex size-5 shrink-0 items-center justify-center rounded-md bg-accent-soft text-accent" aria-hidden="true">
+      <svg width="13" height="13" viewBox="0 0 28 28">
+        <circle cx="14" cy="14" r="11.5" fill="none" stroke="currentColor" strokeWidth="2.2" />
+        <path d="M14 5.5c-4.2 2.6-5.6 7.4-3 11.2 1.6 2.3 4.6 3.4 7.2 2.2M14 5.5c3.4 1.6 5 5.2 3.8 8.4" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" />
+        <circle cx="14" cy="14" r="2.2" fill="currentColor" />
+      </svg>
+    </span>
+  );
+}
+
+/** Minimal animated state icon inspired by Google Gemini / Claude run-progress indicators. */
+export function ActivityPhaseIcon({ phase }: { phase: ActivityPhase }) {
+  if (phase === "thinking") {
+    return (
+      <svg width="14" height="14" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" className="mp-sparkle shrink-0 text-accent">
+        <path d="M12 2.5C12.7 7.8 16.2 11.3 21.5 12C16.2 12.7 12.7 16.2 12 21.5C11.3 16.2 7.8 12.7 2.5 12C7.8 11.3 11.3 7.8 12 2.5Z" />
+      </svg>
+    );
+  }
+  if (phase === "searching") {
+    return (
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="pulse shrink-0 text-accent">
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+    );
+  }
+  if (phase === "plotting") {
+    return (
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.1" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="pulse shrink-0 text-accent">
+        <path d="M4 19h16" />
+        <path d="M7 15v-4M12 15V7M17 15v-6" />
+      </svg>
+    );
+  }
+  if (phase === "executing") {
+    return (
+      <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" aria-hidden="true" className="shrink-0 animate-spin text-accent">
+        <circle cx="12" cy="12" r="8.5" stroke="currentColor" strokeWidth="2.4" strokeOpacity="0.22" />
+        <path d="M20.5 12a8.5 8.5 0 0 0-8.5-8.5" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+      </svg>
+    );
+  }
+  return (
+    <svg width="13.5" height="13.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.3" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="shrink-0 text-accent">
+      <path d="M5 12.5l4.5 4.5L19 7.5" />
+    </svg>
+  );
+}
+
+/** The working steps of one answer, Google/Claude-style: a sleek single-line inline activity pill collapsed by default
+ *  both while running and when finished. Shows the REAL total task runtime (not tool-only sum) plus a dynamic state icon. */
+export function ProcessGroup({
+  items,
+  live,
+  elapsedSeconds = 0,
+  children,
+}: {
+  items: AgentEvent[];
+  live: boolean;
+  elapsedSeconds?: number;
+  children: React.ReactNode;
+}) {
   const { t } = useI18n();
   const box = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false);
-  const { steps, secs, current } = processSummary(items);
+  const { steps, current } = processSummary(items);
+  const phase = inferActivityPhase(items, live);
   const failed = items.filter((e) => e.type === "observation" && looksFailed(e.text)).length;
   const setAll = (v: boolean) => box.current?.querySelectorAll("details").forEach((d) => (d.open = v));
-  const durationLabel = secs >= 1 ? t("{n} s", { n: Math.round(secs) }) : secs > 0.05 ? t("<1 s") : "";
+  const durationLabel = live || elapsedSeconds > 0 ? clock(Math.max(0, Math.round(elapsedSeconds))) : "";
+  const liveLabel =
+    phase === "thinking"
+      ? t("Thinking…")
+      : phase === "searching"
+        ? t("Searching…")
+        : phase === "plotting"
+          ? t("Plotting…")
+          : steps > 0
+            ? t("Working · {n} steps", { n: steps })
+            : t("Working…");
   return (
     <div>
-      <button
-        type="button"
-        aria-expanded={open}
-        onClick={() => setOpen((v) => !v)}
-        className="inline-flex max-w-full cursor-pointer select-none items-center gap-2 rounded-full border border-line bg-card px-3.5 py-1.5 text-[12.5px] text-soft shadow-xs transition-colors hover:border-accent/50 hover:bg-panel hover:text-ink"
-      >
-        {live ? (
-          <span className="pulse inline-block h-1.5 w-1.5 shrink-0 rounded-full bg-accent" aria-hidden="true" />
-        ) : (
-          <span className="shrink-0 text-accent" aria-hidden="true">✓</span>
-        )}
-        <span className="shrink-0 font-medium text-ink-2">
-          {live
-            ? steps > 0
-              ? t("Working · {n} steps", { n: steps })
-              : t("Working…")
-            : steps > 0
-              ? t("Used {n} steps", { n: steps })
-              : t("Show working steps")}
-        </span>
-        {durationLabel && <span className="shrink-0 text-soft">· {durationLabel}</span>}
-        {current && <span className="min-w-0 max-w-[260px] truncate text-soft">· {current}</span>}
-        {failed > 0 && <span className="shrink-0 rounded-full bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{t("{n} failed", { n: failed })}</span>}
-        <span className="ml-0.5 inline-block shrink-0 text-[10px] text-soft" aria-hidden="true">{open ? "▾" : "▸"}</span>
-      </button>
+      <div className="flex items-center gap-2">
+        <AssistantBadge live={live} />
+        <button
+          type="button"
+          aria-expanded={open}
+          onClick={() => setOpen((v) => !v)}
+          className={
+            live
+              ? "inline-flex min-w-0 max-w-full cursor-pointer select-none items-center gap-2 rounded-lg border border-line/60 bg-panel/55 px-2.5 py-1 text-[13px] text-soft transition-colors hover:border-line hover:bg-panel hover:text-ink"
+              : "inline-flex min-w-0 max-w-full cursor-pointer select-none items-center gap-2 rounded-lg border border-transparent px-2 py-1 text-[13px] text-soft transition-colors hover:border-line/60 hover:bg-panel/60 hover:text-ink"
+          }
+        >
+          <ActivityPhaseIcon phase={phase} />
+          <span className={`shrink-0 font-medium ${live ? "mp-shimmer" : "text-ink-2"}`}>
+            {live ? liveLabel : steps > 0 ? t("Used {n} steps", { n: steps }) : t("Show working steps")}
+          </span>
+          {durationLabel && <span className={`shrink-0 tabular-nums ${live ? "text-accent" : "text-soft"}`}>· {durationLabel}</span>}
+          {current && <span className="min-w-0 max-w-[260px] truncate text-soft">· {current}</span>}
+          {failed > 0 && <span className="shrink-0 rounded-full bg-warn/10 px-1.5 py-0.5 text-[11px] text-warn">{t("{n} failed", { n: failed })}</span>}
+          <svg
+            width="13"
+            height="13"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+            aria-hidden="true"
+            className={`shrink-0 text-soft transition-transform duration-150 ${open ? "rotate-90" : ""}`}
+          >
+            <path d="m9 6 6 6-6 6" />
+          </svg>
+        </button>
+      </div>
       {open && (
         <div className="mt-2 ml-2 border-l-2 border-line/80 pl-3">
           <div className="mb-1.5 flex items-center justify-between text-[11px] text-soft">
@@ -292,6 +378,7 @@ export function EventView({
   media,
   deliverables,
   onRevise,
+  hideBadge,
 }: {
   ev: AgentEvent;
   ledger?: Source[];
@@ -311,6 +398,7 @@ export function EventView({
   media?: Artifact[];
   deliverables?: Artifact[];
   onRevise?: () => void;
+  hideBadge?: boolean;
 }) {
   const { t } = useI18n();
   switch (ev.type) {
@@ -428,6 +516,7 @@ export function EventView({
           onReview={onReview}
           reviewing={reviewing}
           hasReview={hasReview}
+          hideBadge={hideBadge}
         />
       );
     case "review":

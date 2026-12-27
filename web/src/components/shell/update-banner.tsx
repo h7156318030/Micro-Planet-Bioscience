@@ -114,7 +114,7 @@ export function UpdateBanner() {
           disabled={installing}
           className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
         >
-          {installing ? t("Backing up & updating…") : t("Restart & update now")}
+          {installing ? t("Updating & restarting…") : t("Restart & update now")}
         </button>
         <button
           type="button"

@@ -19,7 +19,7 @@ _PLAN_LINE = re.compile(r"^\s*(\d+)\.\s*\[(?P<mark>[ ✓✗xX])\]\s*(?P<text>.+?
 _PLAN_MARK = re.compile(r"(\d+)\.[ \t]*\[([ ✓✗xX])\][ \t]*")
 _STATUS = {" ": "todo", "✓": "done", "x": "done", "X": "done", "✗": "failed"}
 _TAGS = ("<execute>", "<solution>", "<observation>")
-_FILE_EXT = r"(?:png|jpg|jpeg|gif|bmp|webp|pdf|svg|csv|tsv|html|pptx|xlsx|docx|mp4|webm|mov)"
+_FILE_EXT = r"(?:png|jpg|jpeg|gif|bmp|webp|pdf|svg|csv|tsv|html|pptx|xlsx|docx|mp4|webm|mov|txt|md|json|fasta|fa|fastq|pdb|cif|mmcif|sdf|zip)"
 _FILE_RE = re.compile(rf"(\S+?\.{_FILE_EXT})\b", re.IGNORECASE)
 
 
@@ -65,14 +65,24 @@ def _split_code(code: str) -> tuple[str, str]:
 
 
 def extract_files(observation: str) -> list[str]:
-    """Candidate file paths mentioned in an observation (same filtering as the Gradio UI)."""
+    """Candidate file paths mentioned in an observation or answer (same filtering as the Gradio UI, plus backticked/CJK-prefixed paths)."""
     out = []
     for raw in _FILE_RE.findall(observation):
         # Same filter as the Gradio UI: skip fragments of quoted/relative/diagnostic text.
         if raw.startswith(("Warning:", "Error:", "'", ".")):
             continue
-        p = raw.strip("\"(),[]")
-        if not p:
+        p = raw
+        if "`" in p:
+            # Handle inline markdown like "保存文件：`egfp_qpcr_design.txt`"
+            p = p.split("`")[-1]
+        # Handle CJK prefix glued without space, e.g. "文件：out.png"
+        m = re.search(r"([A-Za-z0-9_./\\:-]+\.[A-Za-z0-9]+)$", p)
+        if m and re.search(r"[^\x00-\x7f]", p):
+            p = m.group(1)
+        p = p.strip("\"()`[]{},;；：，。 ")
+        if p.startswith("./"):
+            p = p[2:]
+        if not p or "://" in p or p.startswith(("Warning:", "Error:", "'", ".")):
             continue
         if p not in out:
             out.append(p)

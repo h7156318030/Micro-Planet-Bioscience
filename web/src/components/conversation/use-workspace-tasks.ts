@@ -300,7 +300,16 @@ export function useWorkspaceTasks({
       .then((s) => {
         if (alive && (s.task_mode === "plan" || s.task_mode === "auto")) setTaskMode(s.task_mode);
       })
-      .catch(() => {});
+      .catch((err) => {
+        const msg = String(err ?? "");
+        if (msg.includes("404") || /not found/i.test(msg)) {
+          try {
+            if (localStorage.getItem("project") === projectId) localStorage.removeItem("project");
+          } catch {
+            // ignore storage errors
+          }
+        }
+      });
     return () => {
       alive = false;
     };

@@ -1,7 +1,17 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { exportComponent, importComponent, listComponents, runComponentAction, type AppComponent } from "@/lib/api";
+import {
+  exportComponent,
+  getDataLakeStatus,
+  importComponent,
+  listComponents,
+  runComponentAction,
+  setDataLakeDir,
+  startDataLakeDownload,
+  type AppComponent,
+  type DataLakeStatus,
+} from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 import { btnSecondary, inputCls } from "@/components/settings/ui";
 
@@ -11,6 +21,8 @@ const mb = (bytes: number) => (bytes >= 1_048_576 ? `${Math.round(bytes / 1_048_
 export function ComponentsCard() {
   const { t } = useI18n();
   const [rows, setRows] = useState<AppComponent[] | null>(null);
+  const [dl, setDl] = useState<DataLakeStatus | null>(null);
+  const [dlDir, setDlDir] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
   const [folder, setFolder] = useState<Record<string, string>>({});
@@ -24,11 +36,29 @@ export function ComponentsCard() {
         setError("");
       })
       .catch((e) => setError(e instanceof Error ? e.message : String(e)));
+    getDataLakeStatus()
+      .then((s) => {
+        setDl(s);
+        setDlDir((prev) => prev || s.custom_dir || "");
+      })
+      .catch(() => {});
   }, []);
   useEffect(() => {
     const timer = setTimeout(load, 0);
     return () => clearTimeout(timer);
   }, [load]);
+  useEffect(() => {
+    if (!dl?.job.running) return;
+    const poll = setInterval(() => {
+      getDataLakeStatus()
+        .then((s) => {
+          setDl(s);
+          if (!s.job.running) load();
+        })
+        .catch(() => {});
+    }, 1500);
+    return () => clearInterval(poll);
+  }, [dl?.job.running, load]);
 
   const act = async (id: string, what: () => Promise<string>) => {
     setBusy(id);
@@ -80,6 +110,84 @@ export function ComponentsCard() {
                 </button>
               )}
             </div>
+            {c.id === "data-lake" && dl && (
+              <div className="space-y-2 rounded-lg border border-line bg-paper p-2.5 text-xs">
+                <div className="flex flex-wrap gap-1.5">
+                  {dl.packs.map((p) => (
+                    <span
+                      key={p.id}
+                      className={`rounded-full border px-2 py-0.5 ${
+                        p.ready ? "border-accent/40 bg-accent-soft text-accent" : "border-line text-soft"
+                      }`}
+                    >
+                      {p.label} {p.installed_count}/{p.total_count} (~{p.est_mb >= 1024 ? `${(p.est_mb / 1024).toFixed(1)} GB` : `${p.est_mb} MB`})
+                    </span>
+                  ))}
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={busy === c.id || dl.job.running}
+                    className={btnSecondary}
+                    onClick={() => void act(c.id, async () => { const s = await startDataLakeDownload("starter"); setDl(s); return "已开始下载精简验证包 (~16 MB)…"; })}
+                  >
+                    下载/更新精简包 (~16 MB)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === c.id || dl.job.running}
+                    className={btnSecondary}
+                    onClick={() => void act(c.id, async () => { const s = await startDataLakeDownload("core"); setDl(s); return "已开始下载高频核心包 (~276 MB)…"; })}
+                  >
+                    下载/更新核心包 (~276 MB)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === c.id || dl.job.running}
+                    className={btnSecondary}
+                    onClick={() => void act(c.id, async () => { const s = await startDataLakeDownload("depmap"); setDl(s); return "已开始下载 DepMap 筛选包 (~1.3 GB)…"; })}
+                  >
+                    下载 DepMap (~1.3 GB)
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busy === c.id || dl.job.running}
+                    className={btnSecondary}
+                    onClick={() => void act(c.id, async () => { const s = await startDataLakeDownload("full"); setDl(s); return "已开始下载/补齐完整官方包 (~11 GB)…"; })}
+                  >
+                    下载/更新完整包 (~11 GB)
+                  </button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  <input
+                    value={dlDir}
+                    onChange={(e) => setDlDir(e.target.value)}
+                    placeholder="已下载的本地 data_lake 目录路径，例如 F:\Biomni-Lite\data\biomni_data\data_lake"
+                    aria-label="Data lake directory"
+                    className={`${inputCls} min-w-0 flex-1`}
+                  />
+                  <button
+                    type="button"
+                    disabled={busy === c.id || dl.job.running}
+                    className={btnSecondary}
+                    onClick={() => void act(c.id, async () => { const s = await setDataLakeDir(dlDir.trim()); setDl(s); return s.custom_dir ? `已挂载本地目录：${s.dir}` : "已恢复自动探测目录。"; })}
+                  >
+                    挂载本地目录
+                  </button>
+                </div>
+                {dl.job.running && (
+                  <p role="status" className="text-accent">
+                    正在下载 {dl.job.current_file}（{dl.job.done_files}/{dl.job.total_files}，已传 {mb(dl.job.downloaded_bytes)}）…
+                  </p>
+                )}
+                {!dl.job.running && dl.job.error && <p className="text-warn">下载失败：{dl.job.error}</p>}
+                {!dl.job.running && !dl.job.error && dl.job.finished_at && (
+                  <p className="text-soft">
+                    上次完成：{dl.job.pack}（完成 {dl.job.done_files}/{dl.job.total_files}，跳过已存在 {dl.job.skipped_files} 个）
+                  </p>
+                )}
+              </div>
+            )}
             {c.can_move && (
               <div className="grid gap-2 sm:grid-cols-2">
                 <div className="flex gap-2">

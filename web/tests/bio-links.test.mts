@@ -30,6 +30,15 @@ test("linkArtifactsInMarkdown turns plain-text result filenames into clickable a
   assert.match(out, /\[summary\.csv\]\(artifact:\/\/summary\.csv\)/);
 });
 
+test("linkArtifactsInMarkdown turns exact backticked deliverable filenames into clickable links while preserving code", () => {
+  const input = "保存文件：`egfp_qpcr_design.txt` 与 `./work/egfp_qpcr_position_diagram.png`，忽略 `print(1)` 与 ```\negfp_qpcr_design.txt\n```。";
+  const out = linkArtifactsInMarkdown(input, ["egfp_qpcr_design.txt", "egfp_qpcr_position_diagram.png"]);
+  assert.match(out, /保存文件：\[egfp_qpcr_design\.txt\]\(artifact:\/\/egfp_qpcr_design\.txt\)/);
+  assert.match(out, /\[egfp_qpcr_position_diagram\.png\]\(artifact:\/\/egfp_qpcr_position_diagram\.png\)/);
+  assert.match(out, /忽略 `print\(1\)`/);
+  assert.match(out, /```\negfp_qpcr_design\.txt\n```/);
+});
+
 test("linkBioIds links multi-PDB Chinese lists and bold-wrapped UniProt IDs", () => {
   const input = "参考 **UniProt P04637** 与 PDB 1TUP、2OCJ、7DHZ、7B4E 结构。";
   const out = linkBioIds(input);

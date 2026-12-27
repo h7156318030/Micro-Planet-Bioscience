@@ -759,16 +759,18 @@ class Manager:
     def _artifacts(self, paths: list[str], task: Task | None = None, receipt: dict[str, Any] | None = None, produced: tuple[str, ...] = ()) -> list[dict[str, Any]]:
         from biomni_ui.store import versions
 
+        own = workdir.conversation_dir(task.conversation_id) if task is not None else None
+        roots = [own, *self.roots] if own is not None else self.roots
         out, seen = [], set()
         for p in paths:
-            real = files.resolve(p, self.roots)
+            real = files.resolve(p, roots)
             if real and real not in seen:
                 seen.add(real)
                 out.append({**files.describe(real), **({"produced": True} if p in produced else {})})  # written by a step, or only named in its text
-                if task is not None:  # keep this content as a version when it is new for the file (see versions.py)
+                if task is not None and own is not None:  # keep this content as a version when it is new for the file (see versions.py)
                     try:  # a file this step wrote is tied to the step's receipt; a file only named in its text is not
                         rid = str((receipt or {}).get("id") or "") if p in produced else ""
-                        versions.record(workdir.conversation_dir(task.conversation_id), real, task.id, receipt_id=rid)
+                        versions.record(own, real, task.id, receipt_id=rid)
                     except Exception:  # a version that cannot be kept must not hide the result
                         pass
         return out
@@ -779,7 +781,7 @@ class Manager:
 
         from biomni_ui.agent.events import extract_files
 
-
+        seen_artifact_paths: set[str] = set()
 
         def emit(ev: dict[str, Any]) -> None:
 
@@ -796,14 +798,37 @@ class Manager:
                 ev = {**ev, "files": given + [p for p in extract_files(ev["text"]) if p not in given and mine(p)]}
 
                 ev["artifacts"] = self._artifacts(ev["files"], task, ev.get("receipt"), tuple(given))
+                for art in ev["artifacts"]:
+                    seen_artifact_paths.add(str(art.get("path") or ""))
 
             if ev["type"] == "deliver":  # the files the task hands over as its result
                 ev = {**ev, "artifacts": self._artifacts(ev.get("files") or [], task, None, tuple(ev.get("files") or []))}
+                for art in ev["artifacts"]:
+                    seen_artifact_paths.add(str(art.get("path") or ""))
 
             if ev["type"] == "plan" and ev.get("file"):
                 ev = {**ev, "artifacts": self._artifacts([ev["file"]], task, None, (ev["file"],))}
 
             task.emit(ev)
+
+            # Fallback: if the final answer cites a real file saved in this conversation's folder
+            # that wasn't already registered by an observation/deliver event, emit a deliver event
+            # so it reliably appears in the right-hand Results panel and left-hand deliverable chips.
+            if ev["type"] == "answer" and ev.get("text"):
+                own = workdir.conversation_dir(task.conversation_id)
+                mentioned: list[str] = []
+                for p in extract_files(str(ev["text"])):
+                    real = files.resolve(p, [own]) if not Path(p).is_absolute() else files.resolve(p, [own, *self.roots])
+                    if real and files.is_inside(real, [own]) and str(real) not in seen_artifact_paths:
+                        mentioned.append(str(real))
+                        seen_artifact_paths.add(str(real))
+                if mentioned:
+                    deliver_ev = {
+                        "type": "deliver",
+                        "files": mentioned,
+                        "artifacts": self._artifacts(mentioned, task, None, tuple(mentioned)),
+                    }
+                    task.emit(deliver_ev)
 
             if ev["type"] == "observation":
                 from biomni_ui.store import capabilities

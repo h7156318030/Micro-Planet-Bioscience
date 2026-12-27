@@ -1359,6 +1359,49 @@ def import_component(cid: str, body: ComponentImportIn):
         raise HTTPException(status_code=400, detail=str(e)) from e
 
 
+class DataLakeDirIn(BaseModel):
+    dir: str = ""
+
+
+class DataLakeDownloadIn(BaseModel):
+    pack: str = "core"
+    force: bool = False
+    dir: str = ""
+
+
+@router.get("/api/data-lake/status")
+def data_lake_status():
+    """Status of the optional Biomni Data Lake directory, stratified packs, and active download job."""
+    from biomni_ui.store import data_lake
+
+    return data_lake.status()
+
+
+@router.post("/api/data-lake/dir")
+def data_lake_set_dir(body: DataLakeDirIn):
+    """Mount a local Biomni data_lake directory (or clear override when empty)."""
+    from biomni_ui.store import data_lake
+
+    try:
+        data_lake.set_dir(body.dir)
+        return data_lake.status()
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+
+
+@router.post("/api/data-lake/download")
+def data_lake_download(body: DataLakeDownloadIn):
+    """Download or incrementally update a stratified optional Biomni Data Lake pack from the official S3 bucket."""
+    from biomni_ui.store import data_lake
+
+    try:
+        return data_lake.start_download(body.pack, force=body.force, target_dir=body.dir)
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=409, detail=str(e)) from e
+
+
 @router.post("/api/voice/packs/install")
 def voice_pack_install():
     """Starts installing the offline speech recognition pack (a small library and a model of about 230 MB). Only the researcher's click calls it."""

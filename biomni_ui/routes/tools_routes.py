@@ -249,7 +249,7 @@ class Eval1StartIn(BaseModel):
     limit: int | None = Field(default=None, ge=1, le=433)
     instance_ids: list[int] = Field(default_factory=list, max_length=433)
     execution_mode: str = Field(default="direct", max_length=16)
-    concurrency: int = Field(default=3, ge=1, le=4)
+    concurrency: int = Field(default=3, ge=1, le=12)
     resume_run_id: str = Field(default="", max_length=40)
 
 
@@ -1462,7 +1462,7 @@ def start_eval1_api(body: Eval1StartIn):
             limit=body.limit,
             instance_ids=body.instance_ids or None,
             execution_mode=mode,
-            concurrency=min(body.concurrency or 3, 3) if mode == "agent" else (body.concurrency or 2),
+            concurrency=min(body.concurrency or 3, 12),
             model_label=model_label,
             eval_fn=_eval_one,
             resume_run_id=body.resume_run_id or None,

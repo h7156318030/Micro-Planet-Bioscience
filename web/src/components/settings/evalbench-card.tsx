@@ -34,6 +34,7 @@ export function EvalBenchCard() {
   const [eval1Runs, setEval1Runs] = useState<Eval1Run[]>([]);
   const [preset, setPreset] = useState<Preset>("quick10");
   const [execMode, setExecMode] = useState<"direct" | "agent">("direct");
+  const [concurrency, setConcurrency] = useState<number>(3);
   const [selectedCats, setSelectedCats] = useState<string[]>([]);
   const [maxPerCat, setMaxPerCat] = useState<number>(5);
   const [eval1Err, setEval1Err] = useState<string | null>(null);
@@ -134,7 +135,7 @@ export function EvalBenchCard() {
         categories: preset === "categories" ? selectedCats : undefined,
         max_per_category: preset === "categories" ? maxPerCat : undefined,
         execution_mode: execMode,
-        concurrency: execMode === "agent" ? 3 : 2,
+        concurrency,
       });
       setActiveRun(run);
       setEval1Runs((prev) => [run, ...prev.filter((x) => x.run_id !== run.run_id)]);
@@ -309,6 +310,29 @@ export function EvalBenchCard() {
             <span className="font-mono text-soft">
               已选 {estimatedCount} 题 · {execMode === "direct" ? "约低消耗" : "高消耗 / 真实工具能力"}
             </span>
+          </div>
+
+          {/* Optional batch concurrency selector */}
+          <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-line bg-paper px-3 py-2">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="text-soft">并发数（可选）：</span>
+              {[1, 2, 3, 4, 6, 8, 12].map((n) => (
+                <button
+                  key={n}
+                  type="button"
+                  disabled={anyRunning}
+                  onClick={() => setConcurrency(n)}
+                  className={`rounded-md border px-2 py-0.5 font-mono transition ${
+                    concurrency === n
+                      ? "border-accent bg-accent/15 text-accent font-medium"
+                      : "border-line text-soft hover:text-ink"
+                  }`}
+                >
+                  {n}
+                </button>
+              ))}
+            </div>
+            <span className="text-soft">默认 3；8 路可提速 ~2.5×，请按 API 限流选择</span>
           </div>
 
           {/* Per-category picker when preset === 'categories' */}

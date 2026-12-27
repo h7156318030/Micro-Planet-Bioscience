@@ -2,6 +2,18 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4] - 2026-12-27
+
+### Added
+- **Optional Biomni Data Lake Manager (`biomni_ui/store/data_lake.py`, `Settings → Optional Components`):** Stratified on-demand downloads from the official Biomni S3 bucket (`starter` ~16 MB, `core` ~276 MB recommended, `depmap` ~1.3 GB, `full` 76 files ~11 GB) with incremental skip, atomic `.part` writes, local directory mounting, and README guidance. Core tools fall back smoothly to zero-key online APIs when absent.
+- **High-Concurrency Biomni-Eval1 (`1/2/3/4/6/8/12`):** Optional concurrency selector in Settings (`evalbench-card.tsx`), raising the backend cap from `3/4` to `12`.
+- **Offline Local Bio Helpers (`mpb_sdk.py`):** Added `gwas_local`, `rank_causal_genes`, `gtrd_targets`, `disgenet`, `virus_host_ppi`, `mirdb_targets`, `depmap_scores`, `omim_local`, `identify_protein_sequence`, and full-ancestor IC-weighted HPO BMA scoring (`hp.obo`) for `hpo_match_genes` and `rare_disease_diagnose`.
+
+### Changed
+- **Fast Backup-Free Auto-Update (`updater.py`, `installer.nsi`):** Replaced slow synchronous `ui_data/` zip snapshots during updates with instant SQLite WAL checkpoints, force-closing all processes under the install directory, clean `cmd.exe /c` NSIS `/S /D=...` invocation with diagnostic logging, and switching NSIS compression from `/SOLID lzma` to fast `zlib`.
+- **Workspace UI & Artifact Delivery Polish (`runner.py`, `events.py`, `answer.tsx`, `steps.tsx`, `workspace-turn-list.tsx`):** Fixed conversation-dir artifact resolution (`.txt`/`.png` now appear in the right Results panel, backticked filenames render as clickable chips, inline PNGs display without broken-image fallbacks); merged duplicate execution pills into a single sleek disclosure row with real total runtime and static leading planet icon (only the top-right running badge pulses); replaced thumbs up/down with a compact leftmost `☆ 评分` action button; cleared stale deleted project IDs on `404`.
+- **Biomni-Eval1 P0 Tool Fixes:** Defaulted `digest_sequence` / `find_restriction_sites` to linear DNA and dropped verbose `explanation` headers; stripped dose/time noise and conference abstracts in `crispr_screen_search` and parsed BioGRID ORCS screens; added GWAS `rsids`/`p_str`, hyphen normalization, and unique-trait auto-fetch; expanded Windows Git Bash discovery (`D:\Program Files\Git\bin\bash.exe`).
+
 ## [v0.2.1] - 2026-12-26
 
 ### Added

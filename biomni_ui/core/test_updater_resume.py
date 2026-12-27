@@ -235,7 +235,8 @@ class TestUpdaterResumableDownload(unittest.TestCase):
             self.assertTrue(captured_scripts)
             script = captured_scripts[0]
             self.assertIn("Stop-Process -Force", script)
-            self.assertLess(script.index("Stop-Process"), script.index("Start-Process -FilePath $inst"))
+            self.assertLess(script.index("Stop-Process"), script.index("cmd.exe /c $cmdLine"))
+            self.assertIsNone(res["backup"])
 
 
 if __name__ == "__main__":

@@ -26,7 +26,7 @@ export function mediaOf(events: TaskRecord["events"]): Artifact[] {
   const seen = new Set<string>();
   const out: Artifact[] = [];
   for (const e of events) {
-    if (e.type !== "observation") continue;
+    if (e.type !== "observation" && e.type !== "deliver") continue;
     for (const a of ((e as { artifacts?: Artifact[] }).artifacts ?? [])) {
       if ((a.kind === "image" || a.kind === "video") && !isWorkingPicture(a) && !seen.has(a.path)) {
         seen.add(a.path);
@@ -37,12 +37,12 @@ export function mediaOf(events: TaskRecord["events"]): Artifact[] {
   return out;
 }
 
-/** All deliverable files produced in a task's observations (images, tables, PDFs, docs), deduplicated in order. */
+/** All deliverable files produced in a task's observations/deliver events (images, tables, PDFs, docs), deduplicated in order. */
 export function artifactsOf(events: TaskRecord["events"]): Artifact[] {
   const seen = new Set<string>();
   const out: Artifact[] = [];
   for (const e of events) {
-    if (e.type !== "observation") continue;
+    if (e.type !== "observation" && e.type !== "deliver") continue;
     for (const a of ((e as { artifacts?: Artifact[] }).artifacts ?? [])) {
       if (!isWorkingPicture(a) && !seen.has(a.path)) {
         seen.add(a.path);

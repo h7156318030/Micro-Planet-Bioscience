@@ -1,7 +1,7 @@
 "use client";
 
 import type { Dispatch, RefObject, SetStateAction } from "react";
-import { ActionIcon, CopyButton, EventView, ProcessGroup } from "@/components/conversation/events";
+import { ActionIcon, ActivityPhaseIcon, AssistantBadge, CopyButton, EventView, ProcessGroup } from "@/components/conversation/events";
 import { AskChoices } from "@/components/conversation/askchoices";
 import { FollowUps } from "@/components/conversation/followups";
 import { MissingPackBanner } from "@/components/conversation/missing-pack-banner";
@@ -15,13 +15,14 @@ import { applyWorldModel, extractWorldModel, type TaskRecord } from "@/lib/api";
 import { buildLedger } from "@/lib/citations";
 import { useI18n } from "@/lib/i18n";
 import { observationTexts } from "@/lib/trace";
-import { ratingOf, voteOf } from "@/lib/turn-view";
-import { artifactsOf, groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
+import { ratingOf, secondsOf, voteOf } from "@/lib/turn-view";
+import { artifactsOf, clock, groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
 
 interface WorkspaceTurnListProps {
   shownTurns: TaskRecord[];
   liveId: string | null;
   running: boolean;
+  elapsed: number;
   editing: { id: string; text: string } | null;
   setEditing: Dispatch<SetStateAction<{ id: string; text: string } | null>>;
   resendEdited: (taskId: string, text: string) => Promise<void>;
@@ -54,6 +55,7 @@ export function WorkspaceTurnList({
   shownTurns,
   liveId,
   running,
+  elapsed,
   editing,
   setEditing,
   resendEdited,
@@ -94,6 +96,9 @@ export function WorkspaceTurnList({
         const turnLedger = buildLedger(priorAndCurrentEvents);
         const turnSources = shownTurns.slice(0, ti + 1).flatMap((tItem) => observationTexts(tItem.events, tItem.prompt));
         const live = turn.id === liveId;
+        const turnSeconds = secondsOf(turn, live, elapsed);
+        const showProcessCount = turn.events.some((e) => e.type === "code" || e.type === "tool" || e.type === "reasoning" || e.type === "observation" || e.type === "subagent");
+        const hasStreamingAnswer = Boolean(liveDraft && !liveDraft.startsWith("<think>") && !(/<execute>/.test(liveDraft) && !liveDraft.includes("<solution>")));
         return (
           <div key={turn.id} id={`turn-${turn.id}`} className="space-y-5 pr-8" data-turn={turn.id}>
             <div className="group ml-auto w-fit max-w-[82%]">
@@ -196,12 +201,13 @@ export function WorkspaceTurnList({
                       callDetail={ev.type === "answer" ? callDetail(turn.events) : undefined}
                       media={ev.type === "answer" ? mediaOf(turn.events).filter((a) => roleOfPath.get(a.path) === "final") : undefined}
                       deliverables={ev.type === "answer" ? artifactsOf(turn.events).filter((a) => roleOfPath.get(a.path) === "final") : undefined}
+                      hideBadge={ev.type === "answer" ? showProcessCount : undefined}
                     />
                   </div>
                 ),
               );
               return g.process ? (
-                <ProcessGroup key={g.items[0].seq} items={g.items} live={live}>
+                <ProcessGroup key={g.items[0].seq} items={g.items} live={live} elapsedSeconds={turnSeconds}>
                   <StepCards items={g.items} turnId={turn.id} live={live} />
                 </ProcessGroup>
               ) : (
@@ -243,16 +249,24 @@ export function WorkspaceTurnList({
                 {t("Saved to your skills: {name}", { name: skillNote.slice(turn.id.length + 1) })}
               </p>
             )}
-            {live && liveDraft && <LiveDraft text={liveDraft} />}
-            {live && (checking || !liveDraft) && !(liveDraft && !liveDraft.startsWith("<think>") && !(/<execute>/.test(liveDraft) && !liveDraft.includes("<solution>"))) && (
-              <p role="status" aria-live="polite" className="flex items-center gap-2 text-xs text-soft">
-                <span className="pulse inline-block h-1.5 w-1.5 rounded-full bg-accent" />
-                {checking
-                  ? liveDraft
-                    ? t("Checking sources and revising the answer; the version above is the one before revision…")
-                    : t("Checking the sources and specific facts in the answer; the answer will be given after the check…")
-                  : t(STATE_LABEL[lastStatus] ?? "Working…")}
-              </p>
+            {live && liveDraft && (!showProcessCount || hasStreamingAnswer) && (
+              <LiveDraft text={liveDraft} elapsedSeconds={showProcessCount ? undefined : turnSeconds} />
+            )}
+            {live && (checking || (!showProcessCount && !liveDraft)) && !hasStreamingAnswer && (
+              <div className="flex items-center gap-2">
+                <AssistantBadge live />
+                <p role="status" aria-live="polite" className="inline-flex min-w-0 max-w-full items-center gap-2 rounded-lg border border-line/60 bg-panel/55 px-2.5 py-1 text-[13px] text-soft">
+                  <ActivityPhaseIcon phase="thinking" />
+                  <span className="mp-shimmer font-medium">
+                    {checking
+                      ? liveDraft
+                        ? t("Checking sources and revising the answer; the version above is the one before revision…")
+                        : t("Checking the sources and specific facts in the answer; the answer will be given after the check…")
+                      : t(STATE_LABEL[lastStatus] ?? "Working…")}
+                  </span>
+                  {turnSeconds > 0 && <span className="shrink-0 tabular-nums text-accent">· {clock(Math.max(0, Math.round(turnSeconds)))}</span>}
+                </p>
+              </div>
             )}
             {turn.status === "interrupted" && <p className="text-sm text-warn">{t("This task was interrupted when the service restarted.")}</p>}
             {isLast && !live && sugg && sugg.type === "suggestions" && sugg.items.length > 0 && (

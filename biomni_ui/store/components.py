@@ -56,13 +56,13 @@ def _entries() -> list[dict[str, Any]]:
     out.append({"id": "system-voices", "title": "Windows voices", "kind": "voice", "purpose": "Reads replies aloud with the voices Windows already has: nothing to download.",
                 "dir": None, "installed": True, "size_mb": 0, "install": "", "remove": "", "needs": "", "movable": False})
     try:
-        from biomni.config import default_config
+        from biomni_ui.store import data_lake as _dl
 
-        lake = Path(default_config.path).resolve() / "biomni_data" / "data_lake"  # relative to the folder the app runs in, as the agent reads it
+        lake = _dl.get_dir()
     except Exception:  # noqa: BLE001
-        lake = ROOT.parent / "data" / "biomni_data" / "data_lake"
-    out.append({"id": "data-lake", "title": "Data lake datasets", "kind": "data", "purpose": "The datasets the analysis tools use. Each one is downloaded the first time something needs it.",
-                "dir": lake, "installed": lake.is_dir() and any(lake.iterdir()), "size_mb": 0, "install": "", "remove": "", "needs": "", "movable": True})
+        lake = ROOT / "ui_data" / "data_lake"
+    out.append({"id": "data-lake", "title": "Data lake datasets", "kind": "data", "purpose": "Optional local Biomni datasets (gene_info, OMIM, HPO, MSigDB, DisGeNET, Virus-Host PPI, miRDB, DepMap). Core tools fall back to zero-key online APIs when not installed.",
+                "dir": lake, "installed": lake.is_dir() and any(lake.iterdir()), "size_mb": 276, "install": "", "remove": "", "needs": "", "movable": True})
     out.append({"id": "r-library", "title": "R packages", "kind": "software", "purpose": "The R packages the agent installs for Bioconductor, Seurat and survival analysis.",
                 "dir": ROOT / "ui_data" / "r_library", "installed": (ROOT / "ui_data" / "r_library").is_dir(), "size_mb": 0, "install": "", "remove": "", "needs": "the same R version on the other computer", "movable": True})
     out.append({"id": "browser-profile", "title": "Browser profile of the agent", "kind": "private", "purpose": "The sign-ins of the browser the agent works in. Private: never exported.",

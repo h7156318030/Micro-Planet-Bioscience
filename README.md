@@ -122,6 +122,14 @@ Requires **Python 3.12+** and **Node.js 20+**.
 
 ---
 
+### Optional Biomni Data Lake (Not Bundled)
+
+The installer stays lean and does **not** bundle the 9.5 GB Biomni data lake. Core tools automatically fall back to zero-key online APIs when no local files are present. For offline speed and higher benchmark accuracy (eliminating transient `rest.ensembl.org` 500s), open **Settings → Optional Components → Data lake datasets** to either:
+- **Download stratified packs** directly from the official Biomni release bucket: **Starter** (`~16 MB`: `gene_info`, `omim`, `hp.obo`), **Core** (`~276 MB`, recommended: adds DisGeNET, Virus-Host PPI, MSigDB/MouseMine, GWAS Catalog, miRDB), or **DepMap** (`~1.3 GB`).
+- **Mount an existing local directory** (e.g. from a Biomni-Lite install) or set `BIOMNI_DATA_LAKE_DIR`.
+
+---
+
 ## Documentation
 
 - **Guides:** [Product Guide](docs/GUIDE.md) · [Skill Catalogue](docs/SKILLS.md) · [Tool Catalogue](docs/TOOLS.md) · [Changelog](CHANGELOG.md)
@@ -145,5 +153,7 @@ Requires **Python 3.12+** and **Node.js 20+**.
 - **38 个高速缓存科研直连器 & 2026 生物基座模型枢纽**：本地 SQLite TTL 缓存与连接池加速常用生物医学数据库检索；内置轻量级 **2026 Bio-Model Hub**（统一接入 Boltz-2、AlphaFold 3 / Kinome、AlphaGenome、Evo 2、ESM3、TxGemma、Cell2Sentence），配合假设树推演（BFTS）与图表质量自动审查。
 - **活的知识库与双时态记忆**：一键只读发现桌面/文档/Zotero 中的本地科研目录，融合 FTS5 全文与向量混合检索（自动识别新旧冲突并覆盖过期事实），并严格隔离跨项目/跨会话上下文，绝不串台。
 - **开放科研导出、一键环境安装与无损自动更新**：支持导出 **Marimo (`.py`)**、**Typst**、**MolViewSpec (`.mvsj`)** 与 **W3C RO-Crate** 标准包；支持设置页**一键安装 R** 与主流生信命令行工具；自带 SHA-256 校验后台静默自动更新、升级前快照备份、180 天离线宽限期与目录保护，升级永不丢数据。
+
+> **可选 Biomni 数据湖（不打入安装包）：** 安装包保持轻量，未装数据湖时核心工具自动回退零密钥在线 API。如需毫秒级离线查询与更稳定评测表现，可在 **「设置 → 可选组件 → Data lake datasets」** 中一键下载分层包（精简验证包 `~16 MB` / 高频核心包 `~276 MB` / DepMap `~1.3 GB`），或直接挂载已有本地 `data_lake` 目录（也可设置环境变量 `BIOMNI_DATA_LAKE_DIR`）。
 
 > 下载最新桌面安装包与查看完整更新日志请前往 [**GitHub Releases**](https://github.com/h7156318030/Micro-Planet-Bioscience/releases/latest) 与 [**CHANGELOG.md**](CHANGELOG.md)。

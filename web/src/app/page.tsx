@@ -539,6 +539,7 @@ export default function Home() {
                     shownTurns={replayState.shownTurns}
                     liveId={tasks.liveId}
                     running={tasks.running}
+                    elapsed={tasks.elapsed}
                     editing={tasks.editing}
                     setEditing={tasks.setEditing}
                     resendEdited={tasks.resendEdited}

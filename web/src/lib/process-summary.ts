@@ -43,3 +43,28 @@ export function processSummary(items: AgentEvent[]): { steps: number; secs: numb
   }
   return { steps, secs, current };
 }
+
+export type ActivityPhase = "thinking" | "searching" | "plotting" | "executing" | "done";
+
+const PLOTTING_RE = /matplotlib|seaborn|plotly|plt\./i;
+const SEARCHING_RE = /pubmed|europepmc|web_search|exa_web_search|read_webpage|openalex|scholar|arxiv|gwas_|opentargets|chembl|uniprot|hpo_|monarch|cellosaurus|crispr_screen/i;
+
+/** Infer the live animated phase shown on the process pill (Google Gemini / Claude-style state icon). */
+export function inferActivityPhase(items: AgentEvent[], live: boolean): ActivityPhase {
+  if (!live) return "done";
+  for (let i = items.length - 1; i >= 0; i--) {
+    const e = items[i];
+    if (e.type === "observation") return "thinking";
+    if (e.type === "reasoning") return "thinking";
+    if (e.type === "code") {
+      if (PLOTTING_RE.test(e.code)) return "plotting";
+      if (SEARCHING_RE.test(e.code)) return "searching";
+      return "executing";
+    }
+    if (e.type === "tool") {
+      if (SEARCHING_RE.test(e.tool)) return "searching";
+      return "executing";
+    }
+  }
+  return "thinking";
+}

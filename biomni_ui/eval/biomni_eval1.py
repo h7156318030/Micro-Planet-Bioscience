@@ -459,7 +459,18 @@ def _prompt_for_mode(prompt: str, task_name: str, mode: str) -> str:
     }.get(ans_type, "End with <answer>...</answer>.")
     if mode == "direct":
         return f"{prompt}\n\n{fmt_hint}"
-    return f"{prompt}\n\nUse available biomedical databases/Python tools if helpful to verify your answer. {fmt_hint}"
+    nudge = ""
+    if task_name == "lab_bench_seqqa":
+        nudge = " For any sequence length, restriction digest, ORF, translation, complement, or primer question, always compute and verify in Python (`mpb.seq_digest` / `mpb.seq_orfs`, defaulting to linear unless circular/plasmid is stated) instead of guessing."
+    elif task_name == "lab_bench_dbqa":
+        nudge = " Check local datasets and database helpers in Python first (`mpb.data_lake_files()`, `mpb.msigdb_geneset`, `mpb.gtrd_targets`, `mpb.disgenet`, `mpb.virus_host_ppi`, `mpb.mirdb_targets`, `mpb.identify_protein_sequence` for protein-sequence ClinVar questions, `mpb.clinvar`) instead of guessing."
+    elif task_name in ("gwas_variant_prioritization", "gwas_causal_gene_gwas_catalog", "gwas_causal_gene_opentargets", "gwas_causal_gene_pharmaprojects"):
+        nudge = " For GWAS variant/causal-gene ranking, use `mpb.gwas_local(...)` / `mpb.rank_causal_genes(trait, candidate_genes)` (fast local GWAS Catalog + DisGeNET + OpenTargets) alongside `mpb.gwas_variant` / `mpb.open_targets` / `mpb.chembl`."
+    elif task_name == "screen_gene_retrieval":
+        nudge = " Cross-check real perturbation hits via `mpb.biogrid_orcs_screen(query, candidate_genes=[...])` and `mpb.depmap_scores(candidate_genes)` in addition to `mpb.crispr_screen_search`."
+    elif task_name == "crispr_delivery":
+        nudge = " Carefully verify delivery modality fit (primary cells vs organoids vs cell lines, in vivo liver vs eye/CNS, cargo size, transient vs permanent editing) before choosing."
+    return f"{prompt}\n\nUse available biomedical databases/Python tools if helpful to verify your answer.{nudge} {fmt_hint}"
 
 
 def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
@@ -537,7 +548,7 @@ def start_run(
         }
 
     mode = "agent" if str(meta.get("execution_mode") or execution_mode).lower() == "agent" else "direct"
-    workers = max(1, min(int(concurrency or 2), 4))
+    workers = max(1, min(int(concurrency or 2), 12))
     meta_path = out_dir / f"{run_id}.meta.json"
     jsonl_path = out_dir / f"{run_id}.jsonl"
     _write_json_atomic(meta_path, meta)

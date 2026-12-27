@@ -881,23 +881,42 @@ def _gwas_associations(args: dict[str, Any]) -> dict[str, Any]:
     def _fmt_assoc(a: dict[str, Any]) -> dict[str, Any]:
         mant = a.get("pvalue_mantissa")
         exp = a.get("pvalue_exponent")
+        p_str = f"{mant}e{exp}" if (mant is not None and exp is not None) else None
         pval = a.get("p_value")
-        if pval is None and mant is not None and exp is not None:
-            pval = f"{mant}e{exp}"
+        if pval is None and p_str is not None:
+            pval = p_str
+        rsids: list[str] = []
+        raw_rs = a.get("snp_effect_allele") or []
+        if isinstance(raw_rs, list):
+            for x in raw_rs:
+                sx = str(x)
+                for m_rs in _re.findall(r"\brs\d{2,15}\b", sx, _re.I):
+                    low = m_rs.lower()
+                    if low not in rsids:
+                        rsids.append(low)
+        if not rsids and a.get("rs_id"):
+            rsids.append(str(a["rs_id"]).lower())
         if compact:
-            return {
+            item: dict[str, Any] = {
                 "trait": (a.get("reported_trait") or [None])[0] if isinstance(a.get("reported_trait"), list) else a.get("reported_trait"),
                 "efo": [t.get("efo_trait") for t in (a.get("efo_traits") or []) if isinstance(t, dict) and t.get("efo_trait")][:3],
                 "genes": (a.get("mapped_genes") or [])[:4],
                 "p": pval,
                 "pmid": a.get("pubmed_id"),
             }
+            if p_str:
+                item["p_str"] = p_str
+            if rsids:
+                item["rsids"] = rsids[:6]
+            return item
         return {
             "association_id": a.get("association_id"),
             "reported_trait": a.get("reported_trait"),
             "efo_traits": [t.get("efo_trait") for t in (a.get("efo_traits") or []) if isinstance(t, dict) and t.get("efo_trait")],
             "mapped_genes": a.get("mapped_genes") or [],
             "p_value": pval,
+            "p_str": p_str,
+            "rsids": rsids,
             "beta": a.get("beta"),
             "risk_allele": a.get("snp_effect_allele") or [],
             "locations": a.get("locations") or [],
@@ -965,13 +984,31 @@ def _gwas_associations(args: dict[str, Any]) -> dict[str, Any]:
             )
         assocs = ((r.get("_embedded") or {}).get("associations")) or []
         total = (r.get("page") or {}).get("totalElements", len(assocs))
+        filtered = _filter_assocs(assocs)
+        cand_rs = args.get("candidate_rsids") or []
+        if isinstance(cand_rs, str):
+            cand_rs = _re.findall(r"\brs\d{2,15}\b", cand_rs, _re.I)
+        wanted_rs = {str(x).strip().lower() for x in cand_rs if str(x).strip()}
+        formatted = [_fmt_assoc(a) for a in filtered[: (50 if wanted_rs else 25)]]
+        if wanted_rs:
+            hits = [item for item in formatted if wanted_rs.intersection(item.get("rsids") or [])]
+            return {
+                "source": "gwas_catalog_v2",
+                "mode": "efo_id",
+                "query": q.upper(),
+                "total": total,
+                "fetched": len(assocs),
+                "count": len(hits),
+                "associations": hits,
+                "all_count": len(formatted),
+            }
         return {
             "source": "gwas_catalog_v2",
             "mode": "efo_id",
             "query": q.upper(),
             "total": total,
-            "count": len(assocs),
-            "associations": [_fmt_assoc(a) for a in assocs[:25]],
+            "count": len(formatted),
+            "associations": formatted,
         }
 
     # 3. Gene symbol lookup via v2 /associations?mapped_gene=...
@@ -997,15 +1034,15 @@ def _gwas_associations(args: dict[str, Any]) -> dict[str, Any]:
                 "associations": [_fmt_assoc(a) for a in filtered[:25]],
             }
 
-    # 4. Trait/phenotype search via v2 /efo-traits?efo_trait=... (auto-split slash alternatives)
+    # 4. Trait/phenotype search via v2 /efo-traits?efo_trait=... (auto-split slash alternatives + hyphen normalization)
     sub_queries = [s.strip() for s in _re.split(r"\s*/\s*", q) if s.strip()] or [q]
     seen_ids: set[str] = set()
     traits_out: list[dict[str, Any]] = []
-    for sq in sub_queries[:3]:
+    def _search_efo(term: str) -> None:
         with _EBI_GWAS_SEM:
             r = http_cache.fetch_json(
                 f"{base}/efo-traits",
-                params={"efo_trait": sq, "size": min(limit, 20)},
+                params={"efo_trait": term, "size": min(limit, 20)},
                 ttl_seconds=86400,
                 timeout_s=18.0,
             )
@@ -1014,13 +1051,29 @@ def _gwas_associations(args: dict[str, Any]) -> dict[str, Any]:
             if eid and eid not in seen_ids:
                 seen_ids.add(eid)
                 traits_out.append({"trait": t.get("efo_trait"), "efo_id": eid, "uri": t.get("uri")})
-    return {
+
+    for sq in sub_queries[:3]:
+        _search_efo(sq)
+        if not traits_out and "-" in sq:
+            _search_efo(_re.sub(r"-+", " ", sq).strip())
+    out_trait: dict[str, Any] = {
         "source": "gwas_catalog_v2",
         "mode": "trait",
         "query": q,
         "count": len(traits_out),
         "traits": traits_out[:limit],
     }
+    if len(traits_out) == 1:
+        eid = traits_out[0]["efo_id"]
+        try:
+            top_res = _gwas_associations({"query": eid, "limit": min(limit, 20), "compact": compact})
+            out_trait["top_associations"] = top_res.get("associations") or []
+            out_trait["total_associations"] = top_res.get("total")
+        except Exception:
+            pass
+    elif traits_out:
+        out_trait["hint"] = f"Call gwas_associations with an efo_id (e.g. '{traits_out[0]['efo_id']}') to fetch associations and rsids."
+    return out_trait
 
 
 def _cellosaurus_search(args: dict[str, Any]) -> dict[str, Any]:

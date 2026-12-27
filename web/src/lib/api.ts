@@ -2425,6 +2425,13 @@ export const runComponentAction = (method: string, url: string) => send<unknown>
 export const exportComponent = (id: string, folder: string) => send<{ path: string; size_bytes: number }>("POST", `/api/components/${id}/export`, { folder });
 export const importComponent = (id: string, path: string) => send<{ imported: number; path: string }>("POST", `/api/components/${id}/import`, { path });
 
+export type DataLakePack = { id: string; label: string; est_mb: number; files: string[]; installed_count: number; total_count: number; ready: boolean };
+export type DataLakeJob = { running: boolean; pack: string; target_dir: string; current_file: string; done_files: number; total_files: number; skipped_files: number; downloaded_bytes: number; error: string; finished_at: string };
+export type DataLakeStatus = { dir: string; custom_dir: string; exists: boolean; file_count: number; size_bytes: number; s3_base: string; packs: DataLakePack[]; job: DataLakeJob };
+export const getDataLakeStatus = () => get<DataLakeStatus>("/api/data-lake/status");
+export const setDataLakeDir = (dir: string) => send<DataLakeStatus>("POST", "/api/data-lake/dir", { dir });
+export const startDataLakeDownload = (pack: string, force = false, dir = "") => send<DataLakeStatus>("POST", "/api/data-lake/download", { pack, force, dir });
+
 /** Project-level Research World Model (biomni_ui/store/world_model.py). */
 export type WorldModelHypothesis = {
   id: string;

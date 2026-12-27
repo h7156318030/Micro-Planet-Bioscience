@@ -396,7 +396,7 @@ export function UpdateSection() {
               </p>
             </div>
             <button type="button" onClick={installAndRestart} disabled={!!busy} className={btnPrimary}>
-              {busy === "install-restart" ? t("Backing up & updating…") : t("Restart & update now")}
+              {busy === "install-restart" ? t("Updating & restarting…") : t("Restart & update now")}
             </button>
           </div>
         )}
