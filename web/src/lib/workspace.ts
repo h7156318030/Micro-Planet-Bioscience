@@ -52,6 +52,22 @@ export function artifactsOf(events: TaskRecord["events"]): Artifact[] {
   }
   return out;
 }
+
+/** Files attached by the user when sending a message, deduplicated in order. */
+export function attachmentsOf(events: TaskRecord["events"]): { name: string; path: string; kind?: string; size?: number }[] {
+  const seen = new Set<string>();
+  const out: { name: string; path: string; kind?: string; size?: number }[] = [];
+  for (const e of events) {
+    if (e.type !== "attachments") continue;
+    for (const f of ((e as { files?: { name: string; path: string; kind?: string; size?: number }[] }).files ?? [])) {
+      if (f?.path && !seen.has(f.path)) {
+        seen.add(f.path);
+        out.push(f);
+      }
+    }
+  }
+  return out;
+}
 export const PROCESS = new Set(["reasoning", "code", "observation", "notice", "tool", "subagent"]);
 
 /** Consecutive working steps are drawn together on a left rule; answers and reviews stand alone. */
@@ -67,7 +83,7 @@ export function groupEvents(events: TaskRecord["events"]) {
 }
 
 export const REVISE_PROMPT = "Work through the independent review above point by point: for each point, check the evidence again; where it holds, correct the answer, and where it does not, say why. Then give the full revised answer and list what changed.";
-export const HIDDEN = new Set(["status", "tools", "plan", "done", "suggestions", "feedback", "rating", "llm", "ask", "permission", "deliver"]);
+export const HIDDEN = new Set(["status", "tools", "plan", "done", "suggestions", "feedback", "rating", "llm", "ask", "permission", "deliver", "attachments"]);
 
 // Messages the app sends itself while it works (the size it gave a task, reminders to the model, a plan check that found nothing open): of no use to the reader. Records made before
 // they were marked are known by how they begin.

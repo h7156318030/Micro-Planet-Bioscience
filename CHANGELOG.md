@@ -2,6 +2,11 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4.3] - 2026-12-28
+
+### Fixed
+- **Clean File Attachments in Composer & Chat Bubbles (`use-workspace-tasks.ts`, `composer.tsx`, `conversations.py`, `workspace.ts`, `workspace-turn-list.tsx`):** Stopped inserting `@filename` text into the composer textarea when dragging/picking files (files show cleanly as cards above the box only), persisted attached file metadata as an `attachments` task event, and rendered clickable attachment cards inside sent user message bubbles.
+
 ## [v0.2.4.2] - 2026-12-28
 
 ### Fixed

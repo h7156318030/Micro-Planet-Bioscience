@@ -894,6 +894,15 @@ def create_task(body: NewTask):
         if made:
             srv.store.discard_empty_conversation(made)
         raise HTTPException(status_code=409, detail=str(e)) from e
+    # Persist attached file metadata on the task so sent user bubbles display clickable file cards.
+    attached_files = []
+    for m in mentions_in:
+        if m.get("kind") == "file" and m.get("id"):
+            real = srv.files.resolve(str(m["id"]), _allowed_roots(srv))
+            if real:
+                attached_files.append(srv.files.describe(real))
+    if attached_files:
+        task.emit({"type": "attachments", "files": attached_files})
     # What the task was given, for its Provenance (task_inputs.py): the picked files, data and sessions, and the project's files.
     from biomni_ui.store import task_inputs
 

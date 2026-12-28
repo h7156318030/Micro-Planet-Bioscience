@@ -270,7 +270,6 @@ export function Composer(props: ComposerProps) {
                   canSaveSkill={canSaveSkill}
                   onPickUploaded={(f) => {
                     setPicked((p) => (p.some((x) => x.kind === "file" && x.id === f.path) ? p : [...p, { kind: "file", id: f.path, label: f.name, hint: "" }]));
-                    setPrompt((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${f.name} `);
                     input.current?.focus();
                   }}
                 />

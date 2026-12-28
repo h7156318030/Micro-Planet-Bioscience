@@ -70,6 +70,7 @@ export type AgentEvent = Base &
     | { type: "subagent"; id: string; status: "running" | "done" | "failed"; task?: string; title?: string; steps?: number; seconds?: number; answer?: string }
     | { type: "steer"; text: string }
     | { type: "deliver"; files: string[]; artifacts?: Artifact[] } // the files the task hands over as its result
+    | { type: "attachments"; files: { name: string; path: string; kind?: string; size?: number }[] } // files attached by the user when submitting the prompt
     | { type: "error"; message: string }
     | { type: "cancelled" }
     | { type: "done" }

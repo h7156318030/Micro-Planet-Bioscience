@@ -222,7 +222,11 @@ export function useWorkspaceTasks({
         setPrompt("");
         setLiveDraft("");
         stick.current = true;
-        setTurns((prev) => [...prev, { id, prompt: text, created: Date.now() / 1000, status: "running", events: [] }]);
+        const attachedFiles = picked.filter((m) => m.kind === "file").map((m) => ({ name: m.label, path: m.id }));
+        const initialEvents = (attachedFiles.length
+          ? [{ seq: 0, ts: Date.now() / 1000, type: "attachments", files: attachedFiles }]
+          : []) as unknown as TaskRecord["events"];
+        setTurns((prev) => [...prev, { id, prompt: text, created: Date.now() / 1000, status: "running", events: initialEvents }]);
         attach(id, 0, false);
         refreshList();
         const style = styleRequest(runStyle, conversation_id, text);
@@ -377,7 +381,6 @@ export function useWorkspaceTasks({
         const up = await uploadFile(f, uploadScope);
         setUploads((u) => u.filter((x) => x.id !== id));
         setPicked((p) => (p.some((x) => x.kind === "file" && x.id === up.path) ? p : [...p, { kind: "file", id: up.path, label: up.name, hint: "" }]));
-        setPrompt((t) => `${t}${t && !t.endsWith(" ") ? " " : ""}@${up.name} `);
       } catch (e) {
         const error = e instanceof Error ? e.message : String(e);
         setUploads((u) => u.map((x) => (x.id === id ? { ...x, status: "failed", error } : x)));

@@ -11,12 +11,12 @@ import { SkillDraftDialog } from "@/components/conversation/skill-draft";
 import { SkillSuggestionBar } from "@/components/conversation/skill-suggestion-bar";
 import { LiveDraft, StepCards } from "@/components/conversation/steps";
 import { callDetail, callSummary } from "@/components/library/compute-panel";
-import { applyWorldModel, extractWorldModel, type TaskRecord } from "@/lib/api";
+import { applyWorldModel, extractWorldModel, fileUrl, type TaskRecord } from "@/lib/api";
 import { buildLedger } from "@/lib/citations";
 import { useI18n } from "@/lib/i18n";
 import { observationTexts } from "@/lib/trace";
 import { ratingOf, secondsOf, voteOf } from "@/lib/turn-view";
-import { artifactsOf, clock, groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
+import { artifactsOf, attachmentsOf, clock, groupEvents, HIDDEN, isReminder, mediaOf, REVISE_PROMPT, STATE_LABEL, type TaskMode } from "@/lib/workspace";
 
 interface WorkspaceTurnListProps {
   shownTurns: TaskRecord[];
@@ -127,8 +127,37 @@ export function WorkspaceTurnList({
                   </div>
                 </div>
               ) : (
-                <div data-prompt className="rounded-2xl rounded-tr-sm border border-line/70 bg-panel/55 px-4 py-2 text-[14.5px] font-medium leading-[1.65] text-ink whitespace-pre-wrap select-text">
-                  {turn.prompt}
+                <div className="space-y-1.5">
+                  {(() => {
+                    const attached = attachmentsOf(turn.events);
+                    if (!attached.length) return null;
+                    return (
+                      <div className="flex flex-wrap justify-end gap-1.5" aria-label={t("Attached files")}>
+                        {attached.map((f) => {
+                          const dot = f.name.lastIndexOf(".");
+                          const ext = dot > 0 && dot < f.name.length - 1 ? f.name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
+                          return (
+                            <a
+                              key={f.path}
+                              href={fileUrl(f.path)}
+                              target="_blank"
+                              rel="noreferrer"
+                              title={f.name}
+                              className="inline-flex max-w-[18rem] items-center gap-2 rounded-xl border border-line bg-card px-2.5 py-1.5 text-xs text-ink shadow-xs transition-colors hover:border-accent hover:text-accent"
+                            >
+                              <span className="grid h-6 min-w-[2rem] shrink-0 place-items-center rounded-md bg-accent-soft px-1 text-[9.5px] font-semibold text-accent">
+                                {ext}
+                              </span>
+                              <span className="truncate font-medium">{f.name}</span>
+                            </a>
+                          );
+                        })}
+                      </div>
+                    );
+                  })()}
+                  <div data-prompt className="rounded-2xl rounded-tr-sm border border-line/70 bg-panel/55 px-4 py-2 text-[14.5px] font-medium leading-[1.65] text-ink whitespace-pre-wrap select-text">
+                    {turn.prompt}
+                  </div>
                 </div>
               )}
               {editing?.id !== turn.id && (
