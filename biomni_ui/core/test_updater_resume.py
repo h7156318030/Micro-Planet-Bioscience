@@ -199,7 +199,7 @@ class TestUpdaterResumableDownload(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 updater.apply(staged, root=root, confirm=True)
 
-    def test_install_and_restart_stops_electron_before_nsis_on_windows(self) -> None:
+    def test_install_and_restart_opens_windows_installer_directly(self) -> None:
         from unittest import mock
 
         with tempfile.TemporaryDirectory() as td:
@@ -215,28 +215,19 @@ class TestUpdaterResumableDownload(unittest.TestCase):
             (root / "ui_updates" / "last_check.json").write_text(json.dumps({"available": True, "latest": "0.2.2", "installer_name": inst.name}), encoding="utf-8")
             (dl / f"{inst.name}.verified.json").write_text(json.dumps({"verified": True, "sha256": "0" * 64}), encoding="utf-8")
 
-            captured_scripts: list[str] = []
-
-            def fake_popen(cmd, **kw):
-                ps_path = Path(cmd[-1])
-                if ps_path.exists():
-                    captured_scripts.append(ps_path.read_text(encoding="utf-8"))
-                return mock.Mock()
-
             with updater._AUTO_LOCK:
                 updater._AUTO_STATE["phase"] = "idle"
                 updater._AUTO_STATE["installer_path"] = ""
             with mock.patch.object(updater.platform, "system", return_value="Windows"), \
-                 mock.patch.object(updater.subprocess, "Popen", side_effect=fake_popen), \
-                 mock.patch.object(updater.threading, "Thread", return_value=mock.Mock()):
+                 mock.patch.object(updater.os, "startfile", create=True) as mock_start, \
+                 mock.patch.object(updater.subprocess, "Popen") as mock_popen:
                 res = updater.install_and_restart(root=root, confirm=True)
-            self.assertEqual(res["mode"], "windows_silent_relaunch")
+            self.assertEqual(res["mode"], "windows_installer_opened")
             self.assertFalse((root / "ui_updates" / "pending.json").exists())
-            self.assertTrue(captured_scripts)
-            script = captured_scripts[0]
-            self.assertIn("Stop-Process -Force", script)
-            self.assertLess(script.index("Stop-Process"), script.index("cmd.exe /c $cmdLine"))
+            mock_start.assert_called_once_with(str(inst))
+            mock_popen.assert_not_called()
             self.assertIsNone(res["backup"])
+            self.assertEqual(updater._AUTO_STATE["phase"], "ready_to_install")
 
     def test_parallel_chunks_reassemble_exact_file_and_sha256(self) -> None:
         payload = (b"MicroPlanetBioscience-ParallelChunk-" * 5000) + b"TAIL"

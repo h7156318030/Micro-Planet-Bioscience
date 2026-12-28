@@ -83,6 +83,33 @@ class ArtifactResolveTests(unittest.TestCase):
             self.assertEqual(len(deliver_evs), 1)
             self.assertEqual([a["name"] for a in deliver_evs[0]["artifacts"]], ["egfp_qpcr_design.txt"])
 
+    def test_emit_step_answer_fallback_skips_plan_and_working_folder(self) -> None:
+        with tempfile.TemporaryDirectory() as td:
+            tmp_path = Path(td)
+            conv_dir = tmp_path / "conv_skip"
+            (conv_dir / "work").mkdir(parents=True)
+            (conv_dir / "plan.md").write_text("# Plan", encoding="utf-8")
+            (conv_dir / "work" / "tmp.csv").write_text("a,b\n1,2\n", encoding="utf-8")
+            real_out = conv_dir / "final.csv"
+            real_out.write_text("a,b\n1,2\n", encoding="utf-8")
+            unrelated = tmp_path / "unrelated_root"
+            unrelated.mkdir()
+
+            mgr = Manager.__new__(Manager)
+            mgr.roots = [unrelated]
+            task = Task(prompt="test", conversation_id="conv_skip")
+
+            with (
+                patch("biomni_ui.agent.runner.workdir.conversation_dir", return_value=conv_dir),
+                patch("biomni_ui.agent.runner.workdir.add_event"),
+            ):
+                emit = mgr._emit_step(task)
+                emit({"type": "answer", "text": "见 `plan.md`、`work/tmp.csv` 和 `final.csv`。"})
+
+            deliver_evs = [e for e in task.events if e.get("type") == "deliver"]
+            self.assertEqual(len(deliver_evs), 1)
+            self.assertEqual([a["name"] for a in deliver_evs[0]["artifacts"]], ["final.csv"])
+
 
 if __name__ == "__main__":
     unittest.main()

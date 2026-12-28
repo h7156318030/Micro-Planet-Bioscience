@@ -203,7 +203,7 @@ export function useWorkspaceTasks({
       setDraft(null);
       setSending(text);
       try {
-        const used = picked.filter((m) => text.includes(`@${m.label}`)).map((m) => ({ kind: m.kind, id: m.id }));
+        const used = picked.filter((m) => m.kind === "file" || text.includes(`@${m.label}`)).map((m) => ({ kind: m.kind, id: m.id }));
         const { id, conversation_id } = await createTask(
           text,
           activeId,

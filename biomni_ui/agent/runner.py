@@ -815,13 +815,19 @@ class Manager:
             # that wasn't already registered by an observation/deliver event, emit a deliver event
             # so it reliably appears in the right-hand Results panel and left-hand deliverable chips.
             if ev["type"] == "answer" and ev.get("text"):
+                from biomni_ui.agent import auto_deliver
+
                 own = workdir.conversation_dir(task.conversation_id)
                 mentioned: list[str] = []
                 for p in extract_files(str(ev["text"])):
                     real = files.resolve(p, [own]) if not Path(p).is_absolute() else files.resolve(p, [own, *self.roots])
-                    if real and files.is_inside(real, [own]) and str(real) not in seen_artifact_paths:
-                        mentioned.append(str(real))
-                        seen_artifact_paths.add(str(real))
+                    if not real or not files.is_inside(real, [own]) or str(real) in seen_artifact_paths:
+                        continue
+                    rel_str = str(real.relative_to(own.resolve()))
+                    if auto_deliver.PLAN_DOCUMENT.match(real.name) or auto_deliver.WORKING_FOLDER.search(rel_str):
+                        continue
+                    mentioned.append(str(real))
+                    seen_artifact_paths.add(str(real))
                 if mentioned:
                     deliver_ev = {
                         "type": "deliver",

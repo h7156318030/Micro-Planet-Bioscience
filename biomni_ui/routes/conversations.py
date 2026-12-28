@@ -47,6 +47,21 @@ def _upload_dir(scope: str | None = None) -> Path:
     return d
 
 
+def _allowed_roots(srv) -> list[Path]:
+    """Roots allowed when serving, opening, or citing user files: workspace roots, uploads dir, and conversation results dir."""
+    out: list[Path] = []
+    seen: set[Path] = set()
+    for r in [*srv.manager.roots, srv._upload_dir(), srv.workdir.results_base()]:
+        try:
+            rp = Path(r).resolve()
+        except OSError:
+            rp = Path(r)
+        if rp not in seen:
+            seen.add(rp)
+            out.append(Path(r))
+    return out
+
+
 def _upload_rows(folder: Path, scope: str) -> list[dict]:
     srv = _srv()
     rows = []
@@ -850,7 +865,7 @@ def create_task(body: NewTask):
             skills=srv.skills,
             tool_names={t.get("name", "") for t in _agent_tools(agent)},
             data_names=set(getattr(agent, "data_lake_dict", {}) or {}),
-            roots=srv.manager.roots,
+            roots=_allowed_roots(srv),
         )
         extra = "\n\n".join(x for x in (extra, picked) if x)
     prefs = srv.prefs_store.load()
@@ -1236,10 +1251,10 @@ def get_file_as_pdf(p: str = Query(...)):
 @router.get("/api/files")
 def get_file(p: str = Query(...), download: bool = False):
     srv = _srv()
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
-    headers = {"Content-Security-Policy": "sandbox"} if real.suffix.lower() == ".html" else {}
+    headers = {"Content-Security-Policy": "sandbox"} if real.suffix.lower() in (".html", ".htm") else {}
     return FileResponse(real, headers=headers, filename=real.name if download else None)
 
 
@@ -1249,7 +1264,7 @@ def chem_page(p: str = Query(...), offset: int = Query(0, ge=0), limit: int = Qu
     srv = _srv()
     from biomni_ui.results import chem_view
 
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None or real.suffix.lower() not in chem_view.SUFFIXES:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     try:
@@ -1283,7 +1298,7 @@ def open_on_this_machine(body: OpenIn, request: Request):
     srv = _srv()
     if not request.client or request.client.host not in ("127.0.0.1", "::1", "localhost"):
         raise HTTPException(status_code=403, detail="Files can only be opened on the computer running this app")
-    real = srv.files.resolve(body.path, srv.manager.roots)
+    real = srv.files.resolve(body.path, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     try:

@@ -961,7 +961,7 @@ export const updateResumeDownload = () =>
 export const updateCancelDownload = () =>
   send<{ ok: boolean; auto: AutoUpdateState }>("POST", "/api/update/cancel-download");
 export const updateInstallAndRestart = () =>
-  send<{ ok: boolean; mode: string; installer: string; backup: { name: string } }>("POST", "/api/update/install-and-restart", { confirm: true });
+  send<{ ok: boolean; mode: string; installer: string; backup: { name: string } | null }>("POST", "/api/update/install-and-restart", { confirm: true });
 export const restartApp = () => send<{ ok: boolean; mode: string }>("POST", "/api/app/restart");
 export const updateCheck = () => send<UpdateInfo>("POST", "/api/update/check");
 export const updateDownload = () => send<{ version: string; staged: string; downloaded: { verified: boolean; bytes: number } }>("POST", "/api/update/download");

@@ -24,13 +24,24 @@ class AppDataGuard(unittest.TestCase):
             root = Path(d).resolve()
             app_data = root / "ui_data"
             (app_data / "computer_shots").mkdir(parents=True)
+            (app_data / "uploads" / "conv1").mkdir(parents=True)
+            (app_data / "results" / "conv1").mkdir(parents=True)
+            (app_data / "secrets").mkdir(parents=True)
             (root / "table.csv").write_text("a,b\n1,2\n", encoding="utf-8")
             (app_data / "prefs.json").write_text("{}", encoding="utf-8")
+            (app_data / "secrets" / "key.txt").write_text("secret", encoding="utf-8")
             (app_data / "computer_shots" / "screen-1.png").write_bytes(b"png")
+            (app_data / "uploads" / "conv1" / "script.py").write_text("print(1)\n", encoding="utf-8")
+            (app_data / "uploads" / "conv1" / "variants.vcf").write_text("##fileformat=VCFv4.2\n", encoding="utf-8")
+            (app_data / "results" / "conv1" / "out.csv").write_text("x\n1\n", encoding="utf-8")
             with mock.patch.object(files, "APP_DATA", app_data):
                 self.assertIsNotNone(files.resolve("table.csv", [root]))
                 self.assertIsNotNone(files.resolve("ui_data/computer_shots/screen-1.png", [root]))
+                self.assertIsNotNone(files.resolve("ui_data/uploads/conv1/script.py", [root]))
+                self.assertIsNotNone(files.resolve("ui_data/uploads/conv1/variants.vcf", [root]))
+                self.assertIsNotNone(files.resolve("ui_data/results/conv1/out.csv", [root]))
                 self.assertIsNone(files.resolve("ui_data/prefs.json", [root]))
+                self.assertIsNone(files.resolve("ui_data/secrets/key.txt", [root]))
 
 
 if __name__ == "__main__":

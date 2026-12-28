@@ -7,8 +7,8 @@ export type ArtifactRole = "final" | "intermediate";
 
 /** Folders a run keeps its working files in. A file here is working material even when the answer names it. */
 const WORKING_FOLDER = /(^|[\\/])(work|execution_trace|checkpoints?|\.ipynb_checkpoints|__pycache__|node_modules|\.cache|cache|tmp|temp|scratch|pubmed_search_ids|jobs|intermediate|intermediates|raw|assets|sources|renders?|previews?|downloads)[\\/]/i;
-/** Files people hand on: documents, slides, sheets, pictures, video, audio, a rendered page. */
-const DELIVERABLE = /\.(docx?|pptx?|xlsx?|pdf|html?|png|jpe?g|gif|svg|webp|mp4|webm|mov|mp3|wav|zip|7z)$/i;
+/** Files people hand on: documents, slides, sheets, tables, pictures, video, audio, a rendered page. */
+const DELIVERABLE = /\.(docx?|pptx?|xlsx?|csv|tsv|pdf|html?|png|jpe?g|gif|svg|webp|mp4|webm|mov|mp3|wav|zip|7z)$/i;
 /** A text file that is a report, whatever it is named in the answer. */
 const REPORT_NAME = /(report|summary|brief|readme|报告|总结|摘要|综述|简报)/i;
 const MARKDOWN = /\.(md|markdown)$/i;

@@ -159,12 +159,14 @@ export function Composer(props: ComposerProps) {
               onDragOver={(e) => {
                 if (e.dataTransfer.types.includes("Files")) {
                   e.preventDefault();
+                  e.stopPropagation();
                   setDropping(true);
                 }
               }}
               onDragLeave={() => setDropping(false)}
               onDrop={(e) => {
                 e.preventDefault();
+                e.stopPropagation();
                 setDropping(false);
                 attachFiles(e.dataTransfer.files);
               }}

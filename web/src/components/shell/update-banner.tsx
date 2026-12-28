@@ -34,7 +34,7 @@ export function UpdateBanner() {
   if (st.phase !== "ready_to_install" && st.phase !== "downloading" && st.phase !== "paused") return null;
 
   const onInstall = async () => {
-    if (!window.confirm(t("Install Micro-Planet Bioscience v{version} and restart now? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.latest }))) {
+    if (!window.confirm(t("Open the downloaded Micro-Planet Bioscience v{version} installer? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.latest }))) {
       return;
     }
     setInstalling(true);
@@ -43,6 +43,7 @@ export function UpdateBanner() {
       await updateInstallAndRestart();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
+    } finally {
       setInstalling(false);
     }
   };
@@ -114,7 +115,7 @@ export function UpdateBanner() {
           disabled={installing}
           className="rounded-md bg-accent px-2.5 py-1 text-xs font-medium text-on-accent hover:opacity-90 disabled:opacity-50"
         >
-          {installing ? t("Updating & restarting…") : t("Restart & update now")}
+          {installing ? t("Opening installer…") : t("Open installer to update")}
         </button>
         <button
           type="button"

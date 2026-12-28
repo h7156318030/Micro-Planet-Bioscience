@@ -20,3 +20,8 @@ test("a named file in a working folder stays working material", () => {
   const dl = { name: "paper.pdf", path: "C:/r/c1/downloads/paper.pdf" };
   assert.equal(artifactRole(dl, true, true), "intermediate");
 });
+
+test("csv and tsv outputs are final deliverables when no specific files are named", () => {
+  assert.equal(artifactRole({ name: "results.csv", path: "C:/r/c1/results.csv" }, false, false), "final");
+  assert.equal(artifactRole({ name: "matrix.tsv", path: "C:/r/c1/matrix.tsv" }, false, false), "final");
+});

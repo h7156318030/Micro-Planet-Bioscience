@@ -2,6 +2,13 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4.2] - 2026-12-28
+
+### Fixed
+- **Non-image File Upload, Attachment & Preview (`files.py`, `conversations.py`, `use-workspace-tasks.ts`, `composer.tsx`, `attachment-cards.tsx`):** Allowed `ui_data/uploads/` and `ui_data/results/` in `files.is_app_data()` while keeping secrets/settings/DB blocked; expanded allowed source, office, and bioinformatics extensions (`.py`, `.r`, `.sh`, `.yaml`, `.yml`, `.toml`, `.xml`, `.sql`, `.log`, `.vcf`, `.gff`, `.gff3`, `.gtf`, `.sam`, `.bam`, `.gb`, `.gbk`, `.ab1`, `.doc`, `.ppt`, `.rtf`, `.odt`, `.ods`, `.htm`, `.bmp`, `.tif`, `.tiff`, `.npy`, `.npz`, `.h5`, `.hdf5`, `.rds`, `.mtx`, `.tar`, `.bz2`, `.xz`); added `_allowed_roots()` for `/api/files`, `/api/files/chem`, `/api/open`, and prompt mention injection; stopped drag/drop bubbling out of the composer; always included attached file mentions on submit; made attached file cards clickable to open directly.
+- **Windows Updater Launches Installer Directly (`updater.py`, `update-section.tsx`, `update-banner.tsx`):** Replaced the hidden PowerShell silent `/S /D=...` script with opening the downloaded `.exe` installer GUI directly via `os.startfile()` (with detached `Popen` fallback), preventing silent stalls, resetting state to `ready_to_install`, guarding null backup metadata, and updating UI labels.
+- **Task Artifact Recognition & Classification (`artifact-groups.ts`, `artifact-role.ts`, `runner.py`):** Merged all `deliver` events per turn so fallback deliveries never demote earlier results to working files; classified `.csv` and `.tsv` tables as final deliverables when no specific filenames are named; skipped `plan.md` and working folders in the answer fallback `deliver` emitter.
+
 ## [v0.2.4.1] - 2026-12-27
 
 ### Added

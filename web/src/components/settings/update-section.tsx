@@ -152,11 +152,14 @@ export function UpdateSection() {
     void run("install-restart", async () => {
       const ver = st?.auto?.latest || info?.latest || "";
       const r = await updateInstallAndRestart();
+      const backupNote = r.backup?.name ? ` (${r.backup.name})` : "";
       setMsg({
         ok: true,
         text: r.mode === "macos_dmg_opened"
-          ? t("Pre-upgrade backup saved ({name}). The macOS disk image has been opened — drag Micro-Planet Bioscience to Applications.", { name: r.backup.name })
-          : t("Pre-upgrade backup saved ({name}). Installing v{version} silently and restarting…", { name: r.backup.name, version: ver }),
+          ? t("The macOS disk image has been opened{backup} — drag Micro-Planet Bioscience to Applications.", { backup: backupNote })
+          : r.mode === "windows_installer_opened"
+            ? t("The v{version} installer has been opened{backup}. Follow the installer wizard to finish updating.", { version: ver, backup: backupNote })
+            : t("Installing v{version}{backup} and restarting…", { version: ver, backup: backupNote }),
       });
     });
   };
@@ -261,7 +264,7 @@ export function UpdateSection() {
         <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/50 bg-accent-soft/60 p-3.5 text-sm text-ink shadow-xs">
           <p className="min-w-0 flex-1">
             {pendingAction === "install-restart"
-              ? t("Install Micro-Planet Bioscience v{version} and restart now? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.auto?.latest || info?.latest || "" })
+              ? t("Open the downloaded Micro-Planet Bioscience v{version} installer? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.auto?.latest || info?.latest || "" })
               : pendingAction === "apply"
                 ? t("Replace the program with version {version}? Your settings, keys, memory, results and conversations are kept. The old program is kept so you can roll back.", { version: info?.latest ?? "" })
                 : pendingAction === "restart"
@@ -396,7 +399,7 @@ export function UpdateSection() {
               </p>
             </div>
             <button type="button" onClick={installAndRestart} disabled={!!busy} className={btnPrimary}>
-              {busy === "install-restart" ? t("Updating & restarting…") : t("Restart & update now")}
+              {busy === "install-restart" ? t("Opening installer…") : t("Open installer to update")}
             </button>
           </div>
         )}

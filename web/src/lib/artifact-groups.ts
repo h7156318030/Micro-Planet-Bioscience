@@ -36,9 +36,10 @@ export function artifactGroups(turns: Pick<TaskRecord, "id" | "prompt" | "create
   const files = new Map<string, Artifact>();
   for (const t of turns) {
     const answer = t.events.filter((e) => e.type === "answer").map((e) => String((e as { text?: string }).text ?? "")).join("\n");
-    // what the task handed over as its result (its last hand-over counts); null when it never said
-    const handOver = [...t.events].reverse().find((e) => e.type === "deliver") as { artifacts?: Artifact[] } | undefined;
-    const handed = handOver ? new Set((handOver.artifacts ?? []).map((a) => a.path)) : null;
+    // what the task handed over as its result (merge all deliver events so fallback deliveries never demote earlier results); null when it never said
+    const deliverEvents = t.events.filter((e) => e.type === "deliver") as { artifacts?: Artifact[] }[];
+    const handedPaths = deliverEvents.flatMap((e) => (e.artifacts ?? []).map((a) => a.path));
+    const handed = handedPaths.length > 0 ? new Set(handedPaths) : null;
     if (handed) said_.add(t.id);
     const made = eventFiles(t.events, keep);
     const named = namesAny(answer, made);

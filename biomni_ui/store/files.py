@@ -6,9 +6,17 @@ from pathlib import Path
 
 ALLOWED_EXT = {
     ".png": "image", ".jpg": "image", ".jpeg": "image", ".gif": "image", ".webp": "image", ".svg": "image",
-    ".pdf": "pdf", ".csv": "table", ".tsv": "table", ".html": "html", ".txt": "text", ".json": "text",
-    ".xlsx": "table", ".xls": "table", ".parquet": "table", ".md": "text", ".fasta": "text", ".fa": "text",
-    ".fastq": "text", ".gz": "text", ".zip": "text", ".h5ad": "text", ".docx": "text", ".pptx": "text", ".ics": "text",
+    ".bmp": "image", ".tif": "image", ".tiff": "image",
+    ".pdf": "pdf", ".csv": "table", ".tsv": "table", ".html": "html", ".htm": "html",
+    ".txt": "text", ".json": "text", ".yaml": "text", ".yml": "text", ".toml": "text", ".xml": "text",
+    ".sql": "text", ".log": "text", ".py": "text", ".r": "text", ".sh": "text",
+    ".xlsx": "table", ".xls": "table", ".ods": "table", ".parquet": "table",
+    ".md": "text", ".fasta": "text", ".fa": "text", ".fastq": "text", ".vcf": "text",
+    ".gff": "text", ".gff3": "text", ".gtf": "text", ".sam": "text", ".bam": "text",
+    ".gb": "text", ".gbk": "text", ".ab1": "text",
+    ".gz": "text", ".zip": "text", ".tar": "text", ".bz2": "text", ".xz": "text",
+    ".h5ad": "text", ".h5": "text", ".hdf5": "text", ".npy": "text", ".npz": "text", ".rds": "text", ".mtx": "text",
+    ".doc": "text", ".docx": "text", ".ppt": "text", ".pptx": "text", ".rtf": "text", ".odt": "text", ".ics": "text",
     ".mp4": "video", ".webm": "video", ".mov": "video",
     ".srt": "text", ".wav": "video",  # subtitles of a make_video result (text); its narration track, played by the video player
     # scientific formats with their own viewers in the Results panel (notebook, alignment, structure, track, 2D molecules); they
@@ -22,15 +30,16 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
 APP_DATA = Path(__file__).resolve().parent.parent.parent / "ui_data"  # the app's own files: keys, login, settings, the database
 WORKING_PICTURES = ("computer_shots", "browser_shots")  # the screenshots the agent took; kept in ui_data, shown in the step that took them
+USER_DATA_DIRS = (*WORKING_PICTURES, "uploads", "results")  # user uploads and conversation results kept under ui_data are allowed
 
 
 def is_app_data(path: Path) -> bool:
-    """True for the app's own files (keys, login, settings, the database). They are never served as results; the agent's screenshots are the one exception."""
+    """True for the app's own files (keys, login, settings, the database). They are never served as results; screenshots, uploads and results are allowed."""
     try:
         rel = path.resolve().relative_to(APP_DATA.resolve())
     except ValueError:
         return False
-    return not (rel.parts and rel.parts[0] in WORKING_PICTURES)
+    return not (rel.parts and rel.parts[0] in USER_DATA_DIRS)
 
 
 def resolve(candidate: str, roots: list[Path]) -> Path | None:

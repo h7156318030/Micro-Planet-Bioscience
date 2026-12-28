@@ -85,13 +85,21 @@ export function AttachmentCards({
       ))}
       {files.map((m) => (
         <li key={`${m.kind}:${m.id}`} className={card}>
-          <Thumb src={fileUrl(m.id)} name={m.label} tone="bg-accent-soft text-accent" />
-          <span className="min-w-0">
-            <span className="block max-w-[14rem] truncate text-sm" title={m.label}>
-              {m.label}
+          <a
+            href={fileUrl(m.id)}
+            target="_blank"
+            rel="noreferrer"
+            title={m.label}
+            className="flex min-w-0 flex-1 items-center gap-2.5 hover:opacity-85"
+          >
+            <Thumb src={fileUrl(m.id)} name={m.label} tone="bg-accent-soft text-accent" />
+            <span className="min-w-0">
+              <span className="block max-w-[14rem] truncate text-sm text-ink underline-offset-2 hover:underline">
+                {m.label}
+              </span>
+              <span className="block text-xs text-soft">{t("In your files")}</span>
             </span>
-            <span className="block text-xs text-soft">{t("In your files")}</span>
-          </span>
+          </a>
           <button type="button" onClick={() => onRemove(m)} title={t("Remove")} aria-label={t("Remove")} className={removeClass}>
             ✕
           </button>

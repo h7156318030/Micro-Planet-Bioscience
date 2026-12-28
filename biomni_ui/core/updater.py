@@ -1126,50 +1126,22 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
 
     sys_name = platform.system().lower()
     if sys_name.startswith("win") and installer_path.suffix.lower() == ".exe":
-        # Detect installed app executable and target directory (supports custom drives like G:\Micro-Planet-Bioscience)
-        app_exe = root.parent / "Micro-Planet-Bioscience.exe"
-        if not app_exe.is_file():
-            app_exe = Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Micro-Planet-Bioscience" / "Micro-Planet-Bioscience.exe"
-        install_dir = app_exe.parent
-        helper = Path(tempfile.gettempdir()) / f"mpb_auto_upgrade_{int(time.time())}.ps1"
-        ps_script = (
-            "$log = Join-Path $env:TEMP 'mpb_auto_upgrade.log'\n"
-            "function Log($m) { Add-Content -LiteralPath $log -Value ('[' + (Get-Date -Format 'HH:mm:ss') + '] ' + $m) -ErrorAction SilentlyContinue }\n"
-            "Log 'starting upgrade'\n"
-            "Start-Sleep -Milliseconds 900\n"
-            f"$inst = '{str(installer_path).replace(chr(39), chr(39)*2)}'\n"
-            f"$exe  = '{str(app_exe).replace(chr(39), chr(39)*2)}'\n"
-            f"$dir  = '{str(install_dir).replace(chr(39), chr(39)*2)}'\n"
-            "Log \"closing processes under $dir\"\n"
-            "Get-Process | Where-Object { $_.Id -ne $PID -and $_.Path -and $_.Path.StartsWith($dir + '\\', 'OrdinalIgnoreCase') } | Stop-Process -Force -ErrorAction SilentlyContinue\n"
-            "Get-Process -Name 'Micro-Planet-Bioscience' -ErrorAction SilentlyContinue | Stop-Process -Force -ErrorAction SilentlyContinue\n"
-            "Start-Sleep -Milliseconds 900\n"
-            "Log \"running installer $inst /S /D=$dir\"\n"
-            "$cmdLine = '\"' + $inst + '\" /S /D=' + $dir\n"
-            "cmd.exe /c $cmdLine\n"
-            "$code = $LASTEXITCODE\n"
-            "Log \"installer exit code: $code\"\n"
-            "if ($code -eq 0 -and (Test-Path $exe)) {\n"
-            "    Start-Sleep -Milliseconds 600\n"
-            "    Log \"relaunching $exe\"\n"
-            "    Start-Process -FilePath $exe\n"
-            "}\n"
-            "Remove-Item -LiteralPath $MyInvocation.MyCommand.Path -Force -ErrorAction SilentlyContinue\n"
-        )
-        helper.write_text(ps_script, encoding="utf-8")
-        subprocess.Popen(
-            ["powershell.exe", "-NoProfile", "-ExecutionPolicy", "Bypass", "-WindowStyle", "Hidden", "-File", str(helper)],
-            creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
-        )
-        # Exit current backend cleanly after HTTP response is flushed
-        def _exit_soon() -> None:
-            time.sleep(0.8)
-            os._exit(0)
-        threading.Thread(target=_exit_soon, daemon=True).start()
-        return {"ok": True, "mode": "windows_silent_relaunch", "installer": str(installer_path), "backup": snap}
+        # Open the downloaded NSIS installer GUI directly so the user gets full visual progress and clean app hand-off.
+        try:
+            os.startfile(str(installer_path))  # type: ignore[attr-defined]
+        except (AttributeError, OSError):
+            subprocess.Popen(
+                [str(installer_path)],
+                creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
+            )
+        with _AUTO_LOCK:
+            _AUTO_STATE["phase"] = "ready_to_install"
+        return {"ok": True, "mode": "windows_installer_opened", "installer": str(installer_path), "backup": snap}
 
     if ("darwin" in sys_name or "mac" in sys_name) and installer_path.suffix.lower() == ".dmg":
         subprocess.Popen(["open", str(installer_path)])
+        with _AUTO_LOCK:
+            _AUTO_STATE["phase"] = "ready_to_install"
         return {"ok": True, "mode": "macos_dmg_opened", "installer": str(installer_path), "backup": snap}
 
     raise ValueError(f"Unsupported installer format for {platform.system()}: {installer_path.name}")

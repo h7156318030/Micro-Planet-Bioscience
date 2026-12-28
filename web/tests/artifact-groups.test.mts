@@ -33,3 +33,19 @@ test("the title is the first non-empty line of the prompt, shortened", () => {
   assert.equal(groupTitle("x".repeat(100), 10), "xxxxxxxxx…");
   assert.equal(groupTitle(""), "");
 });
+
+test("multiple deliver events are merged so fallback deliver does not demote earlier results", () => {
+  const groups = artifactGroups([
+    {
+      id: "t1",
+      prompt: "Analyze data",
+      created: 10,
+      events: [
+        { seq: 1, ts: 10, type: "deliver", files: ["report.pdf"], artifacts: [art("C:/r/c1/report.pdf", "pdf")] },
+        { seq: 2, ts: 11, type: "deliver", files: ["summary.csv"], artifacts: [art("C:/r/c1/summary.csv", "table")] },
+      ] as never[],
+    },
+  ]);
+  assert.equal(groups.length, 1);
+  assert.deepEqual(groups[0].artifacts.map((a) => [a.name, a.role]), [["report.pdf", "final"], ["summary.csv", "final"]]);
+});
