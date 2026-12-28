@@ -53,17 +53,20 @@ export function artifactsOf(events: TaskRecord["events"]): Artifact[] {
   return out;
 }
 
-/** Files attached by the user when sending a message, deduplicated in order. */
+/** Files attached by the user when sending a message, deduplicated so server-persisted paths replace optimistic draft entries. */
 export function attachmentsOf(events: TaskRecord["events"]): { name: string; path: string; kind?: string; size?: number }[] {
-  const seen = new Set<string>();
+  const all = events.filter((e) => e.type === "attachments");
+  const persisted = all.filter((e) => (e as { seq?: number }).seq !== 0);
+  const source = persisted.length > 0 ? persisted : all;
+  const seenPaths = new Set<string>();
+  const seenNames = new Set<string>();
   const out: { name: string; path: string; kind?: string; size?: number }[] = [];
-  for (const e of events) {
-    if (e.type !== "attachments") continue;
+  for (const e of source) {
     for (const f of ((e as { files?: { name: string; path: string; kind?: string; size?: number }[] }).files ?? [])) {
-      if (f?.path && !seen.has(f.path)) {
-        seen.add(f.path);
-        out.push(f);
-      }
+      if (!f?.path || seenPaths.has(f.path) || (f.name && seenNames.has(f.name))) continue;
+      seenPaths.add(f.path);
+      if (f.name) seenNames.add(f.name);
+      out.push(f);
     }
   }
   return out;

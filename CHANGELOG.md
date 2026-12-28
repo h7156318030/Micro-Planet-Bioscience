@@ -2,6 +2,11 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4.4] - 2026-12-28
+
+### Fixed
+- **Duplicate Attachment Chip & File-Only Send (`workspace.ts`, `composer.tsx`):** Prefer server-persisted `attachments` events over optimistic `seq: 0` draft events and deduplicate by both path and filename so attached files never appear twice after sending; enable submitting file-only messages with a default analysis prompt when no text is typed.
+
 ## [v0.2.4.3] - 2026-12-28
 
 ### Fixed

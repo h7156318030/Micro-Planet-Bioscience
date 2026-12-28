@@ -87,8 +87,12 @@ export function Composer(props: ComposerProps) {
   const prompt = usePrompt();  // the text lives in the store (lib/prompt-store.ts): only this component re-renders on a keystroke
   // Long pastes are kept here as attachments; they are sent with the question and removed from the box.
   const [pastes, setPastes] = useState<PastedText[]>([]);
-  const hasText = prompt.trim().length > 0 || pastes.length > 0;
-  const outgoing = () => [prompt.trim(), ...pastes.map((x) => `[${x.label}]\n${x.text}`)].filter(Boolean).join("\n\n");
+  const hasFiles = picked.some((m) => m.kind === "file");
+  const hasText = prompt.trim().length > 0 || pastes.length > 0 || hasFiles;
+  const outgoing = () => {
+    const body = [prompt.trim(), ...pastes.map((x) => `[${x.label}]\n${x.text}`)].filter(Boolean).join("\n\n");
+    return body || (hasFiles ? t("Please analyze the attached file(s).") : "");
+  };
   const sendText = (text: string) => {
     if (!text.trim()) return;
     setPastes([]);
