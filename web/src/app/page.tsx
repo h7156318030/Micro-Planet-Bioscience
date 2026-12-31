@@ -103,7 +103,7 @@ export default function Home() {
     setActiveId,
     activeIdRef,
     projectId: bootstrap.projectId,
-    draftScope,
+    draftScope: draftScope || uploadScope,
     setDraftScope,
     newDraftScope,
     uploadScope,

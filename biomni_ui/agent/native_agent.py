@@ -42,7 +42,19 @@ _TOO_LONG = re.compile(r"context[ _-]?(?:length|window)|maximum context|context_
 HISTORY_ITEMS = 60  # what a conversation keeps for its follow-ups
 
 # Names of the application's private files. A text check: a determined command can still build the name, so this is a weak guard (see docs/SANDBOX_EVALUATION.md).
-PRIVATE_PATH = re.compile(r"(?i)(ui_data|[\\/]secrets[\\/]|\.env\b|providers\.json|chatgpt_auth)")
+PRIVATE_PATH = re.compile(r"(?i)([\\/]secrets[\\/]|\.env\b|providers\.json|chatgpt_auth|account\.json|settings\.json|prefs\.json)")
+_UI_DATA_ANY = re.compile(r"(?i)\bui_data[\\/]")
+_UI_DATA_ALLOWED = re.compile(r"(?i)\bui_data[\\/](?:workspace_data|uploads|results|papers_pdf|profile_cv)(?:[\\/\s'\"`]|$)")
+
+
+def _command_touches_private(command: str) -> bool:
+    if PRIVATE_PATH.search(command):
+        return True
+    if _UI_DATA_ANY.search(command):
+        # Allow commands referencing user workspace_data/uploads/results/papers_pdf/profile_cv; block any other ui_data path.
+        scrubbed = _UI_DATA_ALLOWED.sub("", command)
+        return bool(_UI_DATA_ANY.search(scrubbed)) or bool(re.search(r"(?i)\bui_data\b", scrubbed))
+    return False
 _BLOCKED = re.compile(r"\brm\s+-rf?\s+(/|~|\*|\.\.?)(\s|$)|\bmkfs\b|\bshutdown\b|\bformat\s+[a-z]:|\bdel\s+/[sq]\b|:\(\)\s*\{", re.I)
 
 ALL_TOOLS: list[dict[str, Any]] = [
@@ -1533,7 +1545,7 @@ def command_refusal(command: str, cwd: Path) -> str:
     """Why a shell command may not run (it would damage the system, names the application's private data, or waits for the user's permission), or "" when it may."""
     if _BLOCKED.search(command):
         return "Refused: this command would mass-delete or damage the system. Please use another approach."
-    if PRIVATE_PATH.search(command):
+    if _command_touches_private(command):
         return "Refused: this command names the application's private data (keys, login, database, settings). Work with the project files instead."
     from biomni_ui.agent import action_rules  # S7-1: the action tier's rules (upload, publishing, deletion, writes outside the folder, system changes)
     held = action_rules.gate(command, cwd)

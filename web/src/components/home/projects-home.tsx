@@ -58,7 +58,7 @@ export function ProjectsHome({
               <div className="text-sm font-semibold">{t("Auto-Pick Best Free Model")}</div>
               <div className="mt-1 text-xs text-soft">{t("One-click Kilo best-free detection or connect DeepSeek / Claude / OpenAI.")}</div>
             </a>
-            <a href="/library" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
+            <a href="/knowledge?tab=papers" className="rounded-xl border border-line bg-paper-2/50 p-3.5 transition hover:border-accent">
               <div className="text-sm font-semibold">{t("Literature & Data Extraction")}</div>
               <div className="mt-1 text-xs text-soft">{t("Manage PDFs, extract structured tables to Excel, and verify citations.")}</div>
             </a>

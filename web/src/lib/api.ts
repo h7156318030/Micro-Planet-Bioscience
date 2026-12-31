@@ -763,10 +763,13 @@ export type Prefs = {
   history_keep?: "forever" | "30" | "60" | "90";  // S6-3: older tasks are archived after this many days (never deleted)
   action_tier?: "manual" | "auto" | "full" | "system";  // T19 + v0.2.0 OS System Operator tier
   close_action?: "ask" | "tray" | "quit";  // desktop window close behavior: ask every time, minimize to system tray, or quit completely
+  welcome_completed?: boolean;
 };
 export type PrefsView = { profile: Profile; prefs: Prefs; areas: string[] };
 export const getPrefs = () => get<PrefsView>("/api/prefs");
 export const setUiLang = (ui_lang: "en" | "zh") => send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { ui_lang } });
+export const setWelcomeCompleted = (welcome_completed: boolean) =>
+  send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { welcome_completed } });
 export const setCloseAction = (close_action: "ask" | "tray" | "quit") =>
   send<PrefsView>("PUT", "/api/prefs", { profile: {}, prefs: { close_action } });
 /** Switch the proactive agent on or off: the only field this sends, and the rest of the preferences are kept. */
@@ -2007,31 +2010,37 @@ export type ResumeProposal = {
   skills: string[];
   background: string[];
   publications?: string[];
-  /** where the proposal came from: "resume", "orcid", "website" or "search" */
+  /** where the proposal came from: "resume", "resume_local", "orcid", "website" or "search" */
   source: string;
+  sources_used?: string[];
+  auto_saved?: boolean;
+  profile?: UserProfile;
 };
-/** The ORCID iD's public record, as a proposal. Nothing is saved until the user presses Save. */
-export const importOrcid = (orcid: string) => send<ResumeProposal>("POST", "/api/profile/import/orcid", { orcid });
-/** The fields a personal or lab web page gives, read with the model the user chose. */
-export const importWebsite = (url: string) => send<ResumeProposal>("POST", "/api/profile/import/website", { url });
-/** A web search by name and institution, read with the model the user chose. The results may be another person: check them. */
-export const importNameSearch = (name: string, institution: string) =>
-  send<ResumeProposal>("POST", "/api/profile/import/search", { name, institution });
+/** The ORCID iD's public record, as a proposal (or merged & saved directly when autoSave=true). */
+export const importOrcid = (orcid: string, autoSave = false) =>
+  send<ResumeProposal>("POST", `/api/profile/import/orcid?auto_save=${autoSave ? "true" : "false"}`, { orcid });
+/** The fields a personal or lab web page gives, read with the model (or local heuristic fallback). */
+export const importWebsite = (url: string, autoSave = false) =>
+  send<ResumeProposal>("POST", `/api/profile/import/website?auto_save=${autoSave ? "true" : "false"}`, { url });
+/** Smart multi-source academic search (OpenAlex + ORCID + PubMed + Exa). Works with or without an LLM. */
+export const importNameSearch = (name: string, institution: string, autoSave = false) =>
+  send<ResumeProposal>("POST", `/api/profile/import/search?auto_save=${autoSave ? "true" : "false"}`, { name, institution });
 export type FocusTopic = { topic: string; score: number; from: string };
 export type BriefTuning = { cap: number; configured_cap: number; too_many: number; suppressed: string[]; useful: Record<string, number>; not_useful: Record<string, number> };
 export const getProfile = () => get<UserProfile>("/api/profile");
 export const saveProfile = (patch: Partial<UserProfile>) => send<UserProfile>("PUT", "/api/profile", patch);
-export const readResume = (text: string) => send<ResumeProposal>("POST", "/api/profile/resume", { text });
+export const readResume = (text: string, autoSave = false) =>
+  send<ResumeProposal>("POST", `/api/profile/resume?auto_save=${autoSave ? "true" : "false"}`, { text });
 /** The fields again, from the CV kept for the agent (after a reload the form is empty, the kept CV is not). */
 export const readKeptCv = () => send<ResumeProposal>("POST", "/api/profile/resume/kept");
 
-/** A CV file read on this computer and sent once to the model you chose: its text, and the fields proposed from it. Nothing is saved until you press Save. */
+/** A CV file read on this computer (with local heuristic fallback): its text, and the fields proposed from it. */
 export type ResumeFileResult = ResumeProposal & { text: string; file: string; chars: number };
-export const readResumeFile = async (file: File, signal?: AbortSignal, keep = false) => {
+export const readResumeFile = async (file: File, signal?: AbortSignal, keep = false, autoSave = false) => {
   const fd = new FormData();
   fd.append("file", file);
   return json<ResumeFileResult & { saved?: KeptCv | null }>(
-    await http(`${apiBase()}/api/profile/resume/file?keep=${keep ? "true" : "false"}`, { method: "POST", body: fd, signal }),
+    await http(`${apiBase()}/api/profile/resume/file?keep=${keep ? "true" : "false"}&auto_save=${autoSave ? "true" : "false"}`, { method: "POST", body: fd, signal }),
   );
 };
 /** The CV the user chose to keep for the agent (its name, size and date; the text is not sent back). */

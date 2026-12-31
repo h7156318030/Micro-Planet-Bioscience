@@ -66,6 +66,7 @@ DEFAULTS: dict[str, Any] = {
         "proactive": True,  # one switch for everything the app does on its own (Settings → Proactive agent)
         "ball_mode": "desktop",  # BALL_MODES; "off" also switches `proactive` off (they are set together, see server.put_ball)
         "close_action": "ask",  # CLOSE_ACTIONS: ask | tray | quit when clicking the window close button
+        "welcome_completed": False,  # shown once on first launch: CV import / smart search profile onboarding (no verification code)
         "notify": {"done": True, "failed": True},  # desktop notices when a task finishes or fails (Settings → Notifications)
     },
 }
@@ -217,6 +218,7 @@ def clean(data: dict[str, Any]) -> dict[str, Any]:
         "proactive": bool(prefs_in.get("proactive", DEFAULTS["prefs"]["proactive"])),
         "ball_mode": choice("ball_mode", BALL_MODES),
         "close_action": choice("close_action", CLOSE_ACTIONS),
+        "welcome_completed": bool(prefs_in.get("welcome_completed", DEFAULTS["prefs"]["welcome_completed"])),
         "action_tier": choice("action_tier", TIERS),
         "history_keep": choice("history_keep", KEEP_CHOICES),
         "notify": _notify(prefs_in.get("notify")),

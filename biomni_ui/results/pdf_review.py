@@ -11,7 +11,10 @@ import shutil
 from pathlib import Path
 from typing import Any
 
-import pymupdf
+try:
+    import pymupdf  # type: ignore[import-untyped]
+except ImportError:
+    pymupdf = None  # type: ignore[assignment]
 
 MAX_BYTES = 150_000_000
 MAX_PAGES = 3000
@@ -28,7 +31,7 @@ class Changed(ReviewError):
     """The file changed since the page read it."""
 
 
-def _open(path: Path) -> pymupdf.Document:
+def _validate_pdf_file(path: Path) -> None:
     if path.suffix.lower() != ".pdf":
         raise ReviewError("This is not a PDF file.")
     if path.stat().st_size > MAX_BYTES:
@@ -36,6 +39,12 @@ def _open(path: Path) -> pymupdf.Document:
     with path.open("rb") as f:
         if b"%PDF-" not in f.read(1024):  # the reader would open an error page saved as .pdf as if it were a document
             raise ReviewError("The file is not a real PDF (it may be an error page saved under a .pdf name).")
+
+
+def _open(path: Path):
+    _validate_pdf_file(path)
+    if pymupdf is None:
+        raise ReviewError("PyMuPDF is not installed, so PDF annotations cannot be edited here.")
     try:
         doc = pymupdf.open(str(path))
     except Exception as e:
@@ -49,19 +58,19 @@ def _open(path: Path) -> pymupdf.Document:
     return doc
 
 
-def _page(doc: pymupdf.Document, number: int) -> pymupdf.Page:
+def _page(doc: Any, number: int) -> Any:
     if not 0 <= number < doc.page_count:
         raise ReviewError("That page does not exist.")
     return doc[number]
 
 
-def _seen(page: pymupdf.Page, rect: Any) -> list[float]:
+def _seen(page: Any, rect: Any) -> list[float]:
     r = pymupdf.Rect(rect) * page.rotation_matrix
     r.normalize()
     return [round(v, 2) for v in (r.x0, r.y0, r.x1, r.y1)]
 
 
-def _annotations(doc: pymupdf.Document) -> list[dict[str, Any]]:
+def _annotations(doc: Any) -> list[dict[str, Any]]:
     out = []
     for page in doc:
         for a in page.annots() or []:
@@ -80,6 +89,14 @@ def _annotations(doc: pymupdf.Document) -> list[dict[str, Any]]:
 
 def read(path: Path) -> dict[str, Any]:
     """The pages' sizes, the annotations, and a version to send back with a change."""
+    _validate_pdf_file(path)
+    if pymupdf is None:
+        # Read-only fallback via pdfplumber / pypdfium2 when PyMuPDF is not installed.
+        import pdfplumber
+
+        with pdfplumber.open(str(path)) as pdf:
+            pages = [[round(float(p.width), 2), round(float(p.height), 2)] for p in pdf.pages]
+        return {"name": path.name, "version": str(path.stat().st_mtime_ns), "pages": pages, "annotations": [], "readonly": True}
     doc = _open(path)
     try:
         return {"name": path.name, "version": str(path.stat().st_mtime_ns), "pages": [[round(p.rect.width, 2), round(p.rect.height, 2)] for p in doc], "annotations": _annotations(doc)}
@@ -89,6 +106,25 @@ def read(path: Path) -> dict[str, Any]:
 
 def picture(path: Path, number: int, zoom: float = 1.5) -> bytes:
     """One page as a PNG, annotations drawn."""
+    _validate_pdf_file(path)
+    if pymupdf is None:
+        import io
+
+        import pypdfium2 as pdfium
+
+        pdf = pdfium.PdfDocument(str(path))
+        try:
+            if not 0 <= number < len(pdf):
+                raise ReviewError("That page does not exist.")
+            page = pdf[number]
+            w, h = page.get_size()
+            scale = max(0.3, min(float(zoom), 5.0, MAX_PIXELS_WIDE / max(w, 1)))
+            img = page.render(scale=scale).to_pil()
+            buf = io.BytesIO()
+            img.save(buf, format="PNG")
+            return buf.getvalue()
+        finally:
+            pdf.close()
     doc = _open(path)
     try:
         page = _page(doc, number)
@@ -100,6 +136,15 @@ def picture(path: Path, number: int, zoom: float = 1.5) -> bytes:
 
 def words(path: Path, number: int) -> list[list[Any]]:
     """[x0, y0, x1, y1, word, line] for every word of a page, in reading order."""
+    _validate_pdf_file(path)
+    if pymupdf is None:
+        import pdfplumber
+
+        with pdfplumber.open(str(path)) as pdf:
+            if not 0 <= number < len(pdf.pages):
+                raise ReviewError("That page does not exist.")
+            ws = pdf.pages[number].extract_words() or []
+            return [[round(float(w["x0"]), 2), round(float(w["top"]), 2), round(float(w["x1"]), 2), round(float(w["bottom"]), 2), w["text"], idx] for idx, w in enumerate(ws)]
     doc = _open(path)
     try:
         page = _page(doc, number)

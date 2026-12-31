@@ -18,7 +18,11 @@ MARKERS = ("pykernel_server.py", "rkernel_server.R")
 
 def machine() -> dict[str, Any]:
     """The computer's name and load: processor share, memory in use, and the committed memory (what the system has promised, against what it can promise)."""
-    import psutil
+    try:
+        import psutil
+    except ImportError:
+        return {"name": platform.node(), "system": platform.system().lower(), "cpus": os.cpu_count() or 1, "cpu_percent": 0.0,
+                "memory_used": 0, "memory_total": 0, "commit_used": None, "commit_limit": None, "psutil_available": False}
 
     vm = psutil.virtual_memory()
     out: dict[str, Any] = {"name": platform.node(), "system": platform.system().lower(), "cpus": psutil.cpu_count(logical=True), "cpu_percent": psutil.cpu_percent(interval=0.2),
@@ -55,7 +59,10 @@ def _is_kernel(cmdline: list[str]) -> str | None:
 
 def kernels(titles: dict[str, tuple[str, str]] | None = None) -> list[dict[str, Any]]:
     """The running kernels, newest first: {pid, language, session, title, project_id, memory, cpu_percent, started, cwd}. `titles` maps a conversation id to (title, project id)."""
-    import psutil
+    try:
+        import psutil
+    except ImportError:
+        return []
 
     found: list[tuple[Any, str]] = []
     for p in psutil.process_iter(["pid", "cmdline", "create_time"]):

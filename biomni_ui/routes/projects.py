@@ -238,7 +238,7 @@ def export_project(project_id: str):
     path = project_export.write(
         project=project, settings=settings, notes=[n for n in notes.list_items() if n.get("project_id") == project_id], plan=plans.plan(project_id),
         conversation_ids=[c["id"] for c in srv.store.list_conversations() if (c.get("project_id") or "quick") == project_id], load=srv.store.get_conversation,
-        roots=srv.manager.roots, uploads=[u for u in uploads if u.is_file() and u.resolve().is_relative_to(root)])
+        roots=[*srv.manager.roots, srv._upload_dir(), srv.workdir.results_base()], uploads=[u for u in uploads if u.is_file() and u.resolve().is_relative_to(root)])
     name = f"{project_export.safe_name(project['name'])}-{time.strftime('%Y%m%d-%H%M%S')}.zip"
     return FileResponse(path, media_type="application/zip", filename=name, background=BackgroundTask(project_export.remove, path))
 

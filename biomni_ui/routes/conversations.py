@@ -165,7 +165,7 @@ def _producing_code(cid: str, path: str) -> list[dict[str, str]]:
 
 def _reviewable(p: str) -> Path:
     srv = _srv()
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     return real
@@ -775,7 +775,7 @@ def zip_files(body: ZipIn):
     names: set[str] = set()
     with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as z:
         for path in body.paths[:100]:
-            real = srv.files.resolve(path, srv.manager.roots)
+            real = srv.files.resolve(path, _allowed_roots(srv))
             if real is None:
                 continue
             name, i = real.name, 1
@@ -812,7 +812,7 @@ def search_mentions(q: str = Query("", max_length=80)):
         skills=srv.skills,
         tools=_agent_tools(agent),
         data_lake=dict(getattr(agent, "data_lake_dict", {}) or {}),
-        roots=srv.manager.roots,
+        roots=_allowed_roots(srv),
     )
 
 
@@ -837,8 +837,13 @@ def create_task(body: NewTask):
     if not new_cid and body.draft_scope:
         new_cid = uuid.uuid4().hex[:12]
         moved = srv._adopt_draft(srv.files.safe_scope(body.draft_scope), new_cid)
-        if moved:  # picked files point at the new folder now
-            mentions_in = [{**m, "id": str(m.get("id", "")).replace(moved[0], moved[1])} for m in mentions_in]
+        if moved:  # picked files point at the new folder now (handles case-insensitive Windows paths & rename-on-collision)
+            if isinstance(moved, dict):
+                lower_map = {str(k).replace("\\", "/").lower(): str(v) for k, v in moved.items()}
+                mentions_in = [{**m, "id": lower_map.get(str(m.get("id", "")).replace("\\", "/").lower(), str(m.get("id", "")))} for m in mentions_in]
+            else:
+                old_dir, new_dir = moved
+                mentions_in = [{**m, "id": str(m.get("id", "")).replace(old_dir, new_dir)} for m in mentions_in]
     if project_id != "quick" and not any(p["id"] == project_id for p in srv.store.list_projects()):
         project_id = "quick"
     project = srv.store.get_project_settings(project_id)
@@ -858,13 +863,18 @@ def create_task(body: NewTask):
             digest = srv._session_digest(str(m.get("id") or ""))
             if digest:
                 extra = "\n\n".join(x for x in (extra, digest) if x)
-    if wanted and srv.manager.agent_ready:
-        agent = srv.manager.agent()
+    if wanted:
+        tool_names: set[str] = set()
+        data_names: set[str] = set()
+        if srv.manager.agent_ready:
+            agent = srv.manager.agent()
+            tool_names = {t.get("name", "") for t in _agent_tools(agent)}
+            data_names = set(getattr(agent, "data_lake_dict", {}) or {})
         picked = srv.mentions.to_prompt(
             wanted,
             skills=srv.skills,
-            tool_names={t.get("name", "") for t in _agent_tools(agent)},
-            data_names=set(getattr(agent, "data_lake_dict", {}) or {}),
+            tool_names=tool_names,
+            data_names=data_names,
             roots=_allowed_roots(srv),
         )
         extra = "\n\n".join(x for x in (extra, picked) if x)
@@ -1136,7 +1146,7 @@ def conversation_library(conversation_id: str, project_id: str = ""):
 def get_office_text(p: str = Query(...), start: int = Query(0, ge=0), max_chars: int = Query(60000, ge=1000, le=200000)):
     """The text of a .docx, .pptx, .xlsx, .pdf, .csv or .txt result, for the preview (U10). The same reader the agent uses, with the same guard."""
     srv = _srv()
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     from biomni_ui import office as office_tools  # imported here: the preview is the only page that needs it
@@ -1149,7 +1159,7 @@ def get_file_as_sheet(p: str = Query(...), sheet: str = Query("", max_length=120
     srv = _srv()
     from biomni_ui.results import sheet_view
 
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     try:
@@ -1245,7 +1255,7 @@ def get_file_as_pdf(p: str = Query(...)):
     from fastapi.responses import JSONResponse
     from biomni_ui.results import office_pdf
 
-    real = srv.files.resolve(p, srv.manager.roots)
+    real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
     try:

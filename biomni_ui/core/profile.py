@@ -184,9 +184,15 @@ def _reply_text(reply: Any) -> str:
     return str(content)
 
 
+THINK_TAG = re.compile(r"<think>.*?</think>", re.S | re.I)
+ORCID_RE = re.compile(r"\b\d{4}-\d{4}-\d{4}-\d{3}[\dX]\b", re.I)
+SCHOLAR_RE = re.compile(r"https?://scholar\.google\.[^\s,;)\]]+", re.I)
+URL_RE = re.compile(r"https?://[^\s,;)\]]+", re.I)
+
+
 def _parse_json(reply: str) -> dict[str, Any]:
     """The JSON object in a model's answer: the whole answer, a fenced block, or the text from the first { to the last }."""
-    text = (reply or "").strip()
+    text = THINK_TAG.sub("", (reply or "")).strip()
     candidates = [text]
     fenced = FENCED_JSON.search(text)
     if fenced:
@@ -204,6 +210,115 @@ def _parse_json(reply: str) -> dict[str, Any]:
         if isinstance(data, dict):
             return data
     raise ValueError("The model's answer could not be read. Paste the CV again, or fill the fields by hand.")
+
+
+def heuristic_proposal(text: str) -> dict[str, Any]:
+    """Deterministic local CV extractor (zero-LLM fallback): pulls name, position, institution, ORCID, website, scholar,
+    research interests, skills, background, and publications directly from CV text."""
+    raw = str(text or "").strip()
+    lines = [ln.strip().lstrip("•-*·").strip() for ln in raw.splitlines() if ln.strip()]
+    orcid_m = ORCID_RE.search(raw)
+    scholar_m = SCHOLAR_RE.search(raw)
+    website = ""
+    for m in URL_RE.finditer(raw):
+        u = m.group(0).rstrip(".")
+        if "scholar.google." not in u.lower() and "orcid.org" not in u.lower():
+            website = u[:200]
+            break
+
+    name = position = institution = languages = ""
+    interests: list[str] = []
+    skills: list[str] = []
+    projects: list[str] = []
+    background: list[str] = []
+    publications: list[str] = []
+
+    section = ""
+    for idx, ln in enumerate(lines):
+        low = ln.lower()
+        if re.match(r"^(research\s+interests?|interests?|研究方向|研究兴趣)[:：]?\s*", low):
+            val = re.split(r"[:：]", ln, maxsplit=1)[1].strip() if (":" in ln or "：" in ln) else ""
+            if val:
+                interests.extend(x.strip() for x in re.split(r"[,;，；、]", val) if x.strip())
+            section = "interests"
+            continue
+        if re.match(r"^(skills?|methods?|techniques?|技能|实验技能|技术)[:：]?\s*", low):
+            val = re.split(r"[:：]", ln, maxsplit=1)[1].strip() if (":" in ln or "：" in ln) else ""
+            if val:
+                skills.extend(x.strip() for x in re.split(r"[,;，；、]", val) if x.strip())
+            section = "skills"
+            continue
+        if re.match(r"^(projects?|grants?|当前项目|科研项目|项目)[:：]?\s*", low):
+            val = re.split(r"[:：]", ln, maxsplit=1)[1].strip() if (":" in ln or "：" in ln) else ""
+            if val:
+                projects.append(val[:300])
+            section = "projects"
+            continue
+        if re.match(r"^(education|background|experience|教育背景|工作经历|学术背景|履历)[:：]?\s*", low):
+            val = re.split(r"[:：]", ln, maxsplit=1)[1].strip() if (":" in ln or "：" in ln) else ""
+            if val:
+                background.append(val[:300])
+            section = "background"
+            continue
+        if re.match(r"^(publications?|selected\s+publications?|papers?|代表作|发表论文|论文列表|论文)[:：]?\s*$", low):
+            section = "publications"
+            continue
+        if re.match(r"^(languages?|工作语言|语言)[:：]", low):
+            languages = re.split(r"[:：]", ln, maxsplit=1)[1].strip()[:120]
+            continue
+
+        if section == "publications":
+            if len(ln) >= 12:
+                publications.append(ln[:600])
+            continue
+        if section == "interests":
+            interests.extend(x.strip() for x in re.split(r"[,;，；、]", ln) if x.strip())
+            continue
+        if section == "skills":
+            skills.extend(x.strip() for x in re.split(r"[,;，；、]", ln) if x.strip())
+            continue
+        if section == "projects":
+            projects.append(ln[:300])
+            continue
+        if section == "background":
+            background.append(ln[:300])
+            continue
+
+        if not name and idx < 4 and not re.search(r"http|@|\d{4}-\d{4}|resume|curriculum|^page\s+\d+\b|^---\s*page\s+\d+|^#", low):
+            cand = re.sub(r",?\s*(Ph\.?D\.?|M\.?D\.?|Dr\.?|Prof\.?)(?=\s|$|,)", "", ln, flags=re.I).strip(" ,;.-")
+            if 2 <= len(cand) <= 60:
+                name = cand
+                continue
+        if not position and not ln.startswith("#") and re.search(r"(professor|postdoc|fellow|scientist|researcher|phd|student|director|pi\b|engineer|clinician|教授|副教授|研究员|副研究员|博士后|博士|硕士|主任|工程师)", low):
+            parts = [p.strip() for p in re.split(r"[,，|·]", ln) if p.strip()]
+            position = parts[0][:80]
+            if not institution:
+                for p in parts[1:]:
+                    if re.search(r"(university|institute|hospital|college|school|center|centre|lab|biotech|pharma|academy|大学|学院|研究院|研究所|医院|实验室|中心)", p, re.I):
+                        institution = p[:120]
+                        break
+            continue
+        if not institution and re.search(r"(university|institute|hospital|college|school|center|centre|academy|大学|学院|研究院|研究所|医院|实验室|中心)", ln, re.I):
+            institution = ln[:120]
+
+    first, last = _split_name(name)
+    return {
+        "name": name[:120],
+        "first_name": first[:80],
+        "last_name": last[:80],
+        "position": position[:80],
+        "institution": institution[:120],
+        "languages": languages,
+        "scholar": scholar_m.group(0).rstrip(".")[:200] if scholar_m else "",
+        "orcid": orcid_m.group(0).upper() if orcid_m else "",
+        "website": website,
+        "interests": list(dict.fromkeys(interests))[:MAX_ITEMS],
+        "projects": list(dict.fromkeys(projects))[:MAX_ITEMS],
+        "skills": list(dict.fromkeys(skills))[:MAX_ITEMS],
+        "background": list(dict.fromkeys(background))[:MAX_ITEMS],
+        "publications": list(dict.fromkeys(publications))[:300],
+        "source": "resume_local",
+    }
 
 
 def _split_name(name: str) -> tuple[str, str]:

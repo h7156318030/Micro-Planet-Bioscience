@@ -2,6 +2,19 @@
 
 All notable changes to **Micro-Planet Bioscience** are documented in this file.
 
+## [v0.2.4.5] - 2026-12-31
+
+### Changed
+- **First-Launch Welcome & Researcher Profile Setup (Removed Verification-Code Gate):** Replaced the mandatory email/OTP verification modal with a friendly bilingual Welcome Screen offering zero-login CV upload/paste (PDF, Word, PPT, TXT, MD) and Smart Academic Search (OpenAlex + ORCID + PubMed + Exa) with auto-populated editable profile fields and one-click skip.
+
+### Fixed
+- **Packaged `.exe` Version Self-Update Loop:** Copied `pyproject.toml` into `stage\app\` inside `build-windows.ps1` so packaged builds report their true version instead of `0.0.0`.
+- **In-App PDF & Office Viewing in Packaged `.exe`:** Added `pymupdf==2.0` and `psutil==7.2.2` to `core-requirements.txt`, added `pdfplumber`/`PyPDF2`/`pypdfium2` fallbacks in `office.py` and `pdf_review.py`, and guarded `psutil` in `compute_status.py` (fixing `/api/compute/notebooks` HTTP 500 + CORS errors in Diagnostics).
+- **Attachments, Results & `ui_data/workspace_data` Guards:** Allowed user files inside `ui_data/workspace_data/`, `papers_pdf/`, and `profile_cv/` across `files.py`, `office.py`, `file_tools.py`, and `native_agent.py`; switched remaining `srv.manager.roots` routes (`_reviewable`, `/api/office-text`, `/api/files/sheet`, `/api/files/pdf`, `/api/files/zip`, `/api/mentions`, project/assistant audit exports) to include uploads & results; resolved `file`/`skill` mentions even before `agent_ready`; upgraded `_adopt_draft` to return exact per-file path mappings.
+- **CV Recognition & Multi-Source Smart Search:** Added `<think>` stripping and deterministic local heuristic CV parsing fallback (`profile.py`), upgraded `/api/profile/import/search` to aggregate OpenAlex + ORCID + PubMed + Exa with zero-LLM support, and added `auto_save` toggle (default ON) in Settings → Profile.
+- **Papers Duplicate Migration Race & Updater 404:** Guarded `ALTER TABLE` migrations in `papers._db()` with a lock and duplicate-column handling; forced GitHub re-check in `POST /api/update/download-installer` when `force=true` or `installer_url` is absent.
+- **Static Export & Navigation Polish:** Silenced Next.js RSC `.txt` prefetch 404 spam in `launcher.py`, fixed home `"Literature & Data Extraction"` link target to `/knowledge?tab=papers`, and cleaned mixed Chinese strings in English UI (`data_lake.py`, `proactive_jobs.py`).
+
 ## [v0.2.4.4] - 2026-12-28
 
 ### Fixed

@@ -52,6 +52,7 @@ _PUBMED_URL = re.compile(r"pubmed\.ncbi\.nlm\.nih\.gov/(\d{4,9})", re.IGNORECASE
 _DOI = re.compile(r"(?:doi:?\s*|https?://(?:dx\.)?doi\.org/)?(10\.\d{4,9}/\S+)", re.IGNORECASE)
 _EMAIL = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 _ctx = threading.local()
+_MIGRATE_LOCK = threading.Lock()
 
 
 def pdf_dir() -> Path:
@@ -67,30 +68,39 @@ def pdf_dir() -> Path:
     return Path(chosen).expanduser() if chosen else PDF_DIR
 
 
+def _add_column_safe(db, name: str, kind: str) -> None:
+    import sqlite3
+
+    try:
+        db.execute(f"ALTER TABLE papers ADD COLUMN {name} {kind}")
+        db.commit()
+    except sqlite3.OperationalError as e:
+        if "duplicate column name" not in str(e).lower():
+            raise
+
+
 def _db():
     """The papers database. A trashed paper keeps its row, marked trashed = 1; older databases get the column when first opened."""
     db = notes._connect()
-    cols = [r[1] for r in db.execute("PRAGMA table_info(papers)").fetchall()]
-    if "trashed" not in cols:
-        db.execute("ALTER TABLE papers ADD COLUMN trashed INTEGER NOT NULL DEFAULT 0")
-        db.commit()
-    for name, kind in (("abstract", "TEXT NOT NULL DEFAULT ''"), ("volume", "TEXT NOT NULL DEFAULT ''"), ("issue", "TEXT NOT NULL DEFAULT ''"),
-                       ("pages", "TEXT NOT NULL DEFAULT ''"), ("rating", "INTEGER NOT NULL DEFAULT 0"), ("doc_type", "TEXT NOT NULL DEFAULT 'article-journal'"),
-                       ("publisher", "TEXT NOT NULL DEFAULT ''"), ("retraction", "TEXT NOT NULL DEFAULT ''"), ("retraction_checked", "REAL NOT NULL DEFAULT 0")):
-        if name not in cols:  # fields a reference manager keeps: the abstract, volume, issue, pages and a star rating
-            db.execute(f"ALTER TABLE papers ADD COLUMN {name} {kind}")
+    with _MIGRATE_LOCK:
+        cols = [r[1] for r in db.execute("PRAGMA table_info(papers)").fetchall()]
+        if "trashed" not in cols:
+            _add_column_safe(db, "trashed", "INTEGER NOT NULL DEFAULT 0")
+        for name, kind in (("abstract", "TEXT NOT NULL DEFAULT ''"), ("volume", "TEXT NOT NULL DEFAULT ''"), ("issue", "TEXT NOT NULL DEFAULT ''"),
+                           ("pages", "TEXT NOT NULL DEFAULT ''"), ("rating", "INTEGER NOT NULL DEFAULT 0"), ("doc_type", "TEXT NOT NULL DEFAULT 'article-journal'"),
+                           ("publisher", "TEXT NOT NULL DEFAULT ''"), ("retraction", "TEXT NOT NULL DEFAULT ''"), ("retraction_checked", "REAL NOT NULL DEFAULT 0")):
+            if name not in cols:  # fields a reference manager keeps: the abstract, volume, issue, pages and a star rating
+                _add_column_safe(db, name, kind)
+        for name, kind in (("ft_checked", "REAL NOT NULL DEFAULT 0"), ("ft_landing", "TEXT NOT NULL DEFAULT ''")):  # when the full text was last looked for, and the paper's own page
+            if name not in cols:
+                _add_column_safe(db, name, kind)
+        if "authors_json" not in cols:
+            # Authors become data: each paper's text is split once into family, particle, given and suffix. Names split from text are marked as
+            # guesses so the detail pane can ask the user to confirm them.
+            _add_column_safe(db, "authors_json", "TEXT NOT NULL DEFAULT ''")
+            for r in db.execute("SELECT id, authors FROM papers").fetchall():
+                db.execute("UPDATE papers SET authors_json = ? WHERE id = ?", (AU.dumps(AU.parse_list(r["authors"] or "")), r["id"]))
             db.commit()
-    for name, kind in (("ft_checked", "REAL NOT NULL DEFAULT 0"), ("ft_landing", "TEXT NOT NULL DEFAULT ''")):  # when the full text was last looked for, and the paper's own page
-        if name not in cols:
-            db.execute(f"ALTER TABLE papers ADD COLUMN {name} {kind}")
-            db.commit()
-    if "authors_json" not in cols:
-        # Authors become data: each paper's text is split once into family, particle, given and suffix. Names split from text are marked as
-        # guesses so the detail pane can ask the user to confirm them.
-        db.execute("ALTER TABLE papers ADD COLUMN authors_json TEXT NOT NULL DEFAULT ''")
-        for r in db.execute("SELECT id, authors FROM papers").fetchall():
-            db.execute("UPDATE papers SET authors_json = ? WHERE id = ?", (AU.dumps(AU.parse_list(r["authors"] or "")), r["id"]))
-        db.commit()
     return db
 
 

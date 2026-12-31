@@ -52,7 +52,8 @@ class UploadsAreScoped(unittest.TestCase):
         self.upload("draft-x", "notes.txt", b"hello")
         self.upload("draft-x", "table.csv")
         moved = srv._adopt_draft("draft-x", "conv-new")
-        self.assertEqual(moved[1].split("uploads")[-1].strip("\/"), "conv-new")
+        self.assertIsInstance(moved, dict)
+        self.assertTrue(all("conv-new" in v for v in moved.values()))
         self.assertEqual(sorted(x["name"] for x in self.client.get("/api/uploads", params={"scope": "conv-new"}).json()), ["notes.txt", "table.csv"])
         self.assertEqual(self.client.get("/api/uploads", params={"scope": "draft-x"}).json(), [])
 

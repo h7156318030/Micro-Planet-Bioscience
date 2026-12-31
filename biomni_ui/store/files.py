@@ -30,7 +30,7 @@ MAX_UPLOAD_BYTES = 100 * 1024 * 1024
 
 APP_DATA = Path(__file__).resolve().parent.parent.parent / "ui_data"  # the app's own files: keys, login, settings, the database
 WORKING_PICTURES = ("computer_shots", "browser_shots")  # the screenshots the agent took; kept in ui_data, shown in the step that took them
-USER_DATA_DIRS = (*WORKING_PICTURES, "uploads", "results")  # user uploads and conversation results kept under ui_data are allowed
+USER_DATA_DIRS = (*WORKING_PICTURES, "uploads", "results", "workspace_data", "papers_pdf")  # user uploads, workspace data, PDFs and conversation results under ui_data are allowed
 
 
 def is_app_data(path: Path) -> bool:

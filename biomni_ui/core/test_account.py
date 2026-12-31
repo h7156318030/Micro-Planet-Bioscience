@@ -32,15 +32,16 @@ class TestSupabaseAccount(unittest.TestCase):
         self._tmp.cleanup()
 
     def test_initial_unregistered_and_legacy_local_rejected(self) -> None:
+        # Verification-code gate is removed: local desktop workspace is unlocked immediately.
         st = account.status(account_file=self.acct, secret_file=self.sec)
-        self.assertFalse(st["registered"])
-        self.assertEqual(st["provider"], "supabase")
-        self.assertTrue(st["cloud_auth"])
+        self.assertTrue(st["registered"])
+        self.assertTrue(st["dev_skip"])
+        self.assertTrue(st["verification_removed"])
 
-        # Legacy v0.2 unverified local-only account.json must NOT bypass real cloud auth
+        # Legacy v0.2 unverified local-only account.json is still not trusted as a cloud user
         self.acct.write_text(json.dumps({"user": {"email": "fake@a.b", "tier": "free"}, "token": "mpb1.abc"}), encoding="utf-8")
         st2 = account.status(account_file=self.acct, secret_file=self.sec)
-        self.assertFalse(st2["registered"])
+        self.assertIsNone(st2["user"])
 
     def test_signup_validation(self) -> None:
         with self.assertRaises(ValueError):
@@ -134,11 +135,11 @@ class TestSupabaseAccount(unittest.TestCase):
         self.assertTrue(st["entitlements"]["cloud_sync"])
         self.assertFalse(self.pending.is_file())
 
-        # Tampering with local tier invalidates HMAC seal
+        # Tampering with local tier invalidates HMAC seal (local workspace stays unlocked with user=None)
         raw = json.loads(self.acct.read_text(encoding="utf-8"))
         raw["user"]["tier"] = "team"
         self.acct.write_text(json.dumps(raw), encoding="utf-8")
-        self.assertFalse(account.status(account_file=self.acct, secret_file=self.sec)["registered"])
+        self.assertIsNone(account.status(account_file=self.acct, secret_file=self.sec)["user"])
 
     @patch("biomni_ui.core.account.httpx.Client")
     def test_callback_verifies_token_against_supabase(self, mock_client_cls: MagicMock) -> None:
@@ -181,12 +182,12 @@ class TestSupabaseAccount(unittest.TestCase):
         self.assertTrue(st["registered"])
         self.assertEqual(st["user"]["email"], "postdoc@nih.gov")
 
-        # Expired offline grace locks out until re-verified
+        # Expired offline grace drops cached cloud session (local workspace stays unlocked with user=None)
         raw = json.loads(self.acct.read_text(encoding="utf-8"))
         raw["user"]["grace_until"] = int(time.time()) - 10
         raw["seal"] = account._sign_payload(raw["user"], self.sec)
         self.acct.write_text(json.dumps(raw), encoding="utf-8")
-        self.assertFalse(account.status(account_file=self.acct, secret_file=self.sec)["registered"])
+        self.assertIsNone(account.status(account_file=self.acct, secret_file=self.sec)["user"])
 
 
 if __name__ == "__main__":

@@ -53,23 +53,52 @@ def _classification_view() -> dict:
 
 
 def _propose_from_cv(text: str) -> dict:
+    """Extract profile fields from CV/page text via LLM, falling back cleanly to local heuristic parsing when no model is ready or fails."""
     from biomni_ui.core import profile
 
     srv = _srv()
+    llm = None
     try:
         llm = srv._helper_llm()
-    except Exception as e:
-        raise HTTPException(status_code=503, detail=f"No model is ready: {type(e).__name__}: {str(e)[:200]}")
-    if llm is None:
-        raise HTTPException(status_code=503, detail="The model is still starting. Wait a moment and try again, or choose a model in Settings → Models.")
+    except Exception:
+        llm = None
+    if llm is not None:
+        try:
+            return profile.resume_proposal(text, llm, timeout=profile.CV_MODEL_SECONDS)
+        except (profile.CvModelTimeout, ValueError):
+            pass
+        except Exception:
+            pass
     try:
-        return profile.resume_proposal(text, llm, timeout=profile.CV_MODEL_SECONDS)
-    except profile.CvModelTimeout as e:
-        raise HTTPException(status_code=504, detail=str(e))
-    except ValueError as e:
-        raise HTTPException(status_code=400, detail=str(e))
+        return profile.heuristic_proposal(text)
     except Exception as e:
-        raise HTTPException(status_code=502, detail=f"The model could not read this CV: {type(e).__name__}: {str(e)[:200]}")
+        raise HTTPException(status_code=400, detail=str(e))
+
+
+def _merge_and_save_profile(proposal: dict) -> dict:
+    """Merge extracted proposal fields into the persisted user profile without wiping existing non-empty fields."""
+    from biomni_ui.core import profile
+
+    cur = profile.load()
+    patch: dict = {}
+    for k in ("first_name", "last_name", "position", "institution", "languages", "scholar", "orcid", "website"):
+        v = str(proposal.get(k) or "").strip()
+        if v:
+            patch[k] = v
+    for lk in ("interests", "projects", "skills", "background", "publications"):
+        incoming = [str(x).strip() for x in (proposal.get(lk) or []) if str(x).strip()]
+        if incoming:
+            existing = list(cur.get(lk) or [])
+            seen = {x.lower() for x in existing}
+            for it in incoming:
+                if it.lower() not in seen:
+                    existing.append(it)
+                    seen.add(it.lower())
+            limit, _ = profile._limits(lk)
+            patch[lk] = existing[:limit]
+    if patch:
+        return profile.save(patch)
+    return cur
 
 
 def _sync_local_profile_from_account(res: dict) -> None:
@@ -887,7 +916,7 @@ def update_download_installer(force: bool = False):
     from biomni_ui.core import updater
 
     info = updater.status().get("last_check")
-    if not info or (not info.get("available") and not info.get("installer_url")):
+    if force or not info or not info.get("installer_url"):
         try:
             info = updater.check()
         except Exception as e:
@@ -1062,10 +1091,13 @@ def put_profile(body: dict = Body(...)):
 
 
 @router.post("/api/profile/resume")
-def read_resume(body: ResumeIn):
-    """Propose profile fields from a pasted CV with the model you chose. Nothing is saved until you press Save."""
-    srv = _srv()
-    return _propose_from_cv(body.text)
+def read_resume(body: ResumeIn, auto_save: bool = Query(False)):
+    """Propose profile fields from a pasted CV (LLM with local heuristic fallback). Optionally merges & saves directly."""
+    proposal = _propose_from_cv(body.text)
+    if auto_save:
+        saved_profile = _merge_and_save_profile(proposal)
+        return {**proposal, "auto_saved": True, "profile": saved_profile}
+    return proposal
 
 
 @router.post("/api/profile/resume/kept")
@@ -1107,10 +1139,8 @@ def delete_cv():
 
 
 @router.post("/api/profile/resume/file")
-def read_resume_file(file: UploadFile = File(...), keep: bool = Query(False)):
-    """Read an uploaded CV (PDF, Word, PowerPoint or text) and propose profile fields with the model you chose. The file is not kept,
-    and nothing is saved until you press Save."""
-    srv = _srv()
+def read_resume_file(file: UploadFile = File(...), keep: bool = Query(False), auto_save: bool = Query(False)):
+    """Read an uploaded CV (PDF, Word, PowerPoint or text) and propose profile fields (LLM with local heuristic fallback)."""
     from biomni_ui.core import profile
 
     name = file.filename or "cv.txt"
@@ -1121,28 +1151,34 @@ def read_resume_file(file: UploadFile = File(...), keep: bool = Query(False)):
         raise HTTPException(status_code=400, detail=str(e))
     proposal = _propose_from_cv(text)
     saved = profile.keep_cv(name, data, text) if keep else None  # kept only when the user asks: the file and its text
-    return {**proposal, "text": text, "file": name, "chars": len(text), "saved": saved}
+    out = {**proposal, "text": text, "file": name, "chars": len(text), "saved": saved}
+    if auto_save:
+        out["auto_saved"] = True
+        out["profile"] = _merge_and_save_profile(proposal)
+    return out
 
 
 @router.post("/api/profile/import/orcid")
-def import_orcid(body: OrcidIn):
-    """The public ORCID record of an iD: name, current job, web address and publications. A proposal only; nothing is saved here."""
+def import_orcid(body: OrcidIn, auto_save: bool = Query(False)):
+    """The public ORCID record of an iD: name, current job, web address and publications."""
     import httpx
 
     from biomni_ui.core import profile_sources
 
     try:
-        return profile_sources.fetch_orcid(profile_sources.clean_orcid(body.orcid))
+        proposal = profile_sources.fetch_orcid(profile_sources.clean_orcid(body.orcid))
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e))
     except httpx.HTTPError as e:
         raise HTTPException(status_code=502, detail=f"ORCID could not be reached ({type(e).__name__}). Check the connection, then try again.")
+    if auto_save:
+        return {**proposal, "auto_saved": True, "profile": _merge_and_save_profile(proposal)}
+    return proposal
 
 
 @router.post("/api/profile/import/website")
-def import_website(body: WebAddressIn):
-    """The fields a personal or lab web page gives, read with the model you chose (as for a CV). A proposal only."""
-    srv = _srv()
+def import_website(body: WebAddressIn, auto_save: bool = Query(False)):
+    """The fields a personal or lab web page gives, read with the model (or local heuristic fallback)."""
     from biomni_ui import web
     from biomni_ui.core import profile_sources
 
@@ -1156,23 +1192,43 @@ def import_website(body: WebAddressIn):
     proposal = _propose_from_cv(text)
     proposal["website"] = url
     proposal["source"] = "website"
+    if auto_save:
+        return {**proposal, "auto_saved": True, "profile": _merge_and_save_profile(proposal)}
     return proposal
 
 
 @router.post("/api/profile/import/search")
-def import_search(body: NameSearchIn):
-    """A web search by name (and institution), read with the model you chose. The results may be another person with the same name: check them."""
-    srv = _srv()
+def import_search(body: NameSearchIn, auto_save: bool = Query(False)):
+    """Smart multi-source academic search (OpenAlex + ORCID + PubMed + Exa web search). Works with or without an LLM."""
     from biomni_ui import web
     from biomni_ui.core import profile_sources
 
-    query = " ".join(x for x in (body.name.strip(), body.institution.strip()) if x)
-    rows, _used, errors = web.search_rows(query, 8)
-    if not rows:
-        reason = f" ({'; '.join(errors)})" if errors else ""
-        raise HTTPException(status_code=400, detail=f"The web search found nothing for this name{reason}. Try the institution, or paste the text instead.")
-    proposal = _propose_from_cv(profile_sources.search_text(body.name.strip(), body.institution.strip(), rows))
+    name = body.name.strip()
+    inst = body.institution.strip()
+    proposal = profile_sources.smart_search_person(name, inst)
+    try:
+        query = " ".join(x for x in (name, inst) if x)
+        rows, _used, _errors = web.search_rows(query, 6)
+        if rows:
+            web_prop = _propose_from_cv(profile_sources.search_text(name, inst, rows))
+            for k in ("position", "institution", "scholar", "orcid", "website"):
+                if not proposal.get(k) and web_prop.get(k):
+                    proposal[k] = web_prop[k]
+            for lk in ("interests", "projects", "skills", "background", "publications"):
+                seen = {x.lower() for x in (proposal.get(lk) or [])}
+                for it in web_prop.get(lk) or []:
+                    if it and it.lower() not in seen:
+                        proposal.setdefault(lk, []).append(it)
+                        seen.add(it.lower())
+            if "exa" not in proposal["sources_used"]:
+                proposal["sources_used"].append("exa")
+    except Exception:
+        pass
+    if not proposal.get("sources_used") and not proposal.get("publications") and not proposal.get("orcid"):
+        raise HTTPException(status_code=400, detail="No public profile found for this name yet. Try adding the institution, ORCID, or uploading a CV.")
     proposal["source"] = "search"
+    if auto_save:
+        return {**proposal, "auto_saved": True, "profile": _merge_and_save_profile(proposal)}
     return proposal
 
 

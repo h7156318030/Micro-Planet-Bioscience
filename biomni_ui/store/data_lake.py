@@ -64,8 +64,8 @@ def _full_files() -> list[str]:
 FULL_FILES: list[str] = _full_files()
 
 PACKS: dict[str, dict[str, Any]] = {
-    "starter": {"id": "starter", "label": "精简验证包", "est_mb": 16, "files": STARTER_FILES},
-    "core": {"id": "core", "label": "高频核心包（推荐）", "est_mb": 276, "files": CORE_FILES},
+    "starter": {"id": "starter", "label": "Starter pack", "est_mb": 16, "files": STARTER_FILES},
+    "core": {"id": "core", "label": "Core pack (recommended)", "est_mb": 276, "files": CORE_FILES},
     "depmap": {"id": "depmap", "label": "DepMap 筛选包", "est_mb": 1310, "files": DEPMAP_FILES},
     "full": {"id": "full", "label": f"完整官方包（全部 {len(FULL_FILES)} 文件）", "est_mb": 11200, "files": FULL_FILES},
 }

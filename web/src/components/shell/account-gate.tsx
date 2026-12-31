@@ -3,467 +3,440 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import {
-  getAccountStatus,
-  resendVerificationEmail,
-  signinAccount,
-  signupAccount,
-  verifyAuthOtp,
-  type AccountStatus,
+  getPrefs,
+  getProfile,
+  importNameSearch,
+  importOrcid,
+  importWebsite,
+  readResume,
+  readResumeFile,
+  saveProfile,
+  setWelcomeCompleted,
+  type ResumeProposal,
 } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
-const ROLE_OPTIONS = [
-  { id: "pi", label: "PI / Professor" },
-  { id: "postdoc", label: "Postdoc / Researcher" },
-  { id: "phd", label: "PhD / Graduate Student" },
-  { id: "biotech_rd", label: "Biotech / Pharma R&D" },
-  { id: "clinician", label: "Clinician / MD" },
-  { id: "student", label: "Undergraduate / Student" },
-  { id: "other", label: "Other" },
-] as const;
+type Tab = "cv" | "search";
 
-type Mode = "signup" | "signin" | "verify";
-
-/** Real Cloud Authentication Gate powered by Supabase Auth + Postgres RLS.
- *  Enforces real email verification (blocks fake emails), syncs researcher profiles to cloud Postgres,
- *  and grants a 14-day HMAC-sealed offline grace period for laboratory networks. */
+/** First-launch Welcome & Researcher Profile Setup (replaces the old email/verification-code gate).
+ *  Zero passwords, zero OTP/CAPTCHA: users can upload/paste a CV or run Smart Academic Search
+ *  (OpenAlex + ORCID + PubMed + Web) to auto-populate and save their local profile, or skip right in. */
 export function AccountGate() {
   const pathname = usePathname();
   const { t, lang, setLang } = useI18n();
-  const [status, setStatus] = useState<AccountStatus | null>(null);
-  const [mode, setMode] = useState<Mode>("signup");
+  const [open, setOpen] = useState(false);
+  const [tab, setTab] = useState<Tab>("cv");
 
-  const [email, setEmail] = useState("");
-  const [password, setPassword] = useState("");
-  const [name, setName] = useState("");
-  const [role, setRole] = useState<string>("phd");
+  const [firstName, setFirstName] = useState("");
+  const [lastName, setLastName] = useState("");
   const [institution, setInstitution] = useState("");
-  const [field, setField] = useState("");
-  const [consent, setConsent] = useState(true);
+  const [position, setPosition] = useState("");
+  const [orcid, setOrcid] = useState("");
+  const [website, setWebsite] = useState("");
+  const [interests, setInterests] = useState<string[]>([]);
+  const [publications, setPublications] = useState<string[]>([]);
+  const [skills, setSkills] = useState<string[]>([]);
+  const [background, setBackground] = useState<string[]>([]);
 
-  const [otpCode, setOtpCode] = useState("");
-  const [showOtpBox, setShowOtpBox] = useState(false);
+  const [cvText, setCvText] = useState("");
+  const [searchName, setSearchName] = useState("");
+  const [searchInst, setSearchInst] = useState("");
+  const [searchOrcid, setSearchOrcid] = useState("");
+  const [searchUrl, setSearchUrl] = useState("");
+
   const [busy, setBusy] = useState(false);
-  const [resending, setResending] = useState(false);
-  const [info, setInfo] = useState<string | null>(null);
+  const [statusMsg, setStatusMsg] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const refreshStatus = () => {
-    getAccountStatus()
-      .then((s) => setStatus(s))
-      .catch(() => setStatus(null));
-  };
-
   useEffect(() => {
-    refreshStatus();
-    const onFocus = () => refreshStatus();
-    const onStorage = (e: StorageEvent) => {
-      if (e.key === "mpb_auth_verified") refreshStatus();
+    let alive = true;
+    const check = () => {
+      Promise.all([getPrefs(), getProfile().catch(() => null)])
+        .then(([pv, prof]) => {
+          if (!alive) return;
+          const completed = Boolean(pv?.prefs?.welcome_completed);
+          const hasProfile = Boolean(
+            (prof?.first_name || "").trim() ||
+            (prof?.last_name || "").trim() ||
+            (prof?.institution || "").trim() ||
+            (prof?.publications?.length ?? 0) > 0,
+          );
+          if (!completed && !hasProfile) {
+            setOpen(true);
+          }
+        })
+        .catch(() => {});
     };
-    window.addEventListener("focus", onFocus);
-    window.addEventListener("storage", onStorage);
+    check();
+    const onOpenWelcome = () => {
+      setError(null);
+      setStatusMsg(null);
+      setOpen(true);
+    };
+    window.addEventListener("mpb:open-welcome", onOpenWelcome);
     return () => {
-      window.removeEventListener("focus", onFocus);
-      window.removeEventListener("storage", onStorage);
+      alive = false;
+      window.removeEventListener("mpb:open-welcome", onOpenWelcome);
     };
   }, []);
 
-  // Automatic 3-second silent verification polling while on the "verify" step:
-  // As soon as the user clicks the confirmation link on their phone or PC, this desktop window unlocks automatically!
-  useEffect(() => {
-    if (mode !== "verify" || !email.trim() || !password) return;
-    let alive = true;
-    const poll = () => {
-      signinAccount({ email: email.trim(), password })
-        .then((res) => {
-          if (alive && res.registered) setStatus(res);
-        })
-        .catch(() => {
-          // Expected while still waiting for email link click
-        });
-    };
-    const timer = setInterval(poll, 3000);
-    return () => {
-      alive = false;
-      clearInterval(timer);
-    };
-  }, [mode, email, password]);
+  if (!open || pathname?.startsWith("/auth/callback")) return null;
 
-  // Do not cover the email verification callback route.
-  if (pathname?.startsWith("/auth/callback")) return null;
-  if (!status || status.registered || status.dev_skip) return null;
-
-  // Use the public HTTPS landing page so clicking the link on ANY mobile phone or PC browser always opens cleanly (never a broken localhost page!).
-  const callbackUrl = "https://h7156318030.github.io/Micro-Planet-Bioscience/verified.html";
-
-  const handleSignup = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setInfo(null);
-    setBusy(true);
-    try {
-      const res = await signupAccount({
-        email: email.trim(),
-        password,
-        name: name.trim(),
-        role,
-        institution: institution.trim(),
-        research_field: field.trim(),
-        consent_privacy: consent,
-        redirect_to: callbackUrl,
-      });
-      if ("registered" in res && res.registered) {
-        setStatus(res);
-      } else {
-        setMode("verify");
-        setInfo(t("Verification email sent to {email}. Click the confirmation link in your inbox (on this computer or your phone), then click Sign In below.", { email: email.trim() }));
+  const mergeList = (prev: string[], next?: string[]) => {
+    if (!next?.length) return prev;
+    const out = [...prev];
+    const seen = new Set(out.map((x) => x.toLowerCase()));
+    for (const item of next) {
+      const s = item.trim();
+      if (s && !seen.has(s.toLowerCase())) {
+        out.push(s);
+        seen.add(s.toLowerCase());
       }
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+    }
+    return out;
+  };
+
+  const applyProposal = (p: ResumeProposal, sourceLabel: string) => {
+    if (p.first_name) setFirstName(p.first_name);
+    if (p.last_name) setLastName(p.last_name);
+    if (p.institution) setInstitution(p.institution);
+    if (p.position) setPosition(p.position);
+    if (p.orcid) setOrcid(p.orcid);
+    if (p.website) setWebsite(p.website);
+    setInterests((prev) => mergeList(prev, p.interests));
+    setPublications((prev) => mergeList(prev, p.publications));
+    setSkills((prev) => mergeList(prev, p.skills));
+    setBackground((prev) => mergeList(prev, p.background));
+    const parts = [
+      p.first_name || p.last_name ? `${p.last_name || ""}${p.first_name ? " " + p.first_name : ""}`.trim() : "",
+      p.institution || "",
+      p.publications?.length ? (lang === "zh" ? `${p.publications.length} 篇论文` : `${p.publications.length} publications`) : "",
+      p.sources_used?.length ? p.sources_used.join(" + ") : "",
+    ].filter(Boolean);
+    setStatusMsg(
+      lang === "zh"
+        ? `已从${sourceLabel}自动提取并填充：${parts.join(" · ") || "基础信息"}`
+        : `Auto-filled from ${sourceLabel}: ${parts.join(" · ") || "profile fields"}`,
+    );
+  };
+
+  const handleCvFile = async (file: File) => {
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await readResumeFile(file, undefined, true, true);
+      setCvText(res.text);
+      applyProposal(res, file.name);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
 
-  const handleSignin = async (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
+  const handleCvPaste = async () => {
+    if (cvText.trim().length < 40) return;
+    setBusy(true);
     setError(null);
-    setInfo(null);
+    setStatusMsg(null);
+    try {
+      const res = await readResume(cvText.trim(), true);
+      applyProposal(res, lang === "zh" ? "简历文本" : "CV text");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSmartSearch = async () => {
+    if (searchName.trim().length < 2) return;
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await importNameSearch(searchName.trim(), searchInst.trim(), true);
+      applyProposal(res, lang === "zh" ? "智能学术搜索" : "Smart Search");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleOrcid = async () => {
+    if (!searchOrcid.trim()) return;
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await importOrcid(searchOrcid.trim(), true);
+      applyProposal(res, "ORCID");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleWebsite = async () => {
+    if (!searchUrl.trim()) return;
+    setBusy(true);
+    setError(null);
+    setStatusMsg(null);
+    try {
+      const res = await importWebsite(searchUrl.trim(), true);
+      applyProposal(res, lang === "zh" ? "个人主页" : "homepage");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleSkip = async () => {
     setBusy(true);
     try {
-      const res = await signinAccount({ email: email.trim(), password });
-      setStatus(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setBusy(false);
-    }
+      await setWelcomeCompleted(true);
+    } catch {}
+    setBusy(false);
+    setOpen(false);
   };
 
-  const handleResend = async () => {
-    setError(null);
-    setInfo(null);
-    setResending(true);
-    try {
-      await resendVerificationEmail({ email: email.trim(), redirect_to: callbackUrl });
-      setInfo(t("Verification email re-sent. Please check your inbox and spam folder."));
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setResending(false);
-    }
-  };
-
-  const handleVerifyOtp = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setInfo(null);
+  const handleSaveAndEnter = async () => {
     setBusy(true);
+    setError(null);
     try {
-      const res = await verifyAuthOtp({ email: email.trim(), token: otpCode.trim() });
-      setStatus(res);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      await saveProfile({
+        first_name: firstName.trim(),
+        last_name: lastName.trim(),
+        institution: institution.trim(),
+        position: position.trim(),
+        orcid: orcid.trim(),
+        website: website.trim(),
+        interests,
+        publications,
+        skills,
+        background,
+      });
+      await setWelcomeCompleted(true);
+      setOpen(false);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
     } finally {
       setBusy(false);
     }
   };
+
+  const inputCls = "mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent";
 
   return (
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={t("Sign in to Micro-Planet Bioscience")}
+      aria-label={lang === "zh" ? "欢迎使用 Micro-Planet Bioscience" : "Welcome to Micro-Planet Bioscience"}
       className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-paper/95 p-4 backdrop-blur-sm"
     >
-      <div className="w-full max-w-lg rounded-2xl border border-line bg-card p-6 shadow-2xl">
+      <div className="w-full max-w-2xl rounded-2xl border border-line bg-card p-6 shadow-2xl">
         <div className="flex items-start justify-between gap-3">
           <div>
             <div className="inline-flex items-center gap-2 rounded-full bg-accent-soft px-2.5 py-0.5 text-xs font-medium text-accent">
               <span>Micro-Planet Bioscience</span>
               <span>·</span>
-              <span>{t("Cloud Verified Account")}</span>
+              <span>{lang === "zh" ? "首次启动欢迎" : "Welcome"}</span>
             </div>
-            <h1 className="mt-2 font-serif text-xl font-semibold text-ink">
-              {mode === "verify"
-                ? t("Verify your email address")
-                : mode === "signin"
-                  ? t("Sign in to your account")
-                  : t("Create your researcher account")}
+            <h1 className="mt-2 font-serif text-2xl font-semibold text-ink">
+              {lang === "zh" ? "让科研助手先认识你" : "Personalize your research assistant"}
             </h1>
             <p className="mt-1 text-xs text-soft">
-              {mode === "verify"
-                ? t("Real email verification protects your account and syncs your plan across devices.")
-                : t("Verify your email once to unlock the OS-level Proactive Agent, Desktop Floating Orb, and Live Voice.")}
+              {lang === "zh"
+                ? "无需登录或验证码。上传个人简历，或通过智能学术搜索自动更新你的研究信息（全部数据仅保存在本地）。"
+                : "No sign-up or verification code required. Upload your CV or run Smart Academic Search to auto-fill your local profile."}
             </p>
           </div>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setLang(lang === "zh" ? "en" : "zh")}
+              className="rounded-md border border-line px-2.5 py-1 text-xs text-soft hover:border-accent hover:text-ink"
+            >
+              {lang === "zh" ? "EN" : "中文"}
+            </button>
+            <button
+              type="button"
+              onClick={handleSkip}
+              aria-label={lang === "zh" ? "关闭" : "Close"}
+              className="rounded-md border border-line px-2 py-1 text-xs text-soft hover:border-accent hover:text-ink"
+            >
+              ✕
+            </button>
+          </div>
+        </div>
+
+        <div className="mt-4 grid grid-cols-2 rounded-lg border border-line bg-panel p-1 text-xs font-medium">
           <button
             type="button"
-            onClick={() => setLang(lang === "zh" ? "en" : "zh")}
-            className="shrink-0 rounded-md border border-line px-2 py-1 text-xs text-soft hover:border-accent hover:text-ink"
+            onClick={() => { setTab("cv"); setError(null); }}
+            className={`rounded-md py-1.5 transition-colors ${tab === "cv" ? "bg-card text-ink shadow-sm" : "text-soft hover:text-ink"}`}
           >
-            {lang === "zh" ? "EN" : "中文"}
+            {lang === "zh" ? "导入个人简历 (PDF / Word / PPT / TXT)" : "Import CV (PDF / Word / PPT / TXT)"}
+          </button>
+          <button
+            type="button"
+            onClick={() => { setTab("search"); setError(null); }}
+            className={`rounded-md py-1.5 transition-colors ${tab === "search" ? "bg-card text-ink shadow-sm" : "text-soft hover:text-ink"}`}
+          >
+            {lang === "zh" ? "智能搜索并更新个人信息" : "Smart Search & Auto-Fill"}
           </button>
         </div>
 
-        {mode !== "verify" && (
-          <div className="mt-4 grid grid-cols-2 rounded-lg border border-line bg-panel p-1 text-xs font-medium">
+        {tab === "cv" && (
+          <div className="mt-4 space-y-3">
+            <div className="flex flex-wrap items-center gap-3 rounded-xl border border-dashed border-line bg-panel/60 p-4">
+              <label className={`cursor-pointer rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 dark:text-black ${busy ? "pointer-events-none opacity-50" : ""}`}>
+                {busy ? (lang === "zh" ? "正在识别…" : "Reading…") : (lang === "zh" ? "选择简历文件" : "Choose CV file")}
+                <input
+                  type="file"
+                  accept=".pdf,.docx,.pptx,.txt,.md"
+                  className="sr-only"
+                  disabled={busy}
+                  onChange={(e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (f) void handleCvFile(f);
+                  }}
+                />
+              </label>
+              <span className="text-xs text-soft">
+                {lang === "zh" ? "支持 PDF、Word、PPT、TXT、MD（最高 10 MB），上传后自动识别并更新档案。" : "Supports PDF, Word, PPT, TXT, MD (up to 10 MB). Automatically extracts & saves."}
+              </span>
+            </div>
+            <textarea
+              value={cvText}
+              onChange={(e) => setCvText(e.target.value)}
+              rows={4}
+              placeholder={lang === "zh" ? "或直接粘贴你的简历 / 个人简介文本…" : "Or paste your CV / bio text here…"}
+              className="w-full rounded-lg border border-line bg-paper px-3 py-2 text-xs text-ink outline-none focus:border-accent"
+            />
             <button
               type="button"
-              onClick={() => { setMode("signup"); setError(null); setInfo(null); }}
-              className={`rounded-md py-1.5 transition-colors ${mode === "signup" ? "bg-card text-ink shadow-sm" : "text-soft hover:text-ink"}`}
+              onClick={handleCvPaste}
+              disabled={busy || cvText.trim().length < 40}
+              className="rounded-lg border border-line bg-card px-3.5 py-1.5 text-xs font-medium text-ink hover:border-accent disabled:opacity-40"
             >
-              {t("Create account")}
-            </button>
-            <button
-              type="button"
-              onClick={() => { setMode("signin"); setError(null); setInfo(null); }}
-              className={`rounded-md py-1.5 transition-colors ${mode === "signin" ? "bg-card text-ink shadow-sm" : "text-soft hover:text-ink"}`}
-            >
-              {t("Sign in")}
+              {busy ? (lang === "zh" ? "正在识别…" : "Extracting…") : (lang === "zh" ? "识别文本并自动填充" : "Extract & auto-fill")}
             </button>
           </div>
         )}
 
-        {mode === "signup" && (
-          <form onSubmit={handleSignup} className="mt-4 space-y-3">
-            <div className="grid gap-3 sm:grid-cols-2">
+        {tab === "search" && (
+          <div className="mt-4 space-y-3">
+            <div className="grid gap-2 sm:grid-cols-[1fr_1fr_auto] sm:items-end">
               <label className="block">
-                <span className="text-xs font-medium text-ink">
-                  {t("Work or academic email")} <span className="text-warn">*</span>
-                </span>
-                <input
-                  type="email"
-                  required
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  placeholder="name@university.edu"
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                />
-              </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-ink">
-                  {t("Password")} <span className="text-warn">*</span>
-                </span>
-                <input
-                  type="password"
-                  required
-                  minLength={6}
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder={t("At least 6 characters")}
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                />
-              </label>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-xs font-medium text-ink">
-                  {t("Your name")} <span className="text-warn">*</span>
-                </span>
+                <span className="text-xs font-medium text-ink">{lang === "zh" ? "姓名" : "Full name"}</span>
                 <input
                   type="text"
-                  required
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder={t("e.g. Dr. Lin")}
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+                  value={searchName}
+                  onChange={(e) => setSearchName(e.target.value)}
+                  placeholder={lang === "zh" ? "如：Wei Zhang 或 张伟" : "e.g. Wei Zhang"}
+                  className={inputCls}
                 />
               </label>
-
               <label className="block">
-                <span className="text-xs font-medium text-ink">{t("Role")}</span>
-                <select
-                  value={role}
-                  onChange={(e) => setRole(e.target.value)}
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                >
-                  {ROLE_OPTIONS.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {t(r.label)}
-                    </option>
-                  ))}
-                </select>
-              </label>
-            </div>
-
-            <div className="grid gap-3 sm:grid-cols-2">
-              <label className="block">
-                <span className="text-xs font-medium text-ink">{t("Institution / Company")}</span>
+                <span className="text-xs font-medium text-ink">{lang === "zh" ? "单位 / 学校（选填）" : "Institution (optional)"}</span>
                 <input
                   type="text"
-                  value={institution}
-                  onChange={(e) => setInstitution(e.target.value)}
-                  placeholder={t("University, hospital or biotech")}
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
+                  value={searchInst}
+                  onChange={(e) => setSearchInst(e.target.value)}
+                  placeholder={lang === "zh" ? "如：Tsinghua University" : "e.g. Tsinghua University"}
+                  className={inputCls}
                 />
               </label>
-
-              <label className="block">
-                <span className="text-xs font-medium text-ink">{t("Primary research field")}</span>
-                <input
-                  type="text"
-                  value={field}
-                  onChange={(e) => setField(e.target.value)}
-                  placeholder={t("e.g. Oncology, Bioinformatics")}
-                  className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-                />
-              </label>
-            </div>
-
-            <label className="flex items-start gap-2 rounded-lg border border-line bg-panel p-3 text-xs text-soft">
-              <input
-                type="checkbox"
-                checked={consent}
-                onChange={(e) => setConsent(e.target.checked)}
-                className="mt-0.5 accent-[var(--accent)]"
-              />
-              <span>
-                {t("I agree to register my account profile. Your local PDFs, experimental datasets, and personal API keys stay strictly on this computer and are never uploaded.")}
-              </span>
-            </label>
-
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
-
-            <div className="flex items-center justify-between gap-3 pt-1">
-              <span className="text-[11px] text-soft">
-                {t("Includes {days}-day offline grace for lab networks.", { days: status.offline_grace_days })}
-              </span>
-              <button
-                type="submit"
-                disabled={busy || !email.trim() || password.length < 6 || !name.trim() || !consent}
-                className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 dark:text-black"
-              >
-                {busy ? t("Sending verification…") : t("Register & verify email →")}
-              </button>
-            </div>
-          </form>
-        )}
-
-        {mode === "signin" && (
-          <form onSubmit={handleSignin} className="mt-4 space-y-3">
-            <label className="block">
-              <span className="text-xs font-medium text-ink">{t("Work or academic email")}</span>
-              <input
-                type="email"
-                required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="name@university.edu"
-                className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-              />
-            </label>
-
-            <label className="block">
-              <span className="text-xs font-medium text-ink">{t("Password")}</span>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder={t("Enter your password")}
-                className="mt-1 w-full rounded-lg border border-line bg-paper px-3 py-2 text-sm text-ink outline-none focus:border-accent"
-              />
-            </label>
-
-            {info && <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{info}</p>}
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
-
-            <div className="flex items-center justify-between gap-3 pt-1">
               <button
                 type="button"
-                disabled={resending || !email.trim()}
-                onClick={handleResend}
-                className="text-xs text-soft hover:text-accent disabled:opacity-40"
+                disabled={busy || searchName.trim().length < 2}
+                onClick={handleSmartSearch}
+                className="rounded-lg bg-accent px-4 py-2 text-xs font-medium text-white hover:opacity-90 disabled:opacity-40 dark:text-black"
               >
-                {resending ? t("Resending…") : t("Resend verification email")}
-              </button>
-              <button
-                type="submit"
-                disabled={busy || !email.trim() || !password}
-                className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 dark:text-black"
-              >
-                {busy ? t("Signing in…") : t("Sign in →")}
+                {busy ? (lang === "zh" ? "搜索中…" : "Searching…") : (lang === "zh" ? "智能搜索" : "Smart Search")}
               </button>
             </div>
-          </form>
-        )}
-
-        {mode === "verify" && (
-          <div className="mt-4 space-y-4">
-            <div className="rounded-xl border border-accent/30 bg-accent-soft/40 p-4 text-sm text-ink">
-              <div className="flex items-center gap-2 font-medium">
-                <span className="pulse inline-block h-2 w-2 rounded-full bg-accent" aria-hidden="true" />
-                <span>{t("Check your inbox: {email}", { email: email.trim() })}</span>
-              </div>
-              <ol className="mt-2 list-decimal space-y-1 pl-5 text-xs text-soft">
-                <li>{t("Open the verification email from Micro-Planet Bioscience (check spam/junk if needed).")}</li>
-                <li>{t("Click the confirmation link inside the email — works cleanly on both your phone and computer.")}</li>
-                <li>{t("This window checks automatically every 3 seconds and unlocks as soon as you verify!")}</li>
-              </ol>
-            </div>
-
-            {info && <p className="rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{info}</p>}
-            {error && <p className="rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
-
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <button
-                type="button"
-                onClick={() => handleSignin()}
-                disabled={busy}
-                className="flex-1 rounded-lg bg-accent px-4 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 dark:text-black"
-              >
-                {busy ? t("Checking verification…") : t("I've verified my email — Sign in →")}
-              </button>
-            </div>
-
-            <div className="flex flex-wrap items-center justify-between gap-2 border-t border-line pt-3 text-xs text-soft">
-              <button
-                type="button"
-                disabled={resending}
-                onClick={handleResend}
-                className="hover:text-accent disabled:opacity-40"
-              >
-                {resending ? t("Resending…") : t("Resend verification email")}
-              </button>
-              <button
-                type="button"
-                onClick={() => setShowOtpBox((v) => !v)}
-                className="hover:text-accent"
-              >
-                {t("Have a verification code?")}
-              </button>
-              <button
-                type="button"
-                onClick={() => { setMode("signup"); setError(null); setInfo(null); }}
-                className="hover:text-ink"
-              >
-                {t("Change email")}
-              </button>
-            </div>
-
-            {showOtpBox && (
-              <form onSubmit={handleVerifyOtp} className="flex gap-2">
-                <input
-                  type="text"
-                  value={otpCode}
-                  onChange={(e) => setOtpCode(e.target.value)}
-                  placeholder={t("Enter 6 or 8-digit code")}
-                  className="flex-1 rounded-lg border border-line bg-paper px-3 py-1.5 font-mono text-sm tracking-widest text-ink outline-none focus:border-accent"
-                />
-                <button
-                  type="submit"
-                  disabled={busy || otpCode.trim().length < 6}
-                  className="rounded-lg border border-accent bg-accent-soft px-3 py-1.5 text-xs font-medium text-accent hover:bg-accent hover:text-white disabled:opacity-40"
-                >
-                  {t("Verify code")}
+            <p className="text-[11px] text-soft">
+              {lang === "zh"
+                ? "自动聚合 OpenAlex、ORCID、PubMed 与网页公开学术信息，无需配置 API Key。"
+                : "Aggregates OpenAlex, ORCID, PubMed, and public web profiles automatically (no API key required)."}
+            </p>
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="flex items-end gap-2">
+                <label className="block flex-1">
+                  <span className="text-xs text-soft">ORCID</span>
+                  <input value={searchOrcid} onChange={(e) => setSearchOrcid(e.target.value)} placeholder="0000-0002-1825-0097" className={inputCls} />
+                </label>
+                <button type="button" disabled={busy || !searchOrcid.trim()} onClick={handleOrcid} className="rounded-lg border border-line bg-card px-3 py-2 text-xs hover:border-accent disabled:opacity-40">
+                  {lang === "zh" ? "导入" : "Import"}
                 </button>
-              </form>
+              </div>
+              <div className="flex items-end gap-2">
+                <label className="block flex-1">
+                  <span className="text-xs text-soft">{lang === "zh" ? "个人 / 实验室主页" : "Personal / lab URL"}</span>
+                  <input value={searchUrl} onChange={(e) => setSearchUrl(e.target.value)} placeholder="https://" className={inputCls} />
+                </label>
+                <button type="button" disabled={busy || !searchUrl.trim()} onClick={handleWebsite} className="rounded-lg border border-line bg-card px-3 py-2 text-xs hover:border-accent disabled:opacity-40">
+                  {lang === "zh" ? "读取" : "Read"}
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {statusMsg && <p className="mt-3 rounded-lg bg-accent-soft px-3 py-2 text-xs text-accent">{statusMsg}</p>}
+        {error && <p className="mt-3 rounded-lg bg-warn/10 px-3 py-2 text-xs text-warn">{t(error)}</p>}
+
+        <div className="mt-4 rounded-xl border border-line bg-panel/50 p-3.5">
+          <div className="mb-2 flex items-center justify-between text-xs">
+            <span className="font-medium text-ink">{lang === "zh" ? "个人档案预览（可随时修改）" : "Profile preview (editable anytime)"}</span>
+            {publications.length > 0 && (
+              <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-medium text-accent">
+                {lang === "zh" ? `已导入 ${publications.length} 篇论文` : `${publications.length} publications imported`}
+              </span>
             )}
           </div>
-        )}
+          <div className="grid gap-2 sm:grid-cols-2">
+            <input value={lastName} onChange={(e) => setLastName(e.target.value)} placeholder={lang === "zh" ? "姓 / Last name" : "Last name"} className="rounded-md border border-line bg-card px-2.5 py-1.5 text-xs outline-none focus:border-accent" />
+            <input value={firstName} onChange={(e) => setFirstName(e.target.value)} placeholder={lang === "zh" ? "名 / First name" : "First name"} className="rounded-md border border-line bg-card px-2.5 py-1.5 text-xs outline-none focus:border-accent" />
+            <input value={institution} onChange={(e) => setInstitution(e.target.value)} placeholder={lang === "zh" ? "单位 / 学校" : "Institution"} className="rounded-md border border-line bg-card px-2.5 py-1.5 text-xs outline-none focus:border-accent" />
+            <input value={position} onChange={(e) => setPosition(e.target.value)} placeholder={lang === "zh" ? "职务 / 职称" : "Position"} className="rounded-md border border-line bg-card px-2.5 py-1.5 text-xs outline-none focus:border-accent" />
+          </div>
+          {interests.length > 0 && (
+            <div className="mt-2 flex flex-wrap gap-1.5">
+              {interests.slice(0, 8).map((x) => (
+                <span key={x} className="rounded-full border border-accent/30 bg-accent-soft/60 px-2 py-0.5 text-[11px] text-accent">
+                  {x}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+          <button
+            type="button"
+            onClick={handleSkip}
+            disabled={busy}
+            className="rounded-lg border border-line bg-card px-4 py-2 text-xs text-soft hover:border-accent hover:text-ink disabled:opacity-40"
+          >
+            {lang === "zh" ? "稍后设置，直接进入工作台" : "Skip for now"}
+          </button>
+          <button
+            type="button"
+            onClick={handleSaveAndEnter}
+            disabled={busy}
+            className="rounded-lg bg-accent px-5 py-2 text-sm font-medium text-white hover:opacity-90 disabled:opacity-40 dark:text-black"
+          >
+            {busy ? (lang === "zh" ? "保存中…" : "Saving…") : (lang === "zh" ? "保存并进入工作台 →" : "Save & enter workspace →")}
+          </button>
+        </div>
       </div>
     </div>
   );

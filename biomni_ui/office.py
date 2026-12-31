@@ -616,27 +616,45 @@ def _read_xlsx(path: Path) -> str:
 
 
 def _read_pdf(path: Path) -> str:
+    fitz = None
     try:
-        import pymupdf as fitz
-    except ImportError:  # older installs
-        import fitz  # type: ignore[no-redef]
+        import pymupdf as fitz  # type: ignore[no-redef]
+    except ImportError:
+        try:
+            import fitz  # type: ignore[no-redef]
+        except ImportError:
+            fitz = None
 
-    from biomni_ui.core import ocr  # a page with no text layer (a scan) is read by OCR when the OCR package is installed
+    if fitz is not None:
+        from biomni_ui.core import ocr  # a page with no text layer (a scan) is read by OCR when the OCR package is installed
 
-    use_ocr = ocr.available()
-    pdf = fitz.open(str(path))
+        use_ocr = ocr.available()
+        pdf = fitz.open(str(path))
+        try:
+            parts = []
+            for i, page in enumerate(pdf, 1):
+                text = page.get_text().strip()
+                heading = f"--- page {i} ---"
+                if not text and use_ocr and i <= ocr.MAX_PAGES:
+                    text = ocr.page_text(page).strip()
+                    heading = f"--- page {i} (OCR) ---"
+                parts.append(f"{heading}\n{text}")
+            return "\n".join(parts)
+        finally:
+            pdf.close()
+
+    # Fallback when PyMuPDF is unavailable: use pdfplumber, then PyPDF2.
     try:
-        parts = []
-        for i, page in enumerate(pdf, 1):
-            text = page.get_text().strip()
-            heading = f"--- page {i} ---"
-            if not text and use_ocr and i <= ocr.MAX_PAGES:
-                text = ocr.page_text(page).strip()
-                heading = f"--- page {i} (OCR) ---"
-            parts.append(f"{heading}\n{text}")
-        return "\n".join(parts)
-    finally:
-        pdf.close()
+        import pdfplumber
+
+        with pdfplumber.open(str(path)) as pdf:
+            return "\n".join(f"--- page {i} ---\n{(page.extract_text() or '').strip()}" for i, page in enumerate(pdf.pages, 1))
+    except Exception:
+        pass
+    from PyPDF2 import PdfReader
+
+    reader = PdfReader(str(path))
+    return "\n".join(f"--- page {i} ---\n{(page.extract_text() or '').strip()}" for i, page in enumerate(reader.pages, 1))
 
 
 def _read_csv(path: Path, delimiter: str) -> str:
@@ -653,14 +671,24 @@ def _read_csv(path: Path, delimiter: str) -> str:
     return "\n".join(" | ".join(r) for i, r in enumerate(rows) if i < MAX_CSV_ROWS)
 
 
-PRIVATE = re.compile(r"(?i)(/ui_data/|/secrets/|\.env$|providers\.json$|chatgpt_auth)")  # matched against the resolved path, slashes forward
+PRIVATE = re.compile(r"(?i)(/secrets/|\.env$|providers\.json$|chatgpt_auth|account\.json$|settings\.json$|prefs\.json$)")  # matched against the resolved path, slashes forward
+_ALLOWED_UI_DATA = re.compile(r"(?i)/ui_data/(workspace_data|uploads|results|papers_pdf|profile_cv)(/|$)")
+
+
+def _is_private_office_path(path: Path) -> bool:
+    s = str(path.resolve()).replace("\\", "/")
+    if PRIVATE.search(s):
+        return True
+    if "/ui_data/" in s.lower() and not _ALLOWED_UI_DATA.search(s):
+        return True
+    return False
 
 
 def read_office(path: str, start: int = 0, max_chars: int = MAX_READ) -> str:
     """Read the text of a .docx, .pptx, .xlsx, .pdf, .csv/.tsv, .txt, .md or .ics file, with its headings, tables and sheets.
     Long files come back in parts: use `start` (the number printed at the end) to read on."""
     p = Path(path)
-    if PRIVATE.search(str(p.resolve()).replace("\\", "/")):
+    if _is_private_office_path(p):
         return "Refused: that file is part of the application's private data. Read a file from the project or the workspace instead."
     if not p.exists():
         return f"File not found: {path}"

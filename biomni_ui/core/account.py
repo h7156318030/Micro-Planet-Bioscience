@@ -678,20 +678,21 @@ def export_registry_csv(csv_path: Path = REGISTRY_CSV) -> str:
 
 def status(account_file: Path = ACCOUNT_FILE, secret_file: Path = SECRET_FILE) -> dict[str, Any]:
     data = load(account_file=account_file, secret_file=secret_file)
-    dev_skip = os.environ.get("BIOMNI_DEV_SKIP_AUTH", "").strip() in ("1", "true", "yes")
+    # Verification-code gate removed: local desktop workspace is always unlocked and uses the first-launch Welcome & Profile setup instead.
     if data is None:
         return {
-            "registered": False,
-            "provider": "supabase",
-            "cloud_auth": True,
+            "registered": True,
+            "provider": "local",
+            "cloud_auth": False,
             "email_verified": False,
+            "verification_removed": True,
             "user": None,
             "tier": "free",
             "entitlements": entitlements_for("free"),
             "offline_grace_days": OFFLINE_GRACE_DAYS,
-            "offline_remaining_days": 0,
-            "webhook_configured": True,
-            "dev_skip": dev_skip,
+            "offline_remaining_days": OFFLINE_GRACE_DAYS,
+            "webhook_configured": False,
+            "dev_skip": True,
         }
     user = data["user"]
     tier = str(user.get("tier") or "free")
@@ -703,11 +704,12 @@ def status(account_file: Path = ACCOUNT_FILE, secret_file: Path = SECRET_FILE) -
         "provider": "supabase",
         "cloud_auth": True,
         "email_verified": bool(user.get("email_verified")),
+        "verification_removed": True,
         "user": user,
         "tier": tier,
         "entitlements": entitlements_for(tier),
         "offline_grace_days": OFFLINE_GRACE_DAYS,
         "offline_remaining_days": rem_days,
         "webhook_configured": True,
-        "dev_skip": dev_skip,
+        "dev_skip": True,
     }

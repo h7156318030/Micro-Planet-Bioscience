@@ -657,19 +657,25 @@ def _session_digest(conversation_id: str) -> str:
     )
 
 
-def _adopt_draft(draft: str, conversation_id: str) -> tuple[str, str] | None:
+def _adopt_draft(draft: str, conversation_id: str) -> dict[str, str] | None:
     src, dst = _upload_dir(draft), _upload_dir(conversation_id)
+    mapping: dict[str, str] = {}
     for f in list(src.iterdir()):
         if f.is_file():
+            old_path = str(f.resolve())
+            raw_path = str(f)
             target = dst / f.name
             if target.exists():
                 target = dst / f"{f.stem}-{uuid.uuid4().hex[:6]}{f.suffix}"
             f.replace(target)
+            new_path = str(target.resolve())
+            mapping[old_path] = new_path
+            mapping[raw_path] = new_path
     try:
         src.rmdir()
     except OSError:
         pass
-    return str(src), str(dst)
+    return mapping or None
 
 
 def _llm():

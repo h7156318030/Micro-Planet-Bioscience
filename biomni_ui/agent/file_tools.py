@@ -221,12 +221,22 @@ def _slashed(path: Path) -> str:
     return "/".join(part.rstrip(" .") or part for part in str(path).replace("\\", "/").split("/"))  # Windows ignores trailing dots and spaces in a name
 
 
+_ALLOWED_UI_DATA = re.compile(r"(?i)(^|/)ui_data/(workspace_data|uploads|results|papers_pdf|profile_cv)(/|$)")
+_HARD_PRIVATE = re.compile(r"(?i)((^|/)(secrets|\.ssh|\.aws|\.gnupg)(/|$)|(^|/)\.env(\.[\w.-]+)?(/|$)|(^|/)(providers\.json|account\.json|settings\.json|prefs\.json|\.netrc|\.git-credentials|\.npmrc|\.pypirc)$|"
+                           r"chatgpt_auth|(^|/)\.codex/auth\.json$|(^|/)\.claude/\.credentials\.json$|(^|/)id_(rsa|ed25519|ecdsa|dsa)$)")
+
+
 def is_private(path: Path, cwd: Path) -> bool:
-    """True for a private file. Inside the task's folder only the part below it is judged, so where the workspace lives does not matter."""
+    """True for a private file. User files inside ui_data/workspace_data (uploads/results), papers_pdf, or profile_cv are allowed."""
     try:
-        return bool(PRIVATE.search(_slashed(path.relative_to(Path(cwd).resolve()))))
+        slashed = _slashed(path.relative_to(Path(cwd).resolve()))
     except ValueError:
-        return bool(PRIVATE.search(_slashed(path)))
+        slashed = _slashed(path)
+    if _HARD_PRIVATE.search(slashed):
+        return True
+    if _ALLOWED_UI_DATA.search(slashed):
+        return False
+    return bool(PRIVATE.search(slashed))
 
 
 def resolve(raw: Any, cwd: Path) -> Path:

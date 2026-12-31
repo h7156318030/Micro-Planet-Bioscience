@@ -119,6 +119,7 @@ export function ProfileCard() {
   const [newModule, setNewModule] = useState("");
   const [focus, setFocus] = useState<FocusTopic[]>([]);
   const [cv, setCv] = useState("");
+  const [autoSave, setAutoSave] = useState(true);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reading, setReading] = useState<{ file: string; since: number } | null>(null);
@@ -246,14 +247,19 @@ export function ProfileCard() {
       .filter(Boolean)
       .join(" ");
 
-  /** Runs one source: its proposal fills the form, and the page says what it found. */
+  /** Runs one source: its proposal fills the form, and optionally auto-saves straight into prefs.json. */
   const fromSource = async (fetch: () => Promise<ResumeProposal>, first: string) => {
     setBusy(true);
     setMsg(null);
     try {
       const p = await fetch();
       const s = fillFrom(p);
-      setMsg({ ok: true, text: readMsg(p, first, s) });
+      if (p.auto_saved && p.profile) {
+        setDraft((d) => (d ? { ...d, ...p.profile, publications: p.profile?.publications ?? [], custom_sections: p.profile?.custom_sections ?? [] } : d));
+        setMsg({ ok: true, text: `${first} ${s.found.length ? t("Filled: {fields}.", { fields: s.found.join(", ") }) : ""} ${t("Saved. The agent uses these facts in every task.")}`.trim() });
+      } else {
+        setMsg({ ok: true, text: readMsg(p, first, s) });
+      }
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -265,9 +271,14 @@ export function ProfileCard() {
     setBusy(true);
     setMsg(null);
     try {
-      const p = await readResume(cv);
+      const p = await readResume(cv, autoSave);
       const s = fillFrom(p);
-      setMsg({ ok: true, text: readMsg(p, t("Read."), s) });
+      if (p.auto_saved && p.profile) {
+        setDraft((d) => (d ? { ...d, ...p.profile, publications: p.profile?.publications ?? [], custom_sections: p.profile?.custom_sections ?? [] } : d));
+        setMsg({ ok: true, text: `${t("Read.")} ${s.found.length ? t("Filled: {fields}.", { fields: s.found.join(", ") }) : ""} ${t("Saved. The agent uses these facts in every task.")}`.trim() });
+      } else {
+        setMsg({ ok: true, text: readMsg(p, t("Read."), s) });
+      }
     } catch (e) {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
@@ -286,11 +297,16 @@ export function ProfileCard() {
     setNow(Date.now());
     setReading({ file: f.name, since: Date.now() });
     try {
-      const r = await readResumeFile(f, ac.signal, keepCv);
+      const r = await readResumeFile(f, ac.signal, keepCv, autoSave);
       setCv(r.text);
       const s = fillFrom(r);
       if (r.saved) setKept(r.saved);
-      setMsg({ ok: true, text: readMsg(r, t("Read {file} ({n} characters).", { file: r.file, n: r.chars }), s) });
+      if (r.auto_saved && r.profile) {
+        setDraft((d) => (d ? { ...d, ...r.profile, publications: r.profile?.publications ?? [], custom_sections: r.profile?.custom_sections ?? [] } : d));
+        setMsg({ ok: true, text: `${t("Read {file} ({n} characters).", { file: r.file, n: r.chars })} ${s.found.length ? t("Filled: {fields}.", { fields: s.found.join(", ") }) : ""} ${t("Saved. The agent uses these facts in every task.")}`.trim() });
+      } else {
+        setMsg({ ok: true, text: readMsg(r, t("Read {file} ({n} characters).", { file: r.file, n: r.chars }), s) });
+      }
     } catch (e) {
       const stopped = ac.signal.aborted;
       setMsg({
@@ -531,6 +547,10 @@ export function ProfileCard() {
                 <input type="checkbox" checked={keepCv} onChange={(e) => setKeepCv(e.target.checked)} className="accent-[var(--accent)]" />
                 {t("Keep this CV for the agent")}
               </label>
+              <label className="flex items-center gap-2 text-xs text-soft">
+                <input type="checkbox" checked={autoSave} onChange={(e) => setAutoSave(e.target.checked)} className="accent-[var(--accent)]" />
+                {t("Auto-save after recognition or search")}
+              </label>
               <span className="text-xs text-soft">
                 {t("PDF, Word, PowerPoint or text, up to 10 MB. The app reads the file here; it keeps the file and its text only when “Keep this CV” is ticked; its text goes once to the model you chose in Settings → Models.")}
               </span>
@@ -586,7 +606,7 @@ export function ProfileCard() {
               <button
                 type="button"
                 disabled={busy || !orcid.trim()}
-                onClick={() => fromSource(() => importOrcid(orcid), t("Read the ORCID record."))}
+                onClick={() => fromSource(() => importOrcid(orcid, autoSave), t("Read the ORCID record."))}
                 className={btnSecondaryHover}
               >
                 {t("Read the ORCID record")}
@@ -602,7 +622,7 @@ export function ProfileCard() {
               <button
                 type="button"
                 disabled={busy || !site.trim()}
-                onClick={() => fromSource(() => importWebsite(site), t("Read the web page."))}
+                onClick={() => fromSource(() => importWebsite(site, autoSave), t("Read the web page."))}
                 className={btnSecondaryHover}
               >
                 {t("Read the web page")}
@@ -633,7 +653,7 @@ export function ProfileCard() {
               <button
                 type="button"
                 disabled={busy || search.name.trim().length < 2}
-                onClick={() => fromSource(() => importNameSearch(search.name.trim(), search.institution.trim()), t("Searched the web."))}
+                onClick={() => fromSource(() => importNameSearch(search.name.trim(), search.institution.trim(), autoSave), t("Searched the web."))}
                 className={btnSecondaryHover}
               >
                 {t("Search")}

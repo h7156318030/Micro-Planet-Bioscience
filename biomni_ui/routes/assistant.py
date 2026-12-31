@@ -516,7 +516,7 @@ def export_thread_audit(thread_id: str, project_id: str = Query(default="quick",
         conv = server.store.get_conversation(conv_id)
         if conv is None or any(t.get("status") == "running" for t in conv.get("tasks") or []):
             continue
-        task_zips[conv_id] = audit_export.build(conv, server.manager.roots)
+        task_zips[conv_id] = audit_export.build(conv, [*server.manager.roots, server._upload_dir(), server.workdir.results_base()])
     data = thread_audit.build_zip(thread, msgs, log, task_zips)
     name = f"proactive-chat-{time.strftime('%Y%m%d-%H%M%S')}.zip"
     return Response(content=data, media_type="application/zip", headers={"Content-Disposition": f"attachment; filename*=UTF-8''{quote(name)}"})
