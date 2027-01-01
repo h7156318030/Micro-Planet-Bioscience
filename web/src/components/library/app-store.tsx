@@ -267,13 +267,12 @@ export function AppStorePanel() {
         </button>
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex flex-wrap gap-2" role="tablist">
+        <div className="flex flex-wrap gap-2">
           {(["app", "database"] as const).map((k) => (
             <button
               key={k}
               type="button"
-              role="tab"
-              aria-selected={kind === k}
+              aria-pressed={kind === k}
               onClick={() => {
                 setKind(k);
                 setCategory("");

@@ -141,13 +141,14 @@ function RuleForm({ draft, onChange }: { draft: RuleDraft; onChange: (d: RuleDra
 
 /** 合集: groups of papers. A manual collection holds the papers you put in it; a smart one holds whatever matches its conditions now, so a paper
  *  saved tomorrow joins it by itself. Deleting a collection keeps its papers. */
-export function CollectionsView() {
+export function CollectionsView({ onChanged }: { onChanged?: () => void } = {}) {
   const { t } = useI18n();
   const [items, setItems] = useState<Collection[] | null>(null);
   const [name, setName] = useState("");
   const [smart, setSmart] = useState(false);
   const [rule, setRule] = useState<RuleDraft>(EMPTY_RULE);
   const [editing, setEditing] = useState(false);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const [openId, setOpenId] = useState<string | null>(null);
   const [papers, setPapers] = useState<SavedPaper[]>([]);
   const [all, setAll] = useState<SavedPaper[] | null>(null);
@@ -169,6 +170,7 @@ export function CollectionsView() {
     setOpenId(id);
     setAdding(false);
     setEditing(false);
+    setRenaming(null);
     collectionPapers(id)
       .then((r) => setPapers(r.papers))
       .catch(fail);
@@ -183,6 +185,7 @@ export function CollectionsView() {
       setSmart(false);
       setRule(EMPTY_RULE);
       await load();
+      onChanged?.();
       open(c.id);
     } catch (e) {
       fail(e);
@@ -204,6 +207,7 @@ export function CollectionsView() {
       await updateCollection(id, { paper_ids: [...picked] });
       setAdding(false);
       await load();
+      onChanged?.();
       open(id);
     } catch (e) {
       fail(e);
@@ -216,7 +220,22 @@ export function CollectionsView() {
       await updateCollection(c.id, { rule: ruleOf(rule) });
       setEditing(false);
       await load();
+      onChanged?.();
       open(c.id);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const saveRename = async (c: Collection) => {
+    const trimmed = (renaming ?? "").trim();
+    if (!trimmed) return;
+    setError(null);
+    try {
+      await updateCollection(c.id, { name: trimmed });
+      setRenaming(null);
+      await load();
+      onChanged?.();
     } catch (e) {
       fail(e);
     }
@@ -228,6 +247,7 @@ export function CollectionsView() {
       await deleteCollection(id);
       setOpenId(null);
       await load();
+      onChanged?.();
     } catch (e) {
       fail(e);
     }
@@ -315,10 +335,38 @@ export function CollectionsView() {
                 {t("Done adding")}
               </button>
             )}
+            <button type="button" onClick={() => setRenaming(current.name)} className={btnSmall}>
+              {t("Rename")}
+            </button>
             <button type="button" onClick={() => remove(current.id)} className={btnSmall}>
               {t("Delete collection")}
             </button>
           </div>
+
+          {renaming !== null && (
+            <form
+              className="mt-3 flex flex-wrap items-center gap-2"
+              onSubmit={(e) => {
+                e.preventDefault();
+                void saveRename(current);
+              }}
+            >
+              <input
+                className={`${inputCls} max-w-xs`}
+                value={renaming}
+                onChange={(e) => setRenaming(e.target.value)}
+                onKeyDown={(e) => e.key === "Escape" && setRenaming(null)}
+                aria-label={t("Collection name")}
+                autoFocus
+              />
+              <button type="submit" disabled={!renaming.trim()} className={btnPrimary}>
+                {t("Save")}
+              </button>
+              <button type="button" onClick={() => setRenaming(null)} className={btnSmall}>
+                {t("Cancel")}
+              </button>
+            </form>
+          )}
 
           {current.smart && editing && (
             <div className="mt-3 rounded-xl border border-line bg-panel p-3">

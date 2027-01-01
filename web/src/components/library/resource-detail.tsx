@@ -79,7 +79,7 @@ export function ResourceDetail({
       <aside role="dialog" aria-label={d?.title ?? t("Details")} onClick={(e) => e.stopPropagation()} className="flex h-full w-full max-w-xl flex-col border-l border-line bg-paper shadow-xl">
         <div className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
           <div className="min-w-0">
-            <h2 className="truncate font-serif text-xl font-semibold">{d ? (d.kind === "skill" ? skillTitle(d.id, d.title, lang) : d.title) : "…"}</h2>
+            <h2 className="truncate font-serif text-xl font-semibold">{d ? (d.kind === "skill" ? skillTitle(d.id, d.title, lang) : t(d.title)) : "…"}</h2>
             {d && (
               <p className="mt-1 flex flex-wrap gap-1.5 text-[11px] text-soft">
                 {d.category && <span className="rounded bg-codebg px-1.5 py-px">{t(d.category)}</span>}
@@ -98,7 +98,7 @@ export function ResourceDetail({
           {!d && !error && <p className="text-soft">{t("Loading…")}</p>}
           {d && (
             <>
-              {d.description && <p className="text-ink-2">{d.kind === "skill" ? skillDescription(d.id, d.description, lang) : d.description}</p>}
+              {d.description && <p className="text-ink-2">{d.kind === "skill" ? skillDescription(d.id, d.description, lang) : t(d.description)}</p>}
               <p className="text-xs text-soft">
                 <StatsLine stats={d.stats} />
               </p>

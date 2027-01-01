@@ -128,7 +128,7 @@ export function SoftwareList({ libraries, data, query, onChanged }: { libraries:
         {chip("all", t("All"), counts.all)}
         {chip("installed", t("Installed"), counts.installed)}
         {chip("missing", t("Not installed"), counts.missing)}
-        <span className="text-xs text-soft">{t("Checked on this computer. The data files shown here are the ones not downloaded yet.")}</span>
+        <span className="text-xs text-soft">{t("Checked on this computer. Select missing Python or R packages to install via official PyPI or a fast China mirror.")}</span>
       </div>
 
       {/* Multi-select batch install toolbar */}

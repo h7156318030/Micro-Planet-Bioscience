@@ -15,7 +15,7 @@ type Note = { page: number; point: [number, number] };
  * A PDF read and annotated in the page: drag over words to highlight, underline or strike them with a comment, or add a note at a point; the annotations are
  * saved into the PDF itself (any reader shows them) and listed at the side. A copy of the file as it was is kept.
  */
-export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: boolean }) {
+export function PdfReview({ source, fill = false, readonly = false }: { source: PdfSource; fill?: boolean; readonly?: boolean }) {
   const { t } = useI18n();
   const key = source.paper ? `paper:${source.paper}` : `file:${source.path}`;
   const [state, setState] = useState<{ key: string; doc?: PdfDoc; error?: string } | null>(null);
@@ -79,7 +79,7 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
   };
 
   const down = (e: MouseEvent<HTMLDivElement>, page: number) => {
-    if (e.button !== 0) return;
+    if (readonly || e.button !== 0) return;
     e.preventDefault();
     if (placing) {
       setNote({ page, point: point(e, page) });
@@ -98,7 +98,7 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
     setMessage("");
   };
   const move = (e: MouseEvent<HTMLDivElement>, page: number) => {
-    if (!drag || drag.page !== page || !words[page]) return;
+    if (readonly || !drag || drag.page !== page || !words[page]) return;
     const [x, y] = point(e, page);
     const b = nearestWord(words[page], x, y);
     setSelection({ page, a: drag.a, b, text: wordsText(words[page], drag.a, b) });
@@ -151,10 +151,14 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
           />
           / {doc.pages.length}
         </label>
-        <button type="button" aria-pressed={placing} className={`${small} ${placing ? "border-accent bg-accent-soft" : ""}`} onClick={() => setPlacing((v) => !v)}>
-          {placing ? t("Click the page to place the note") : t("Add a note")}
-        </button>
-        <span className={`text-soft ${selection || note ? "invisible" : ""}`}>{t("Drag over words to mark them.")}</span>
+        {!readonly && (
+          <>
+            <button type="button" aria-pressed={placing} className={`${small} ${placing ? "border-accent bg-accent-soft" : ""}`} onClick={() => setPlacing((v) => !v)}>
+              {placing ? t("Click the page to place the note") : t("Add a note")}
+            </button>
+            <span className={`text-soft ${selection || note ? "invisible" : ""}`}>{t("Drag over words to mark them.")}</span>
+          </>
+        )}
       </div>
       <div className="flex min-h-0 flex-1 gap-2">
         <div className="relative min-h-0 min-w-0 flex-1">
@@ -165,14 +169,14 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
                 <div
                   key={page}
                   id={`pdf-${key}-${page}`}
-                  className={`relative mx-auto mb-3 select-none bg-white shadow ${placing ? "cursor-crosshair" : "cursor-text"}`}
+                  className={`relative mx-auto mb-3 select-none bg-white shadow ${readonly ? "cursor-default" : placing ? "cursor-crosshair" : "cursor-text"}`}
                   style={{ width: w * scale, height: h * scale }}
-                  onMouseEnter={() => wordsOf(page)}
+                  onMouseEnter={() => { if (!readonly) wordsOf(page); }}
                   onMouseDown={(e) => down(e, page)}
                   onMouseMove={(e) => move(e, page)}
                 >
                   {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img src={pdfPageUrl(source, page, Math.min(5, Math.max(0.5, Math.round(scale * (window.devicePixelRatio || 1) * 4) / 4)), doc.version)} alt={t("Page {n}", { n: page + 1 })} loading="lazy" draggable={false} onLoad={() => wordsOf(page)} className="absolute inset-0 h-full w-full" />
+                  <img src={pdfPageUrl(source, page, Math.min(5, Math.max(0.5, Math.round(scale * (window.devicePixelRatio || 1) * 4) / 4)), doc.version)} alt={t("Page {n}", { n: page + 1 })} loading="lazy" draggable={false} onLoad={() => { if (!readonly) wordsOf(page); }} className="absolute inset-0 h-full w-full" />
                   {selection?.page === page &&
                     words[page] &&
                     lineBoxes(words[page], selection.a, selection.b).map(([x0, y0, x1, y1], i) => (
@@ -214,7 +218,7 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
             </div>
           )}
         </div>
-        {doc.annotations.length > 0 && (
+        {!readonly && doc.annotations.length > 0 && (
           <aside aria-label={t("Annotations")} className="w-52 shrink-0 space-y-1.5 overflow-y-auto text-xs">
             <p className="font-medium">{t("Annotations ({n})", { n: doc.annotations.length })}</p>
             {doc.annotations.map((a) => (
@@ -239,21 +243,31 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
   );
 }
 
-/** A PDF with the choice between the browser's own viewer (search, thumbnails) and reading with annotation. */
+/** A PDF rendered as crisp in-app pages with optional annotation mode — avoids Chromium native PDF plugin overflow inside modals. */
 export function PdfPane({ source, viewerUrl, title, fill = false }: { source: PdfSource; viewerUrl: string; title: string; fill?: boolean }) {
   const { t } = useI18n();
+  const key = source.paper ? `paper:${source.paper}` : `file:${source.path}`;
   const [annotate, setAnnotate] = useState(true);
   return (
     <div className={`flex min-h-0 flex-col gap-1 overflow-hidden ${fill ? "h-full" : "h-[78vh]"}`}>
-      <div role="group" aria-label={t("Reading mode")} className="flex shrink-0 gap-1 text-xs">
+      <div role="group" aria-label={t("Reading mode")} className="flex shrink-0 items-center gap-1 text-xs">
         <button type="button" aria-pressed={!annotate} onClick={() => setAnnotate(false)} className={`${small} ${annotate ? "" : "border-accent bg-accent-soft"}`}>
           {t("Read")}
         </button>
         <button type="button" aria-pressed={annotate} onClick={() => setAnnotate(true)} className={`${small} ${annotate ? "border-accent bg-accent-soft" : ""}`}>
           {t("Highlight and comment")}
         </button>
+        <a href={viewerUrl} target="_blank" rel="noreferrer" title={title} className={`${small} ml-auto`}>
+          {t("Open in new tab")}
+        </a>
       </div>
-      <div className="relative min-h-0 flex-1 overflow-hidden">{annotate ? <PdfReview source={source} fill /> : <iframe src={viewerUrl} title={title} className="block h-full w-full rounded-md border border-line bg-white" />}</div>
+      <div className="relative min-h-0 flex-1 overflow-hidden">
+        {annotate ? (
+          <PdfReview key={`ann-${key}`} source={source} fill />
+        ) : (
+          <PdfReview key={`read-${key}`} source={source} fill readonly />
+        )}
+      </div>
     </div>
   );
 }

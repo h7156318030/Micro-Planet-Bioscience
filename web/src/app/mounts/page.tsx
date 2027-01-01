@@ -37,26 +37,21 @@ function itemsOf(m: Mounts, tab: TabKey, t: (k: string, v?: Record<string, strin
 function Mounts() {
   const { lang, t } = useI18n();
   const pathname = usePathname();
-  const searchKey = useSearchParams().toString();
+  const searchParams = useSearchParams();
+  const urlTab = searchParams.get("tab");
+  const tab: TabKey = TABS.some((x) => x.key === urlTab) ? (urlTab as TabKey) : "skills";
   const [projects, setProjects] = useState<Project[]>([]);
   const [projectId, setProjectId] = useState("quick");
   const [data, setData] = useState<Mounts | null>(null);
-  const [tab, setTab] = useState<TabKey>("skills");
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState("main"); // a tab's own views (see TABS): what is mounted first, then what only that tab has
   const [editor, setEditor] = useState<{ initial: SkillInput; isNew: boolean } | null>(null); // writing or editing a skill
   const [importOpen, setImportOpen] = useState(false);
   useEffect(() => {
-    const read = () => {
-      const want = new URLSearchParams(window.location.search).get("tab");
-      setTab(TABS.some((x) => x.key === want) ? (want as TabKey) : "skills");
-      setView("main");
-      setEditor(null);
-    };
-    read();
-    window.addEventListener("popstate", read);
-    return () => window.removeEventListener("popstate", read);
-  }, [pathname, searchKey]);
+    setView("main");
+    setEditor(null);
+    setImportOpen(false);
+  }, [pathname, tab]);
 
   const load = useCallback(() => {
     getMounts(projectId)

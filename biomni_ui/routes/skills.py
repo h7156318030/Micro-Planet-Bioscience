@@ -25,7 +25,7 @@ def _save_skill(skill_id: str, body: SkillIn):
 
     srv = _srv()
     try:
-        s = srv.skills.save(skill_id, {k: getattr(body, k) for k in FIELDS}, body.body)
+        s = srv.skills.save(skill_id, {k: getattr(body, k, "") for k in FIELDS}, body.body)
     except ValueError as e:
         raise HTTPException(status_code=400, detail=str(e)) from e
     srv._resync_skills()
@@ -41,6 +41,8 @@ class SkillIn(BaseModel):
     avoid: str = ""
     uses: str = ""
     chain: str = ""
+    status: str = ""
+    source_task: str = ""
     body: str = ""
 
 

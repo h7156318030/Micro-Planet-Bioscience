@@ -364,7 +364,7 @@ export const tools: Record<string, string> = {
   "Every paper you save is in the whole library. A paper saved while working in a project or a conversation is also linked to it, so each can show its own papers.": "你保存的每篇论文都在全库中。在某个项目或对话中保存的论文，还会关联到该项目或对话，因此每个项目和对话都能显示自己的文献。",
   "PMIDs, DOIs or links": "PMID、DOI 或链接",
   "One PMID, DOI or link per line, for example:\n38412345\n10.1038/s41586-020-2649-2": "每行一个 PMID、DOI 或链接，例如：\n38412345\n10.1038/s41586-020-2649-2",
-  "Add papers": "添加论文",
+  "Add papers": "添加文献",
   "Choose a project or conversation above to link them there.": "在上方选择项目或对话，即可把这些论文关联到那里。",
   "{n} added.": "已添加 {n} 篇。",
   "already in the library": "已在文献库中",

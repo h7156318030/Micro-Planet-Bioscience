@@ -17,7 +17,7 @@ const PAGES: { id: ResourcePage; label: string; href: string; hint: string }[] =
   { id: "tools", label: "Tools and packages", href: "/skills?cat=tools", hint: "The agent's own tools, the software packages it can use in code, and extensions" },
 ];
 
-const row = (on: boolean) => `flex w-full items-center rounded-lg px-3 py-2 text-left text-sm ${on ? "bg-card font-medium text-ink shadow-sm" : "text-soft hover:bg-card hover:text-ink"}`;
+const row = (on: boolean) => `flex w-full items-center rounded-lg px-3 py-2 text-left text-sm focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${on ? "bg-card font-medium text-ink shadow-sm" : "text-soft hover:bg-card hover:text-ink"}`;
 
 /** The left column of the resource center. With `onSelect` the capability and tool rows switch the page in place; the others are links. */
 export function ResourceNav({ current, onSelect }: { current: ResourcePage | null; onSelect?: (id: "capabilities" | "tools") => void }) {

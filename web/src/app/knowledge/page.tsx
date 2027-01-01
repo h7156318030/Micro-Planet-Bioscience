@@ -411,7 +411,7 @@ export default function LibraryPage() {
         {heading(
           "collections",
           t("Collections"),
-          <button type="button" onClick={() => open({ kind: "collections" })} title={t("Collections")} aria-label={t("Collections")} className="grid size-5 place-items-center rounded text-soft hover:bg-card hover:text-ink">
+          <button type="button" onClick={() => open({ kind: "collections" })} title={t("New collection")} aria-label={t("New collection")} className="grid size-5 place-items-center rounded text-soft hover:bg-card hover:text-ink">
             <Icon name="plus" size={12} />
           </button>,
         )}
@@ -529,7 +529,7 @@ export default function LibraryPage() {
             {section.kind === "inbox" && <InboxView onChanged={loadCounts} />}
             {section.kind === "duplicates" && <DuplicatesView />}
             {section.kind === "journals" && <JournalsView />}
-            {section.kind === "collections" && <CollectionsView />}
+            {section.kind === "collections" && <CollectionsView onChanged={loadCounts} />}
             {section.kind === "citations" && <CitationStyles />}
             {section.kind === "templates" && <TemplatesView />}
             {section.kind === "extractor" && <LiteratureExtractor projectId={currentProject || "quick"} />}

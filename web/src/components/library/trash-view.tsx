@@ -65,7 +65,12 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
   const empty = () => {
     if (!rows?.length) return;
     if (!window.confirm(t("Delete everything in the trash for good? This cannot be undone. Folders on your computer are not touched."))) return;
-    void run("*", () => emptyLibraryTrash(), t("The trash is empty."));
+    void run("*", () => emptyLibraryTrash(), t("Trash emptied."));
+  };
+
+  const formatSubtitle = (sub: string) => {
+    const m = /^(\d+)\s+papers?$/i.exec(sub.trim());
+    return m ? t("{n} papers", { n: Number(m[1]) }) : sub;
   };
 
   const kinds = Array.from(new Set((rows ?? []).map((r) => r.kind)));
@@ -108,7 +113,7 @@ export function TrashView({ onChanged }: { onChanged?: () => void }) {
                       <span className="truncate text-sm">{p.title}</span>
                     </div>
                     <div className="truncate text-xs text-ink-2" title={p.subtitle}>
-                      {p.subtitle}
+                      {formatSubtitle(p.subtitle)}
                       {p.deleted && p.kind !== "paper" ? `${p.subtitle ? " · " : ""}${t("Deleted {when}", { when: new Date(p.deleted * 1000).toLocaleString() })}` : ""}
                     </div>
                   </div>

@@ -171,6 +171,15 @@ class FrontmatterParsing(unittest.TestCase):
         meta3, _ = skill_files.parse(lit)
         self.assertEqual(meta3["description"], "Line one\nLine two")
 
+    def test_skill_in_covers_all_frontmatter_fields(self):
+        from biomni_ui.routes.skills import SkillIn
+        from biomni_ui.skills.skills import FIELDS
+
+        payload = SkillIn(id="mpb-test-skill", title="MPB Test Skill", description="Desc", body="Steps")
+        data = {k: getattr(payload, k) for k in FIELDS}
+        self.assertEqual(data["status"], "")
+        self.assertEqual(data["source_task"], "")
+
 
 if __name__ == "__main__":
     unittest.main()

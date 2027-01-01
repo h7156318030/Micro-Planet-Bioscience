@@ -60,10 +60,10 @@ export function ToolUniverseCard() {
   return (
     <section className={`mt-5 ${cardBox}`}>
       <h2 className="font-serif text-base font-semibold">
-        ToolUniverse
+        ToolUniverse{" "}
         {status && (
-          <span className="ml-2 text-sm font-normal text-soft">
-            {status.version} · {t("{n} tools", { n: status.count.toLocaleString() })}
+          <span className="ml-1 text-sm font-normal text-soft">
+            {status.version === "unknown" || status.version === "not installed" ? t("Not installed") : status.version} · {t("{n} tools", { n: status.count.toLocaleString() })}
           </span>
         )}
       </h2>
@@ -78,7 +78,13 @@ export function ToolUniverseCard() {
           <li>{t("If a tool fails, the message says why; the agent corrects the argument or tries another tool that returns the same kind of fact.")}</li>
         </ol>
       </details>
-      {status?.error && <p className="mt-2 text-sm text-warn">{t("ToolUniverse could not be read: {error}", { error: status.error })}</p>}
+      {status?.error && (
+        <p className="mt-2 text-sm text-soft">
+          {/No module named ['"]tooluniverse['"]|not installed/i.test(status.error)
+            ? t("Optional package tooluniverse is not installed yet. Install it from Packages or pip if needed.")
+            : t("ToolUniverse could not be read: {error}", { error: status.error })}
+        </p>
+      )}
       <form
         className="mt-3 flex gap-2"
         onSubmit={(e) => {

@@ -215,7 +215,7 @@ export default function LibraryPage() {
                     </div>
                   </div>
                   {it.description && <p className="mt-2 text-sm">{it.description}</p>}
-                  {it.note && <p className="mt-1 text-xs text-soft">{it.note}</p>}
+                  {it.note && <p className="mt-1 text-xs text-soft">{t(it.note)}</p>}
                   {it.archived && <p className="mt-1 text-xs text-warn">⚠ {t("Archived by its author: it will not be updated")}</p>}
                   {it.license === "unclear" && <p className="mt-1 text-xs text-warn">⚠ {t("Licence unclear: read the repository's LICENSE file")}</p>}
                   {it.kind === "skills" && it.warnings?.map((w) => (
@@ -242,7 +242,7 @@ export default function LibraryPage() {
                             <ul className="mt-1.5 space-y-1 font-mono text-xs">
                               {c.findings.slice(0, 12).map((f, i) => (
                                 <li key={i}>
-                                  {t("line {n}", { n: f.line })} · {f.severity} · {f.rule}: <span className="text-soft">{f.text}</span>
+                                  {t("line {n}", { n: f.line })} · {t(f.severity)} · {t(f.rule)}: <span className="text-soft">{f.text}</span>
                                 </li>
                               ))}
                             </ul>
