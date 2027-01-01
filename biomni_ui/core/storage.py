@@ -16,33 +16,47 @@ GROUPS: dict[str, str] = {
     "browser_profile": "browser",
     "paperqa_venv": "literature",
     "backups": "backups",
+    "packages": "packages",
 }
 LABELS: dict[str, str] = {
     "database": "Conversations and settings database",
     "logs": "Server logs",
     "browser": "Browser profile",
     "literature": "Literature search environment",
+    "packages": "Installed scientific packages",
     "backups": "Backups",
     "other": "Everything else",
 }
 DB_PREFIX = "biomni_ui.db"
+_DIR_CACHE: dict[str, tuple[float, tuple[int, int]]] = {}
+_CACHE_TTL = 60.0
 
 
 def _tree_size(path: Path) -> tuple[int, int]:
-    """(bytes, files) under a folder, without following links. Unreadable entries count as zero."""
+    """(bytes, files) under a folder, without following links. Unreadable entries count as zero. Cached briefly for large folders."""
+    import time
+
+    key = str(path)
+    now = time.monotonic()
+    cached = _DIR_CACHE.get(key)
+    if cached and now - cached[0] < _CACHE_TTL:
+        return cached[1]
     total = 0
     files = 0
     for dirpath, _dirs, names in os.walk(path, followlinks=False):
         for name in names:
-            full = Path(dirpath) / name
+            full = os.path.join(dirpath, name)
             try:
-                if full.is_symlink() or not full.is_file():
+                st = os.lstat(full)
+                if os.path.islink(full) or not (st.st_mode & 0o100000):
                     continue
-                total += full.stat().st_size
+                total += st.st_size
                 files += 1
             except OSError:
                 continue
-    return total, files
+    result = (total, files)
+    _DIR_CACHE[key] = (now, result)
+    return result
 
 
 def _group_of(entry: Path) -> str:

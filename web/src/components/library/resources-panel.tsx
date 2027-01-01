@@ -92,6 +92,7 @@ export function ResourcesPanel() {
 
   const nBase = tools.filter((x) => x.base).length;
   const nExtension = tools.length - nBase;
+  const mountsLoaded = mounts !== null;
   const pill = (id: Tab, label: string, n?: number) => (
     <button
       key={id}
@@ -107,9 +108,9 @@ export function ResourcesPanel() {
   );
   const tabs = (
     <div role="tablist" aria-label={t("Tools")} className="flex items-center gap-2">
-      {pill("tools", t("Tools"), nBase)}
+      {pill("tools", t("Tools"), mountsLoaded ? nBase : undefined)}
       {pill("packages", t("Packages"), resources?.libraries.filter((i) => i.installed !== false).length)}
-      {pill("extension", t("Extension"), nExtension)}
+      {pill("extension", t("Extension"), mountsLoaded ? nExtension : undefined)}
       {pill("biohub", t("Bio-Models"), 7)}
     </div>
   );
@@ -120,13 +121,27 @@ export function ResourcesPanel() {
         {error && <p className="text-sm text-warn">{error}</p>}
         {tab === "tools" && (
           <>
-            <MountGrid kind="tool" only="base" items={tools} projects={projects} projectId={projectId} onProject={setProjectId} onChange={change} lead={tabs} />
+            {!mountsLoaded ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">{tabs}</div>
+                <p className="text-sm text-soft">{t("Loading…")}</p>
+              </div>
+            ) : (
+              <MountGrid kind="tool" only="base" items={tools} projects={projects} projectId={projectId} onProject={setProjectId} onChange={change} lead={tabs} />
+            )}
             {resources && resources.tools.length > 0 && <FunctionList items={resources.tools} />}
           </>
         )}
         {tab === "extension" && (
           <>
-            <MountGrid kind="tool" only="optional" items={tools} projects={projects} projectId={projectId} onProject={setProjectId} onChange={change} lead={tabs} empty={t("No extension tools are listed.")} />
+            {!mountsLoaded ? (
+              <div className="space-y-4">
+                <div className="flex flex-wrap items-center gap-2">{tabs}</div>
+                <p className="text-sm text-soft">{t("Loading…")}</p>
+              </div>
+            ) : (
+              <MountGrid kind="tool" only="optional" items={tools} projects={projects} projectId={projectId} onProject={setProjectId} onChange={change} lead={tabs} empty={t("No extension tools are listed.")} />
+            )}
             <ToolUniverseCard />
             <ToolExtensions />
           </>

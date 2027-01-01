@@ -1,6 +1,7 @@
 "use client";
 
-import { fileUrl, type Mention } from "@/lib/api";
+import { fileUrl, type Artifact, type Mention } from "@/lib/api";
+import { usePreview } from "@/components/results/file-preview";
 import { useState } from "react";
 import { useI18n } from "@/lib/i18n";
 
@@ -11,6 +12,17 @@ export type UploadingFile = { id: string; name: string; size: number; status: "u
 export type PastedText = { id: string; label: string; text: string };
 
 const IMAGE = /\.(png|jpe?g|gif|webp|bmp|svg)$/i;
+const TABLE = /\.(csv|tsv|xlsx|xlsm|xls)$/i;
+const VIDEO = /\.(mp4|webm|mov|m4v)$/i;
+
+function artifactKindOf(name: string): Artifact["kind"] {
+  if (IMAGE.test(name)) return "image";
+  if (/\.pdf$/i.test(name)) return "pdf";
+  if (/\.(html?|htm)$/i.test(name)) return "html";
+  if (VIDEO.test(name)) return "video";
+  if (TABLE.test(name)) return "table";
+  return "text";
+}
 
 /** The picture of an image attachment, or its type badge when the picture cannot be shown. */
 function Thumb({ src, name, tone }: { src: string | undefined; name: string; tone: string }) {
@@ -55,6 +67,7 @@ export function AttachmentCards({
   onRemoveText?: (id: string) => void;
 }) {
   const { t } = useI18n();
+  const openPreview = usePreview();
   if (files.length === 0 && uploads.length === 0 && texts.length === 0) return null;
 
   const card = "group flex max-w-full items-center gap-2.5 rounded-xl border border-line bg-paper px-2.5 py-2";
@@ -90,6 +103,12 @@ export function AttachmentCards({
             target="_blank"
             rel="noreferrer"
             title={m.label}
+            onClick={(e) => {
+              if (openPreview) {
+                e.preventDefault();
+                openPreview({ name: m.label, path: m.id, kind: artifactKindOf(m.label) });
+              }
+            }}
             className="flex min-w-0 flex-1 items-center gap-2.5 hover:opacity-85"
           >
             <Thumb src={fileUrl(m.id)} name={m.label} tone="bg-accent-soft text-accent" />

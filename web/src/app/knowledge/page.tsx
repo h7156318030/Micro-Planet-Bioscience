@@ -236,13 +236,23 @@ export default function LibraryPage() {
       ? t("The main library and the sub-libraries it is made of.")
     : section.kind === "sites"
       ? t("Sites worth coming back to: regulators, databases, journals, company pages. The agent finds them with library_search, opens them with read_webpage, and the more a site is used, the higher it ranks.")
+    : section.kind === "templates"
+      ? t("Reusable prompt and report templates saved in your library.")
+    : section.kind === "extractor"
+      ? t("Extract structured data tables from papers and documents in your library.")
+    : section.kind === "collections"
+      ? t("Named groups of papers organized across topics and projects.")
+    : section.kind === "trash"
+      ? t("Removed papers and items. Restore them or empty the trash.")
     : section.kind === "inbox"
       ? t("Papers you saved and have not started yet. Read the abstract, then start reading, mark it read or ignore it.")
       : section.kind === "papers" && section.level === "project"
         ? t("The papers this project uses. All papers has everything you saved.")
         : inLiterature && section.kind !== "papers"
           ? ""
-          : t("The papers you saved. Open the current project's tab to see only the papers it uses.");
+          : currentProject && projectName
+            ? t("The papers you saved. Open the current project's tab to see only the papers it uses.")
+            : t("All papers saved in your library.");
 
   // One row of a category: drag to reorder, rename, lift to the top level, delete. Used under Other materials and, for a lifted one, beside the paper library.
   const renderCategory = (c: LibraryCategory) => (

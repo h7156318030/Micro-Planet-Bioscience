@@ -301,7 +301,7 @@ export function FilePreview({
               <a href={downloadUrl(file.path)} className="text-xs text-white/70 hover:text-white">{t("Download")}</a>
             </div>
           ) : file.kind === "pdf" ? (
-            <div className="h-full min-h-[70vh] p-2">
+            <div className="h-full min-h-[70vh] overflow-hidden p-2">
               <PdfPane key={file.path} source={{ path: file.path }} viewerUrl={fileUrl(file.path)} title={file.name} fill />
             </div>
           ) : isMcpUiArtifact(file) ? (

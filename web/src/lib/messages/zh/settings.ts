@@ -124,6 +124,8 @@ export const settings: Record<string, string> = {
   "Failed or interrupted": "失败或中断",
   "Low ratings (1–2) / all ratings": "低分（1–2 分）/ 全部评分",
   "Timed on finished tasks only; definitions in biomni_ui/metrics.py.": "只统计已完成的任务；定义见 biomni_ui/metrics.py。",
+  "Timed on finished tasks only.": "只统计已完成的任务。",
+  "Installed scientific packages": "已安装科学计算包",
   "Tasks and code runs recorded on this computer. ChatGPT quota is counted by OpenAI and is not visible here; for OpenRouter spending, check its website.": "本机记录的任务和代码运行量。ChatGPT 的额度由 OpenAI 计算，这里看不到；OpenRouter 的花费请到它的网站查看。",
   "Tasks today": "今天的任务",
   "Total tasks": "任务总数",

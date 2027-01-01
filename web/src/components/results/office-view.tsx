@@ -27,8 +27,10 @@ export function OfficeView({ path, name, fill = false }: { path: string; name: s
 }
 
 function parseSlides(text: string): { title: string; body: string }[] {
-  const parts = text.split(/(?=^#{1,3}\s*Slide\s+\d+\b)/im).map((s) => s.trim()).filter(Boolean);
-  if (parts.length < 2 && !/^#{1,3}\s*Slide\s+\d+\b/im.test(text.trim())) return [];
+  const start = text.search(/^#{1,3}\s*Slide\s+\d+\b/im);
+  if (start < 0) return [];
+  const trimmed = text.slice(start);
+  const parts = trimmed.split(/(?=^#{1,3}\s*Slide\s+\d+\b)/im).map((s) => s.trim()).filter(Boolean);
   return parts.map((chunk) => {
     const lines = chunk.split(/\r?\n/);
     const title = lines[0].replace(/^#{1,3}\s*/, "").trim();
@@ -73,10 +75,13 @@ function OfficePages({ path, name, fill = false }: { path: string; name: string;
 
   if (!state || state.path !== path) return <p className="p-6 text-sm text-soft">{t("Drawing the pages… the first time takes about ten seconds.")}</p>;
   if (state.pdf) return <iframe src={state.pdf} title={name} className={`w-full rounded-md border border-line bg-white ${fill ? "h-full min-h-[12rem]" : "h-[75vh] min-h-[60vh]"}`} />;
-  const slides = state.text && /\.pptx?$/i.test(name) ? parseSlides(state.text) : [];
+  const isPptx = /\.pptx?$/i.test(name);
+  const slides = state.text && isPptx ? parseSlides(state.text) : [];
   const hint =
     state.why && /libreoffice/i.test(state.why)
-      ? t("LibreOffice is not installed on this computer — showing structured slide preview. Click Open or Download to view full PowerPoint layout.")
+      ? isPptx
+        ? t("LibreOffice is not installed on this computer — showing structured slide preview. Download to view full PowerPoint layout.")
+        : t("LibreOffice is not installed on this computer — showing structured text preview. Download to view full page layout.")
       : state.why;
   return (
     <div className={fill ? "flex h-full min-h-0 flex-col gap-2" : "space-y-2"}>

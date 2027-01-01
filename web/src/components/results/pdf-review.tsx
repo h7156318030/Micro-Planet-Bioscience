@@ -242,9 +242,9 @@ export function PdfReview({ source, fill = false }: { source: PdfSource; fill?: 
 /** A PDF with the choice between the browser's own viewer (search, thumbnails) and reading with annotation. */
 export function PdfPane({ source, viewerUrl, title, fill = false }: { source: PdfSource; viewerUrl: string; title: string; fill?: boolean }) {
   const { t } = useI18n();
-  const [annotate, setAnnotate] = useState(false);
+  const [annotate, setAnnotate] = useState(true);
   return (
-    <div className={`flex min-h-0 flex-col gap-1 ${fill ? "h-full" : "h-[78vh]"}`}>
+    <div className={`flex min-h-0 flex-col gap-1 overflow-hidden ${fill ? "h-full" : "h-[78vh]"}`}>
       <div role="group" aria-label={t("Reading mode")} className="flex shrink-0 gap-1 text-xs">
         <button type="button" aria-pressed={!annotate} onClick={() => setAnnotate(false)} className={`${small} ${annotate ? "" : "border-accent bg-accent-soft"}`}>
           {t("Read")}
@@ -253,7 +253,7 @@ export function PdfPane({ source, viewerUrl, title, fill = false }: { source: Pd
           {t("Highlight and comment")}
         </button>
       </div>
-      <div className="min-h-0 flex-1">{annotate ? <PdfReview source={source} fill /> : <iframe src={viewerUrl} title={title} className="h-full w-full rounded-md border border-line bg-white" />}</div>
+      <div className="relative min-h-0 flex-1 overflow-hidden">{annotate ? <PdfReview source={source} fill /> : <iframe src={viewerUrl} title={title} className="block h-full w-full rounded-md border border-line bg-white" />}</div>
     </div>
   );
 }

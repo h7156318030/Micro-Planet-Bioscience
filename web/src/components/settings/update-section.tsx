@@ -46,7 +46,7 @@ function eventLabel(ev: string, t: (k: string) => string): string {
   const map: Record<string, string> = {
     pre_upgrade_backup: "Pre-upgrade data backup",
     installer_downloaded: "Verified installer downloaded",
-    install_and_restart: "Silent update & restart",
+    install_and_restart: "Open installer to update",
     applied: "Update applied",
     finished: "Update finished",
     rolled_back: "Rolled back",
@@ -261,28 +261,38 @@ export function UpdateSection() {
         </p>
       )}
       {pendingAction && (
-        <div role="alertdialog" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-accent/50 bg-accent-soft/60 p-3.5 text-sm text-ink shadow-xs">
-          <p className="min-w-0 flex-1">
-            {pendingAction === "install-restart"
-              ? t("Open the downloaded Micro-Planet Bioscience v{version} installer? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.auto?.latest || info?.latest || "" })
-              : pendingAction === "apply"
-                ? t("Replace the program with version {version}? Your settings, keys, memory, results and conversations are kept. The old program is kept so you can roll back.", { version: info?.latest ?? "" })
-                : pendingAction === "restart"
-                  ? t("Restart Micro-Planet Bioscience now? Running background tasks will pause until the app relaunches.")
-                  : t("Go back to the previous program files? Your data is not changed.")}
-          </p>
-          <div className="flex shrink-0 items-center gap-2">
-            <button type="button" onClick={() => setPendingAction(null)} className={btnSecondaryHover}>
-              {t("Cancel")}
-            </button>
-            <button
-              type="button"
-              onClick={pendingAction === "install-restart" ? installAndRestart : pendingAction === "apply" ? applyPatch : pendingAction === "restart" ? restartNow : rollback}
-              disabled={!!busy}
-              className={btnPrimary}
-            >
-              {t("Confirm")}
-            </button>
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-[1px]"
+          onClick={() => setPendingAction(null)}
+        >
+          <div
+            role="alertdialog"
+            aria-modal="true"
+            onClick={(e) => e.stopPropagation()}
+            className="w-full max-w-md space-y-4 rounded-2xl border border-line bg-card p-5 text-sm text-ink shadow-2xl"
+          >
+            <p className="leading-relaxed">
+              {pendingAction === "install-restart"
+                ? t("Open the downloaded Micro-Planet Bioscience v{version} installer? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.auto?.latest || info?.latest || "" })
+                : pendingAction === "apply"
+                  ? t("Replace the program with version {version}? Your settings, keys, memory, results and conversations are kept. The old program is kept so you can roll back.", { version: info?.latest ?? "" })
+                  : pendingAction === "restart"
+                    ? t("Restart Micro-Planet Bioscience now? Running background tasks will pause until the app relaunches.")
+                    : t("Go back to the previous program files? Your data is not changed.")}
+            </p>
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setPendingAction(null)} className={btnSecondaryHover}>
+                {t("Cancel")}
+              </button>
+              <button
+                type="button"
+                onClick={pendingAction === "install-restart" ? installAndRestart : pendingAction === "apply" ? applyPatch : pendingAction === "restart" ? restartNow : rollback}
+                disabled={!!busy}
+                className={btnPrimary}
+              >
+                {t("Confirm")}
+              </button>
+            </div>
           </div>
         </div>
       )}

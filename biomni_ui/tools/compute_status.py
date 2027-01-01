@@ -25,7 +25,7 @@ def machine() -> dict[str, Any]:
                 "memory_used": 0, "memory_total": 0, "commit_used": None, "commit_limit": None, "psutil_available": False}
 
     vm = psutil.virtual_memory()
-    out: dict[str, Any] = {"name": platform.node(), "system": platform.system().lower(), "cpus": psutil.cpu_count(logical=True), "cpu_percent": psutil.cpu_percent(interval=0.2),
+    out: dict[str, Any] = {"name": platform.node(), "system": platform.system().lower(), "cpus": psutil.cpu_count(logical=True), "cpu_percent": psutil.cpu_percent(interval=None),
                            "memory_used": vm.used, "memory_total": vm.total, "commit_used": None, "commit_limit": None}
     try:
         if os.name == "nt":
@@ -78,7 +78,7 @@ def kernels(titles: dict[str, tuple[str, str]] | None = None) -> list[dict[str, 
         except Exception:  # noqa: BLE001
             pass
     if found:
-        time.sleep(0.25)
+        time.sleep(0.05)
     out: list[dict[str, Any]] = []
     for p, lang in found:
         try:

@@ -26,7 +26,7 @@ const TABS: { key: TabKey; kind: MountKind; label: string; views: { id: string; 
 
 function itemsOf(m: Mounts, tab: TabKey, t: (k: string, v?: Record<string, string | number>) => string, lang: Lang): MountItem[] {
   if (tab === "skills") return m.skills.map((s) => ({ id: s.id, title: skillTitle(s.id, s.title, lang), text: skillDescription(s.id, s.description, lang), base: s.base, mounted: s.mounted, off: !s.enabled, tag: s.source === "builtin" ? "Built-in" : "Mine", category: s.category, stats: s.stats }));
-  if (tab === "datasets") return m.datasets.map((d) => ({ id: d.id, title: d.title, text: d.description, base: d.base, mounted: d.mounted, category: d.category, stats: d.stats, tag: d.missing ? "Not downloaded (Tools and packages → Packages)" : undefined }));
+  if (tab === "datasets") return m.datasets.map((d) => ({ id: d.id, title: d.title, text: d.description, base: d.base, mounted: d.mounted, category: d.category, stats: d.stats, tag: d.missing ? "Not downloaded (Settings → General → Packages)" : "Downloaded" }));
   if (tab === "connectors") return m.connectors.map((c) => ({ id: c.id, title: c.title, text: c.mcp_twin ? `${t("{n} tools", { n: c.tools })} · ${t("Also connected as {name} (MCP)", { name: c.mcp_twin })}` : t("{n} tools", { n: c.tools }), base: c.base, mounted: c.mounted, off: !c.enabled, category: c.category, stats: c.stats }));
   if (tab === "mcp") return m.mcp.map((s) => ({ id: s.id, title: s.name, text: s.note, base: s.base, mounted: s.mounted, off: !s.enabled, stats: s.stats }));
   return m.apps.map((a) => ({ id: a.id, title: a.name, text: a.uses ? `${a.uses}×` : "", base: a.base, mounted: a.mounted, category: a.category, stats: a.stats }));

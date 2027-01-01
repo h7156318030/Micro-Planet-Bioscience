@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { downloadUrl, downloadZip, fileUrl, type Artifact } from "@/lib/api";
+import { usePreview } from "@/components/results/file-preview";
 import { FileActions } from "@/components/results/file-actions";
 import { currentLang, useI18n } from "@/lib/i18n";
 import type { ArtifactGroup } from "@/lib/artifact-groups";
@@ -86,6 +87,7 @@ export function ResultsPanel({
   onRefresh?: () => void;
 }) {
   const { t } = useI18n();
+  const ctxPreview = usePreview();
   // Results (what the answer names, documents, pictures) come first; the working files a run leaves behind are one tab away.
   const [scope, setScope] = useState<"final" | "intermediate" | "all">("final");
   const nFinal = allArtifacts.filter((a) => a.role !== "intermediate").length;
@@ -144,10 +146,11 @@ export function ResultsPanel({
     }
   };
 
+  const previewFn = onOpen ?? ctxPreview;
   const open = (file: Artifact) => (ev: React.MouseEvent) => {
-    if (onOpen && !ev.ctrlKey && !ev.metaKey) {
+    if (previewFn && !ev.ctrlKey && !ev.metaKey) {
       ev.preventDefault();
-      onOpen(file);
+      previewFn(file);
     }
   };
 
@@ -228,7 +231,7 @@ export function ResultsPanel({
         <FileActions path={file.path} compact />
       </div>
       {file.kind === "image" && (
-        <a href={fileUrl(file.path)} target="_blank" rel="noreferrer" className="ml-10 mt-1 hidden group-hover:block">
+        <a href={fileUrl(file.path)} target="_blank" rel="noreferrer" onClick={open(file)} className="ml-10 mt-1 hidden group-hover:block">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img src={fileUrl(file.path)} alt={file.name} className="max-h-32 rounded border border-line bg-white" />
         </a>

@@ -35,15 +35,46 @@ PREFIX = "skill_"
 
 
 def parse(text: str) -> tuple[dict[str, str], str]:
-    """Split a skill file into (front matter fields, markdown body)."""
+    """Split a skill file into (front matter fields, markdown body). Handles YAML block scalars (>, >-, |, |-)."""
     m = re.match(r"^---\s*\n(.*?)\n---\s*\n?(.*)$", text, re.DOTALL)
     if not m:
         return {}, text.strip()
     meta: dict[str, str] = {}
-    for line in m.group(1).splitlines():
-        if ":" in line:
-            k, v = line.split(":", 1)
-            meta[k.strip()] = v.strip()
+    block_key: str | None = None
+    block_style: str = ""
+    block_lines: list[str] = []
+
+    def _flush() -> None:
+        nonlocal block_key, block_style, block_lines
+        if block_key is not None:
+            if block_style.startswith(">"):
+                joined = " ".join(ln.strip() for ln in block_lines if ln.strip())
+            else:
+                joined = "\n".join(ln.strip() for ln in block_lines).strip()
+            meta[block_key] = joined
+            block_key = None
+            block_style = ""
+            block_lines = []
+
+    for raw_line in m.group(1).splitlines():
+        if block_key is not None:
+            if raw_line.startswith((" ", "\t")) or not raw_line.strip():
+                block_lines.append(raw_line)
+                continue
+            _flush()
+        if ":" in raw_line and not raw_line.startswith((" ", "\t")):
+            k, v = raw_line.split(":", 1)
+            key = k.strip()
+            val = v.strip()
+            if val in (">", ">-", ">+", "|", "|-", "|+"):
+                block_key = key
+                block_style = val
+                block_lines = []
+            else:
+                if len(val) >= 2 and val[0] == val[-1] and val[0] in ('"', "'"):
+                    val = val[1:-1]
+                meta[key] = val
+    _flush()
     return meta, m.group(2).strip()
 
 

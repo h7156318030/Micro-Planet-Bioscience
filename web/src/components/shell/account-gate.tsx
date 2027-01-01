@@ -50,10 +50,24 @@ export function AccountGate() {
 
   useEffect(() => {
     let alive = true;
+    const fill = (prof: Awaited<ReturnType<typeof getProfile>> | null) => {
+      if (!prof) return;
+      if (prof.first_name) setFirstName(prof.first_name);
+      if (prof.last_name) setLastName(prof.last_name);
+      if (prof.institution) setInstitution(prof.institution);
+      if (prof.position) setPosition(prof.position);
+      if (prof.orcid) setOrcid(prof.orcid);
+      if (prof.website) setWebsite(prof.website);
+      if (prof.interests?.length) setInterests(prof.interests);
+      if (prof.publications?.length) setPublications(prof.publications);
+      if (prof.skills?.length) setSkills(prof.skills);
+      if (prof.background?.length) setBackground(prof.background);
+    };
     const check = () => {
       Promise.all([getPrefs(), getProfile().catch(() => null)])
         .then(([pv, prof]) => {
           if (!alive) return;
+          fill(prof);
           const completed = Boolean(pv?.prefs?.welcome_completed);
           const hasProfile = Boolean(
             (prof?.first_name || "").trim() ||
@@ -71,6 +85,7 @@ export function AccountGate() {
     const onOpenWelcome = () => {
       setError(null);
       setStatusMsg(null);
+      getProfile().then((prof) => { if (alive) fill(prof); }).catch(() => {});
       setOpen(true);
     };
     window.addEventListener("mpb:open-welcome", onOpenWelcome);
@@ -125,7 +140,7 @@ export function AccountGate() {
     setError(null);
     setStatusMsg(null);
     try {
-      const res = await readResumeFile(file, undefined, true, true);
+      const res = await readResumeFile(file, undefined, true, false);
       setCvText(res.text);
       applyProposal(res, file.name);
     } catch (e) {
@@ -141,7 +156,7 @@ export function AccountGate() {
     setError(null);
     setStatusMsg(null);
     try {
-      const res = await readResume(cvText.trim(), true);
+      const res = await readResume(cvText.trim(), false);
       applyProposal(res, lang === "zh" ? "简历文本" : "CV text");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -156,7 +171,7 @@ export function AccountGate() {
     setError(null);
     setStatusMsg(null);
     try {
-      const res = await importNameSearch(searchName.trim(), searchInst.trim(), true);
+      const res = await importNameSearch(searchName.trim(), searchInst.trim(), false);
       applyProposal(res, lang === "zh" ? "智能学术搜索" : "Smart Search");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -171,7 +186,7 @@ export function AccountGate() {
     setError(null);
     setStatusMsg(null);
     try {
-      const res = await importOrcid(searchOrcid.trim(), true);
+      const res = await importOrcid(searchOrcid.trim(), false);
       applyProposal(res, "ORCID");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
@@ -186,7 +201,7 @@ export function AccountGate() {
     setError(null);
     setStatusMsg(null);
     try {
-      const res = await importWebsite(searchUrl.trim(), true);
+      const res = await importWebsite(searchUrl.trim(), false);
       applyProposal(res, lang === "zh" ? "个人主页" : "homepage");
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));

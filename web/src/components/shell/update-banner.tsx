@@ -1,12 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { usePathname } from "next/navigation";
 import { getAutoUpdate, updateCancelDownload, updateInstallAndRestart, updatePauseDownload, updateResumeDownload, type AutoUpdateState } from "@/lib/api";
 import { useI18n } from "@/lib/i18n";
 
 /** Non-intrusive global update bar shown whenever a new release is downloading, paused, or SHA-256 verified and ready. */
 export function UpdateBanner() {
   const { t } = useI18n();
+  const pathname = usePathname();
   const [st, setSt] = useState<AutoUpdateState | null>(null);
   const [dismissed, setDismissed] = useState(false);
   const [installing, setInstalling] = useState(false);
@@ -32,6 +34,7 @@ export function UpdateBanner() {
 
   if (dismissed || !st || !st.latest) return null;
   if (st.phase !== "ready_to_install" && st.phase !== "downloading" && st.phase !== "paused") return null;
+  if (st.phase === "ready_to_install" && pathname === "/settings") return null;
 
   const onInstall = async () => {
     if (!window.confirm(t("Open the downloaded Micro-Planet Bioscience v{version} installer? All conversations, memory, knowledge libraries, and installed packs are preserved.", { version: st.latest }))) {

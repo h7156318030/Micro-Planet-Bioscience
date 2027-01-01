@@ -119,8 +119,9 @@ export function ProfileCard() {
   const [newModule, setNewModule] = useState("");
   const [focus, setFocus] = useState<FocusTopic[]>([]);
   const [cv, setCv] = useState("");
-  const [autoSave, setAutoSave] = useState(true);
+  const [autoSave, setAutoSave] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [reading, setReading] = useState<{ file: string; since: number } | null>(null);
   const [keepCv, setKeepCv] = useState(true); // keep the CV for the agent (the default; untick to read it without keeping it)
@@ -169,6 +170,7 @@ export function ProfileCard() {
 
   const save = async () => {
     setBusy(true);
+    setSaving(true);
     setMsg(null);
     try {
       const saved = await saveProfile({
@@ -195,6 +197,7 @@ export function ProfileCard() {
       setMsg({ ok: false, text: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(false);
+      setSaving(false);
     }
   };
 
@@ -696,7 +699,7 @@ export function ProfileCard() {
 
       <div className="flex justify-end">
         <button type="button" onClick={save} disabled={busy} className="rounded-md bg-accent px-4 py-1.5 text-sm text-white disabled:opacity-50 dark:text-black">
-          {busy ? t("Saving…") : t("Save")}
+          {saving ? t("Saving…") : t("Save")}
         </button>
       </div>
     </Card>

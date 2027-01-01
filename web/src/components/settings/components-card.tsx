@@ -120,7 +120,7 @@ export function ComponentsCard() {
                         p.ready ? "border-accent/40 bg-accent-soft text-accent" : "border-line text-soft"
                       }`}
                     >
-                      {p.label} {p.installed_count}/{p.total_count} (~{p.est_mb >= 1024 ? `${(p.est_mb / 1024).toFixed(1)} GB` : `${p.est_mb} MB`})
+                      {t(p.label)} {p.installed_count}/{p.total_count} (~{p.est_mb >= 1024 ? `${(p.est_mb / 1024).toFixed(1)} GB` : `${p.est_mb} MB`})
                     </span>
                   ))}
                 </div>

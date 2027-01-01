@@ -1273,7 +1273,11 @@ def get_file(p: str = Query(...), download: bool = False):
     real = srv.files.resolve(p, _allowed_roots(srv))
     if real is None:
         raise HTTPException(status_code=404, detail="File not found or access is not allowed")
+    from urllib.parse import quote
+
     headers = {"Content-Security-Policy": "sandbox"} if real.suffix.lower() in (".html", ".htm") else {}
+    if not download:
+        headers["Content-Disposition"] = f"inline; filename*=UTF-8''{quote(real.name)}"
     return FileResponse(real, headers=headers, filename=real.name if download else None)
 
 

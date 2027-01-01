@@ -2,8 +2,8 @@
 
 Only the entries in that file can be browsed. For a skills entry the app lists the SKILL.md files in its repository (through the GitHub
 tree API) and installs the ones the user picks, one by one, through the same import as "add a skill from a link". Only paths that appear
-in that listing can be installed, so no other address gets in. Tools and lists are shown for reference only: this app does not run MCP
-servers, and a list is not something to install."""
+in that listing can be installed, so no other address gets in. Tools and lists are shown for reference; to connect an MCP server, open
+Resource Center → Connections (MCP)."""
 
 from __future__ import annotations
 

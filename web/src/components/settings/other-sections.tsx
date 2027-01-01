@@ -290,7 +290,7 @@ function MetricsBlock() {
         {stat(t("Failed or interrupted"), `${pct(m.failed_or_interrupted_share)} (${failed + interrupted})`)}
         {stat(t("Low ratings (1–2) / all ratings"), `${m.ratings.low_1_or_2} / ${m.ratings.count}`)}
       </div>
-      <p className="text-xs text-soft">{t("Timed on finished tasks only; definitions in biomni_ui/metrics.py.")}</p>
+      <p className="text-xs text-soft">{t("Timed on finished tasks only.")}</p>
     </div>
   );
 }

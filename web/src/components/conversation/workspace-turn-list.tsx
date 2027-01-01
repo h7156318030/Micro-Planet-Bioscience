@@ -11,7 +11,8 @@ import { SkillDraftDialog } from "@/components/conversation/skill-draft";
 import { SkillSuggestionBar } from "@/components/conversation/skill-suggestion-bar";
 import { LiveDraft, StepCards } from "@/components/conversation/steps";
 import { callDetail, callSummary } from "@/components/library/compute-panel";
-import { applyWorldModel, extractWorldModel, fileUrl, type TaskRecord } from "@/lib/api";
+import { applyWorldModel, extractWorldModel, fileUrl, type Artifact, type TaskRecord } from "@/lib/api";
+import { usePreview } from "@/components/results/file-preview";
 import { buildLedger } from "@/lib/citations";
 import { useI18n } from "@/lib/i18n";
 import { observationTexts } from "@/lib/trace";
@@ -84,6 +85,7 @@ export function WorkspaceTurnList({
   setDraft,
 }: WorkspaceTurnListProps) {
   const { t } = useI18n();
+  const openPreview = usePreview();
 
   return (
     <>
@@ -136,6 +138,17 @@ export function WorkspaceTurnList({
                         {attached.map((f) => {
                           const dot = f.name.lastIndexOf(".");
                           const ext = dot > 0 && dot < f.name.length - 1 ? f.name.slice(dot + 1, dot + 5).toUpperCase() : "FILE";
+                          const kind: Artifact["kind"] = /\.(png|jpe?g|gif|webp|bmp|svg)$/i.test(f.name)
+                            ? "image"
+                            : /\.pdf$/i.test(f.name)
+                              ? "pdf"
+                              : /\.(html?|htm)$/i.test(f.name)
+                                ? "html"
+                                : /\.(mp4|webm|mov|m4v)$/i.test(f.name)
+                                  ? "video"
+                                  : /\.(csv|tsv|xlsx|xlsm|xls)$/i.test(f.name)
+                                    ? "table"
+                                    : "text";
                           return (
                             <a
                               key={f.path}
@@ -143,6 +156,12 @@ export function WorkspaceTurnList({
                               target="_blank"
                               rel="noreferrer"
                               title={f.name}
+                              onClick={(e) => {
+                                if (openPreview && !e.ctrlKey && !e.metaKey) {
+                                  e.preventDefault();
+                                  openPreview({ name: f.name, path: f.path, kind });
+                                }
+                              }}
                               className="inline-flex max-w-[18rem] items-center gap-2 rounded-xl border border-line bg-card px-2.5 py-1.5 text-xs text-ink shadow-xs transition-colors hover:border-accent hover:text-accent"
                             >
                               <span className="grid h-6 min-w-[2rem] shrink-0 place-items-center rounded-md bg-accent-soft px-1 text-[9.5px] font-semibold text-accent">

@@ -282,6 +282,8 @@ export const library: Record<string, string> = {
   "Project file index": "项目文件索引",
   "Reading plan (主动模型)": "文献阅读计划（主动模型）",
   "Project lessons (主动模型)": "项目经验（主动模型）",
+  "Reading plan (proactive model)": "文献阅读计划（主动模型）",
+  "Project lessons (proactive model)": "项目经验（主动模型）",
   "Once a week for each active project: how many result files it has, what is new, and which uploads it does not use yet. No model is called.": "每周一次，针对每个活跃项目：统计结果文件数量、本周新增内容，以及尚未加入项目的上传文件。不调用模型。",
   "Every few days for an active project: orders its saved papers still to read, with one line on why each matters. Judges from titles and your notes only; it does not read the papers.": "每隔几天，针对活跃项目：为其待读文献排序，并说明每篇的重要性。仅依据标题和你的笔记判断，不阅读文献正文。",
   "Once a week for an active project: looks back at its recent finished tasks and proposes up to three lessons for its memory. You approve or delete each one.": "每周一次，针对活跃项目：回顾近期已完成的任务，为其记忆提出至多三条经验。每条由你确认或删除。",

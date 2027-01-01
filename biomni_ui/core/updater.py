@@ -1126,17 +1126,31 @@ def install_and_restart(root: Path = ROOT, *, confirm: bool = False, dry_run: bo
 
     sys_name = platform.system().lower()
     if sys_name.startswith("win") and installer_path.suffix.lower() == ".exe":
+        # Stage a copy into %TEMP% so the NSIS installer never lives inside $INSTDIR while shutting down running app processes.
+        launch_path = installer_path
+        try:
+            staged = Path(tempfile.gettempdir()) / installer_path.name
+            src_stat = installer_path.stat()
+            need_copy = not staged.is_file()
+            if not need_copy:
+                dst_stat = staged.stat()
+                need_copy = dst_stat.st_size != src_stat.st_size or int(dst_stat.st_mtime) != int(src_stat.st_mtime)
+            if need_copy:
+                shutil.copy2(installer_path, staged)
+            launch_path = staged
+        except OSError:
+            launch_path = installer_path
         # Open the downloaded NSIS installer GUI directly so the user gets full visual progress and clean app hand-off.
         try:
-            os.startfile(str(installer_path))  # type: ignore[attr-defined]
+            os.startfile(str(launch_path))  # type: ignore[attr-defined]
         except (AttributeError, OSError):
             subprocess.Popen(
-                [str(installer_path)],
+                [str(launch_path)],
                 creationflags=getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0),
             )
         with _AUTO_LOCK:
             _AUTO_STATE["phase"] = "ready_to_install"
-        return {"ok": True, "mode": "windows_installer_opened", "installer": str(installer_path), "backup": snap}
+        return {"ok": True, "mode": "windows_installer_opened", "installer": str(launch_path), "backup": snap}
 
     if ("darwin" in sys_name or "mac" in sys_name) and installer_path.suffix.lower() == ".dmg":
         subprocess.Popen(["open", str(installer_path)])

@@ -821,14 +821,23 @@ def get_mounts(project_id: str = ""):
     app_rows = [{"id": a["id"], "name": a["name"], "kind": a.get("kind", ""), "category": a.get("kind", ""), "base": a.get("base", False), "mounted": a["mounted"], "uses": a.get("uses", 0),
                  "stats": stats("app", names=[f"local:{a['id']}"])} for a in local_apps.listing(pid)]
     dataset_rows: list[dict] = []
-    if srv.manager.agent_ready:  # the data lake catalogue is read from the agent; until it is loaded the list is empty
-        from biomni_ui.store import availability
+    from biomni_ui.store import availability
 
-        lake = availability.data_folder()
-        for name, desc in dict(getattr(srv.manager.agent(), "data_lake_dict", {}) or {}).items():
-            ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
-            dataset_rows.append({"id": name, "title": name, "description": " ".join(str(desc or "").split())[:300], "category": ext, "missing": not (lake / name).exists(),
-                                 "stats": stats("dataset", names=[name]), **flags("dataset", name)})
+    lake = availability.data_folder()
+    lake_catalog: dict[str, Any] = {}
+    if srv.manager.agent_ready:  # prefer the live agent catalogue when ready
+        lake_catalog = dict(getattr(srv.manager.agent(), "data_lake_dict", {}) or {})
+    if not lake_catalog:
+        try:
+            from biomni.env_desc import data_lake_dict
+
+            lake_catalog = dict(data_lake_dict or {})
+        except Exception:  # noqa: BLE001
+            lake_catalog = {}
+    for name, desc in lake_catalog.items():
+        ext = name.rsplit(".", 1)[-1].lower() if "." in name else ""
+        dataset_rows.append({"id": name, "title": name, "description": " ".join(str(desc or "").split())[:300], "category": ext, "missing": not (lake / name).exists(),
+                             "stats": stats("dataset", names=[name]), **flags("dataset", name)})
     from biomni_ui.agent import native_agent
 
     tool_names = [str(t.get("name") or "") for t in [*native_agent.ALL_TOOLS, *native_agent.SEARCH_FUNCS]]

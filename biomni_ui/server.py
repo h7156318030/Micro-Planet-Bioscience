@@ -24,6 +24,9 @@ from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any
 
+# Preserve HTTP_PROXY / HTTPS_PROXY auto-detection in httpx for langchain-openai clients.
+os.environ.setdefault("LANGCHAIN_OPENAI_TCP_KEEPALIVE", "0")
+
 _SERVER_IMPORT_T0 = time.perf_counter()
 
 

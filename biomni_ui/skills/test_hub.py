@@ -155,5 +155,22 @@ class BuildIndex(unittest.TestCase):
                 self.assertTrue((Path(d) / "index.json").is_file())
 
 
+class FrontmatterParsing(unittest.TestCase):
+    def test_parses_yaml_folded_and_literal_block_scalars(self):
+        folded = "---\nname: bids\ndescription: >\n  Brain Imaging Data Structure\n  helper skill.\n---\nBody text."
+        meta, body = skill_files.parse(folded)
+        self.assertEqual(meta["name"], "bids")
+        self.assertEqual(meta["description"], "Brain Imaging Data Structure helper skill.")
+        self.assertEqual(body, "Body text.")
+
+        chomp = "---\nname: polars\ndescription: >-\n  Fast DataFrames\n  for Python.\n---\nHi."
+        meta2, _ = skill_files.parse(chomp)
+        self.assertEqual(meta2["description"], "Fast DataFrames for Python.")
+
+        lit = "---\nname: notes\ndescription: |\n  Line one\n  Line two\n---\nOk."
+        meta3, _ = skill_files.parse(lit)
+        self.assertEqual(meta3["description"], "Line one\nLine two")
+
+
 if __name__ == "__main__":
     unittest.main()

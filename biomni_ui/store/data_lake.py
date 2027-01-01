@@ -111,6 +111,18 @@ def detect_existing_dir() -> Path | None:
     env_dir = os.environ.get("BIOMNI_DATA_LAKE_DIR", "").strip()
     if env_dir:
         candidates.append(Path(env_dir))
+    data_root = (os.environ.get("BIOMNI_DATA_PATH") or os.environ.get("BIOMNI_PATH") or "").strip()
+    if not data_root:
+        try:
+            for line in (ROOT / ".env").read_text(encoding="utf-8").splitlines():
+                key, sep, value = line.partition("=")
+                if sep and key.strip() in ("BIOMNI_DATA_PATH", "BIOMNI_PATH"):
+                    data_root = value.strip().strip('"').strip("'")
+                    break
+        except OSError:
+            pass
+    if data_root:
+        candidates.append(Path(data_root) / "biomni_data" / "data_lake")
     candidates.extend([
         DEFAULT_DIR,
         Path(r"F:\Biomni-Lite\data\biomni_data\data_lake"),

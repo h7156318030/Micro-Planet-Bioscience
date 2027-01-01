@@ -86,7 +86,18 @@ def kind_of(name: str, description: str) -> str:
 
 
 def data_folder() -> Path:
-    """The data lake the agent reads: BIOMNI_DATA_PATH (the environment, else the app's .env), else Biomni's own default."""
+    """The data lake the agent reads: unified with biomni_ui.store.data_lake first, then BIOMNI_DATA_PATH/.env/default."""
+    try:
+        from biomni_ui.store import data_lake
+
+        found = data_lake.detect_existing_dir()
+        if found is not None:
+            return found.resolve()
+        configured = str(data_lake._read_config().get("dir") or "").strip()
+        if configured:
+            return Path(configured).resolve()
+    except Exception:  # noqa: BLE001
+        pass
     chosen = os.environ.get("BIOMNI_DATA_PATH") or os.environ.get("BIOMNI_PATH") or ""
     if not chosen:
         try:

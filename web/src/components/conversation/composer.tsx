@@ -175,7 +175,7 @@ export function Composer(props: ComposerProps) {
                 attachFiles(e.dataTransfer.files);
               }}
             >
-              {dropping && <p className="pointer-events-none absolute inset-0 z-10 grid place-items-center text-sm text-accent">{t("Release to upload to the drive and cite it")}</p>}
+              {dropping && <p className="pointer-events-none absolute inset-0 z-10 grid place-items-center text-sm text-accent">{t("Release to attach to this conversation")}</p>}
               {slashItems.length > 0 && !menu && <SlashMenu items={slashItems} index={Math.min(slashIndex, slashItems.length - 1)} onPick={runCommand} />}
               {menu && (
                 <MentionMenu

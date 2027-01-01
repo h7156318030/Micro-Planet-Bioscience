@@ -91,7 +91,7 @@
         "protein",
         "MCP"
       ],
-      "note": "Reference only. Last changed in April 2025 with 2 stars. This app already queries UniProt through its own connector, and it does not run MCP servers."
+      "note": "Reference only. Last changed in April 2025 with 2 stars. This app already queries UniProt through its own connector. To connect an MCP server, open Resource Center → Connections (MCP)."
     },
     {
       "id": "biocontext-pubmed-mcp",
@@ -108,7 +108,7 @@
         "literature",
         "MCP"
       ],
-      "note": "Reference only. The repository has no licence file. This app already searches PubMed through its own connector, and it does not run MCP servers."
+      "note": "Reference only. The repository has no licence file. This app already searches PubMed through its own connector. To connect an MCP server, open Resource Center → Connections (MCP)."
     },
     {
       "id": "biocontext-opentargets-mcp",
@@ -125,7 +125,7 @@
         "drug targets",
         "MCP"
       ],
-      "note": "Reference only. Last changed in April 2025. This app does not run MCP servers yet."
+      "note": "Reference only. Last changed in April 2025. To connect an MCP server, open Resource Center → Connections (MCP)."
     },
     {
       "id": "biocontext-alphafold-mcp",
@@ -142,7 +142,7 @@
         "structure",
         "MCP"
       ],
-      "note": "Reference only. Last changed in April 2025. This app does not run MCP servers yet."
+      "note": "Reference only. Last changed in April 2025. To connect an MCP server, open Resource Center → Connections (MCP)."
     },
     {
       "id": "biocontext-chembl-mcp",
@@ -160,7 +160,7 @@
         "bioactivity",
         "MCP"
       ],
-      "note": "Reference only. Last changed in April 2025. This app already queries ChEMBL through its own connector, and it does not run MCP servers."
+      "note": "Reference only. Last changed in April 2025. This app already queries ChEMBL through its own connector. To connect an MCP server, open Resource Center → Connections (MCP)."
     },
     {
       "id": "awesome-bioinformatics",
